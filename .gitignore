@@ -1,0 +1,87 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Environment
+.env
+.env.local
+.venv/
+backend/.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Database
+*.db
+*.sqlite3
+*.db-shm
+*.db-wal
+
+# Logs
+*.log
+logs/
+run-logs/
+output/
+backend/output/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+
+# Playwright
+.playwright/
+.playwright-cli/
+
+# Frontend / build
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+
+# Temp / cache
+.cache/
+.analysis/
+.pytest_cache/
+.review-venv/
+tmp/
+tmp-*/
+backend/tmp/
+
+# Backups
+*.bak
+*.bak_*
+*.proxygate_backup_*
+*.speedopt_backup_*
+*.captcha_retry_backup_*

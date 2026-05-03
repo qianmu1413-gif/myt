@@ -1,0 +1,68 @@
+{
+  "name": "xhs-import-safe-slot6-one",
+  "total_jobs": 1,
+  "scheduler": {
+    "max_job_attempts": 2,
+    "retry_backoff_seconds": [
+      30,
+      120
+    ],
+    "slot_cooldown_seconds": 600,
+    "slot_cooldown_failure_threshold": 3,
+    "poll_interval_seconds": 1.0
+  },
+  "pipeline": {
+    "use_fresh_cloud": true,
+    "fresh_cloud_mode": "import",
+    "template_cloud_name": "xhsBEIFEN1.5",
+    "template_backup_file": "/Users/qian/Downloads/魔云腾/tmp-backups/xhsBEIFEN1.5-2026040716-Cb09a3.tar.gz",
+    "fresh_cloud_import_concurrency": 1,
+    "local_model": "SM-S9260_v9",
+    "registration_script": "optimized",
+    "sms_provider": "grizzly_sms",
+    "sms_country": "australia",
+    "sms_wait_retries": 2,
+    "sms_wait_timeout_seconds": 65,
+    "max_used_phones": 4,
+    "max_acquired_phones": 4,
+    "device_ready_timeout_seconds": 180,
+    "device_ready_check_interval_seconds": 5,
+    "device_restart_attempts": 1,
+    "delete_failed_fresh_cloud": true,
+    "reset_app_before_register": false,
+    "assign_proxy_before_register": true,
+    "proxy_provider": "canghaiip",
+    "proxy_protocol": "socks5",
+    "proxy_type": 2,
+    "proxy_target_country": [
+      "中国"
+    ],
+    "proxy_target_region": [
+      "上海市",
+      "江苏省",
+      "浙江省"
+    ],
+    "proxy_target_city": [],
+    "proxy_warmup_seconds": 3,
+    "captcha_solver": "openai",
+    "captcha_ai_prefer": true,
+    "jshook_command": "python3 /Users/qian/Downloads/魔云腾/jshook.py",
+    "captcha_ai_url": "http://127.0.0.1:18081/solve",
+    "captcha_ai_timeout_seconds": 20,
+    "non_interactive": true,
+    "switch_model_after_prepare": true,
+    "reset_app_on_fresh_cloud_initial": false,
+    "reset_app_after_switch_model": true,
+    "reset_app_without_switch": false,
+    "allow_proxy_fallback_without_speedtest": false,
+    "proxy_selection_attempts": 3,
+    "proxy_selection_retry_delay_seconds": 8
+  },
+  "slot_bindings": [
+    {
+      "slot": 6,
+      "order_id": 1134195,
+      "name": "slot-06-order-1134195"
+    }
+  ]
+}

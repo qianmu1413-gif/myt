@@ -1,0 +1,46 @@
+{
+  "name": "xhs-smoke-slot1-copy",
+  "total_jobs": 1,
+  "scheduler": {
+    "max_job_attempts": 1,
+    "retry_backoff_seconds": [30],
+    "slot_cooldown_seconds": 300,
+    "slot_cooldown_failure_threshold": 2,
+    "poll_interval_seconds": 1.0
+  },
+  "pipeline": {
+    "use_fresh_cloud": true,
+    "fresh_cloud_mode": "copy",
+    "template_cloud_name": "xhsBEIFEN1.5",
+    "local_model": "SM-S9260_v9",
+    "registration_script": "optimized",
+    "sms_provider": "grizzly_sms",
+    "sms_country": "australia",
+    "sms_wait_retries": 2,
+    "sms_wait_timeout_seconds": 65,
+    "max_used_phones": 4,
+    "max_acquired_phones": 4,
+    "device_ready_timeout_seconds": 240,
+    "device_ready_check_interval_seconds": 5,
+    "device_restart_attempts": 1,
+    "delete_failed_fresh_cloud": true,
+    "reset_app_before_register": false,
+    "assign_proxy_before_register": true,
+    "proxy_provider": "canghaiip",
+    "proxy_protocol": "socks5",
+    "proxy_type": 2,
+    "proxy_target_country": ["中国"],
+    "proxy_target_region": ["上海市", "江苏省", "浙江省"],
+    "proxy_target_city": [],
+    "proxy_warmup_seconds": 3,
+    "captcha_solver": "openai",
+    "captcha_ai_prefer": true,
+    "jshook_command": "python3 /Users/qian/Downloads/魔云腾/jshook.py",
+    "captcha_ai_url": "http://127.0.0.1:18081/solve",
+    "captcha_ai_timeout_seconds": 20,
+    "non_interactive": true
+  },
+  "slot_bindings": [
+    {"slot": 1, "order_id": 1087598, "name": "slot-01-order-1087598"}
+  ]
+}

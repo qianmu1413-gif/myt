@@ -1,0 +1,1166 @@
+:root {
+  --op-bg: #f4f5f2;
+  --op-surface: #ffffff;
+  --op-surface-soft: #f8f9f6;
+  --op-line: rgba(24, 28, 25, 0.1);
+  --op-line-soft: rgba(24, 28, 25, 0.06);
+  --op-text: #181c19;
+  --op-sub: #596159;
+  --op-muted: #8a9289;
+  --op-dark: #171c18;
+  --op-green: #16745f;
+  --op-red: #c84f65;
+  --op-amber: #98651f;
+  --op-radius: 8px;
+  --op-radius-lg: 12px;
+  --op-shadow: 0 18px 42px -36px rgba(24, 28, 25, 0.42);
+}
+
+html,
+body,
+#app {
+  background: var(--op-bg) !important;
+}
+
+body {
+  color: var(--op-text) !important;
+}
+
+.moyunteng-shell {
+  background: var(--op-bg) !important;
+  color: var(--op-text) !important;
+}
+
+/* Stable app frame */
+.moyunteng-shell .shell-appbar {
+  height: 40px !important;
+  border-bottom: 1px solid var(--op-line) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+}
+
+.moyunteng-shell .shell-frame {
+  grid-template-columns: 240px minmax(0, 1fr) !important;
+}
+
+.moyunteng-shell .shell-sidebar {
+  height: calc(100svh - 40px) !important;
+  padding: 10px 0 !important;
+  border-right: 1px solid var(--op-line) !important;
+  background: #f8faf7 !important;
+}
+
+.moyunteng-shell .shell-brand {
+  min-height: 52px !important;
+  padding: 0 18px !important;
+}
+
+.moyunteng-shell .shell-nav {
+  gap: 12px !important;
+  padding: 0 10px 8px !important;
+}
+
+.moyunteng-shell .shell-nav__link {
+  min-height: 44px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+}
+
+.moyunteng-shell .shell-nav__copy strong {
+  font-size: 13px !important;
+}
+
+.moyunteng-shell .shell-nav__copy small {
+  display: none !important;
+}
+
+.moyunteng-shell .shell-nav__link.active {
+  background: var(--op-dark) !important;
+  border-color: var(--op-dark) !important;
+  color: #fff !important;
+}
+
+.moyunteng-shell .shell-sidebar__preview {
+  display: none !important;
+}
+
+.moyunteng-shell .shell-sidebar__footer {
+  padding: 0 12px !important;
+}
+
+.moyunteng-shell .shell-profile {
+  min-height: 46px !important;
+  border-radius: 8px !important;
+}
+
+.moyunteng-shell .shell-topbar {
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 0 18px !important;
+  border-bottom: 1px solid var(--op-line-soft) !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+}
+
+.moyunteng-shell .shell-route-copy {
+  grid-template-columns: auto auto minmax(0, 1fr) !important;
+  gap: 8px !important;
+}
+
+.moyunteng-shell .shell-route-copy strong {
+  font-size: 16px !important;
+}
+
+.moyunteng-shell .shell-route-copy small {
+  max-width: 72ch !important;
+  font-size: 12px !important;
+}
+
+.moyunteng-shell .shell-body {
+  padding: 10px 14px 14px !important;
+  overflow: auto !important;
+  background: var(--op-bg) !important;
+}
+
+.moyunteng-shell .shell-body > * {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+/* Controls */
+.moyunteng-shell .el-button {
+  border-radius: var(--op-radius) !important;
+  font-weight: 700 !important;
+}
+
+.moyunteng-shell .el-button--primary,
+.moyunteng-shell .el-button--success:not(.is-plain) {
+  background: var(--op-dark) !important;
+  border-color: var(--op-dark) !important;
+  color: #fff !important;
+}
+
+.moyunteng-shell .el-button.is-plain,
+.moyunteng-shell .el-button--default {
+  background: #fff !important;
+  border-color: var(--op-line) !important;
+  color: var(--op-text) !important;
+}
+
+.moyunteng-shell :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner, .el-input-number) {
+  border-radius: var(--op-radius) !important;
+  border: 1px solid var(--op-line) !important;
+  background: #fff !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell :is(.workspace-chip, .summary-chip, .message-chip, .soft-chip, .data-source-tag, .el-tag) {
+  min-height: 26px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--op-line) !important;
+  background: #fff !important;
+  color: var(--op-sub) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+.moyunteng-shell :is(.workspace-chip--success, .message-chip.is-live, .el-tag--success) {
+  background: rgba(22, 116, 95, 0.09) !important;
+  border-color: rgba(22, 116, 95, 0.2) !important;
+  color: var(--op-green) !important;
+}
+
+.moyunteng-shell :is(.workspace-chip--danger, .message-chip.is-alert, .el-tag--danger, .el-tag--error) {
+  background: rgba(200, 79, 101, 0.09) !important;
+  border-color: rgba(200, 79, 101, 0.2) !important;
+  color: var(--op-red) !important;
+}
+
+.moyunteng-shell :is(.page-alert, .el-alert) {
+  margin: 0 0 10px !important;
+  border-radius: var(--op-radius) !important;
+  border: 1px solid rgba(152, 101, 31, 0.22) !important;
+  background: #fff8ea !important;
+  color: #7a4d12 !important;
+}
+
+/* Page surfaces */
+.moyunteng-shell :is(.workspace-deck, .panel-card, .toolbar-panel, .table-panel, .selection-bar, .message-header, .message-toolbar, .message-pane, .ops-topbar, .ops-panel, .studio-hero, .studio-toolbar, .studio-tabs, .nurture-hero, .nurture-panel, .stage-shell, .stream-ops-shell, .stream-wall-card, .instance-slot-section) {
+  border-radius: var(--op-radius-lg) !important;
+  border: 1px solid var(--op-line) !important;
+  background: var(--op-surface) !important;
+  box-shadow: var(--op-shadow) !important;
+}
+
+.moyunteng-shell :is(.workspace-title, .panel-title, .section-title, .stage-title, .card-title, .message-header h2, .ops-topbar h2, .studio-hero h2, .nurture-hero h2) {
+  color: var(--op-text) !important;
+  font-weight: 800 !important;
+  letter-spacing: 0 !important;
+}
+
+.moyunteng-shell :is(.workspace-note, .panel-subtitle, .section-subtitle, .stage-subtitle, .card-subtitle, .message-header p, .ops-topbar p, .studio-hero p, .nurture-hero p) {
+  color: var(--op-sub) !important;
+  line-height: 1.55 !important;
+}
+
+/* Resource pages: usable first screen */
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) {
+  display: grid !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+  gap: 12px !important;
+  height: 100% !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-deck {
+  min-height: 0 !important;
+  padding: 12px 14px !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 12px !important;
+  overflow: hidden !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-deck::before,
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-deck::after {
+  display: none !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-title {
+  max-width: none !important;
+  font-size: 20px !important;
+  line-height: 1.12 !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-note {
+  display: none !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-chip-row {
+  margin-top: 8px !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  width: min(680px, 46vw) !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat {
+  min-height: 58px !important;
+  padding: 8px 10px !important;
+  border-radius: var(--op-radius) !important;
+  border: 1px solid var(--op-line-soft) !important;
+  background: var(--op-surface-soft) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat strong {
+  margin-top: 2px !important;
+  font-size: 20px !important;
+  line-height: 1 !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat small,
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat span {
+  font-size: 10px !important;
+  line-height: 1.25 !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .panel-card {
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .panel-card .el-card__header {
+  padding: 12px 14px 10px !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .panel-card .el-card__body {
+  min-height: 0 !important;
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 14px 12px !important;
+}
+
+.moyunteng-shell .toolbar-row {
+  gap: 12px !important;
+}
+
+.moyunteng-shell .section-title {
+  font-size: 17px !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .section-subtitle {
+  display: none !important;
+}
+
+.moyunteng-shell .filters {
+  display: grid !important;
+  grid-template-columns: minmax(260px, 2fr) repeat(3, minmax(132px, 0.85fr)) !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-bottom: 8px !important;
+  padding: 8px !important;
+  border-radius: var(--op-radius) !important;
+  border: 1px solid var(--op-line-soft) !important;
+  background: var(--op-surface-soft) !important;
+}
+
+.moyunteng-shell .filters > .filter-search,
+.moyunteng-shell .filters > .filter-fluid {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.moyunteng-shell .filters > .filter-item,
+.moyunteng-shell .filters > .el-select,
+.moyunteng-shell .filters > .el-input {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.moyunteng-shell .filters > .toolbar-actions {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+
+.moyunteng-shell .table-empty-state {
+  min-height: 170px !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
+.moyunteng-shell .el-table {
+  border-radius: var(--op-radius) !important;
+  border: 1px solid var(--op-line-soft) !important;
+  background: #fff !important;
+}
+
+.moyunteng-shell .el-table th.el-table__cell {
+  background: #f2f4ef !important;
+  color: var(--op-muted) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+
+.moyunteng-shell .table-pagination {
+  margin-top: auto !important;
+  padding-top: 10px !important;
+}
+
+/* Main work modules */
+.moyunteng-shell .account-workbench-page,
+.moyunteng-shell .message-page,
+.moyunteng-shell .ops-shell,
+.moyunteng-shell .content-studio-page,
+.moyunteng-shell .nurture-page {
+  gap: 12px !important;
+}
+
+.moyunteng-shell .message-page,
+.moyunteng-shell .content-studio-page,
+.moyunteng-shell .nurture-page,
+.moyunteng-shell .ops-shell {
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.moyunteng-shell .message-page {
+  display: grid !important;
+  grid-template-rows: auto auto minmax(0, 1fr) !important;
+}
+
+.moyunteng-shell .message-header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 10px 16px !important;
+  min-height: 0 !important;
+}
+
+.moyunteng-shell .message-header__eyebrow,
+.moyunteng-shell .studio-hero__eyebrow,
+.moyunteng-shell .nurture-eyebrow,
+.moyunteng-shell .ops-kicker {
+  display: inline-flex !important;
+  width: fit-content !important;
+  min-height: 24px !important;
+  align-items: center !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--op-line) !important;
+  background: #fff !important;
+  color: var(--op-green) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em !important;
+}
+
+.moyunteng-shell .message-header h2,
+.moyunteng-shell .ops-topbar h2 {
+  margin: 6px 0 4px !important;
+  font-size: 22px !important;
+  line-height: 1.18 !important;
+}
+
+.moyunteng-shell .message-header p,
+.moyunteng-shell .ops-topbar p {
+  margin: 0 !important;
+  max-width: 68ch !important;
+  font-size: 13px !important;
+}
+
+.moyunteng-shell .message-header__actions,
+.moyunteng-shell .ops-topbar__actions {
+  display: flex !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+
+.moyunteng-shell .message-header__meta {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.moyunteng-shell .message-toolbar {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-height: 0 !important;
+}
+
+.moyunteng-shell .message-toolbar__main {
+  display: grid !important;
+  grid-template-columns: minmax(360px, 1fr) 170px auto auto !important;
+  gap: 8px !important;
+  align-items: center !important;
+  width: 100% !important;
+  flex-wrap: nowrap !important;
+}
+
+.moyunteng-shell .message-toolbar__main > * {
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+.moyunteng-shell .message-toolbar__main .el-input {
+  width: 100% !important;
+  min-width: 0 !important;
+  flex: none !important;
+}
+
+.moyunteng-shell .message-source-select {
+  width: 170px !important;
+  min-width: 170px !important;
+  flex: none !important;
+}
+
+.moyunteng-shell .message-scope-row {
+  display: flex !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+
+.moyunteng-shell .message-workspace {
+  grid-template-columns: 300px 320px minmax(0, 1fr) !important;
+  gap: 12px !important;
+  min-height: 0 !important;
+}
+
+.moyunteng-shell .message-header,
+.moyunteng-shell .message-toolbar,
+.moyunteng-shell .message-pane,
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .ops-panel,
+.moyunteng-shell .stage-shell {
+  padding: 14px 16px !important;
+}
+
+.moyunteng-shell .ops-workbench-grid {
+  grid-template-columns: 300px minmax(460px, 1fr) 320px !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .single-page-stage {
+  grid-template-columns: minmax(380px, 0.85fr) minmax(480px, 1.15fr) !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .register-page {
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.moyunteng-shell .register-page .panel-card {
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.moyunteng-shell .register-page .wizard-panel-header--streamlined {
+  align-items: center !important;
+}
+
+.moyunteng-shell .register-page .wizard-panel-header--streamlined .section-subtitle {
+  display: none !important;
+}
+
+.moyunteng-shell .register-command-bar {
+  padding: 10px !important;
+  border-radius: var(--op-radius) !important;
+  border: 1px solid var(--op-line-soft) !important;
+  background: var(--op-surface-soft) !important;
+}
+
+.moyunteng-shell .studio-hero {
+  min-height: 118px !important;
+  padding: 14px 16px !important;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 430px) !important;
+  align-items: center !important;
+  overflow: hidden !important;
+  background: #18201b !important;
+  color: #fff !important;
+}
+
+.moyunteng-shell .studio-hero__copy {
+  min-width: 0 !important;
+}
+
+.moyunteng-shell .studio-hero__eyebrow {
+  display: none !important;
+}
+
+.moyunteng-shell .studio-hero__copy h2 {
+  margin: 8px 0 6px !important;
+  font-size: 28px !important;
+  line-height: 1.08 !important;
+}
+
+.moyunteng-shell .studio-hero__copy h2,
+.moyunteng-shell .studio-hero__copy p,
+.moyunteng-shell .studio-hero__copy .studio-hero__eyebrow {
+  color: #fff !important;
+}
+
+.moyunteng-shell .studio-hero__copy p {
+  max-width: 72ch !important;
+  margin: 0 !important;
+  font-size: 13px !important;
+}
+
+.moyunteng-shell .studio-hero__pill-row {
+  display: none !important;
+}
+
+.moyunteng-shell .studio-hero__side {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  padding: 12px !important;
+  border-radius: var(--op-radius) !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: var(--op-text) !important;
+}
+
+.moyunteng-shell .studio-hero__stats {
+  grid-column: 1 / -1 !important;
+  display: none !important;
+}
+
+.moyunteng-shell .studio-toolbar {
+  min-height: 38px !important;
+  padding: 8px 12px !important;
+}
+
+.moyunteng-shell .hotspot-workbench {
+  grid-template-columns: minmax(0, 1fr) 340px !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .nurture-hero {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  min-height: 108px !important;
+  padding: 12px 16px !important;
+  overflow: hidden !important;
+  gap: 12px !important;
+  margin: 0 !important;
+}
+
+.moyunteng-shell .nurture-hero::before,
+.moyunteng-shell .nurture-hero::after {
+  display: none !important;
+}
+
+.moyunteng-shell .nurture-hero h2 {
+  margin: 6px 0 0 !important;
+  font-size: 26px !important;
+  line-height: 1.08 !important;
+}
+
+.moyunteng-shell .nurture-hero__copy {
+  gap: 0 !important;
+  min-width: 0 !important;
+}
+
+.moyunteng-shell .nurture-hero p,
+.moyunteng-shell .nurture-hero .hero-chip-row {
+  display: none !important;
+}
+
+.moyunteng-shell .nurture-hero__actions {
+  display: flex !important;
+  position: static !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  transform: none !important;
+  z-index: 2 !important;
+}
+
+.moyunteng-shell .nurture-metrics,
+.moyunteng-shell .nurture-flow-strip {
+  gap: 10px !important;
+  margin: 0 !important;
+  position: relative !important;
+  transform: none !important;
+  z-index: 1 !important;
+}
+
+.moyunteng-shell .metric-tile,
+.moyunteng-shell .flow-check {
+  min-height: 74px !important;
+  padding: 12px 14px !important;
+  border-radius: var(--op-radius-lg) !important;
+}
+
+/* Streaming is a wall, keep it separate and dark. */
+.moyunteng-shell.route-streamingwall .shell-appbar {
+  display: none !important;
+}
+
+.moyunteng-shell.route-streamingwall .shell-frame {
+  grid-template-columns: minmax(0, 1fr) !important;
+  height: 100svh !important;
+}
+
+.moyunteng-shell.route-streamingwall .shell-body {
+  padding: 12px !important;
+  background: #0a0f0b !important;
+}
+
+.moyunteng-shell .streaming-page {
+  min-height: 100% !important;
+  background: #0a0f0b !important;
+}
+
+.moyunteng-shell .stream-ops-shell,
+.moyunteng-shell .stream-wall-card,
+.moyunteng-shell .instance-slot-section {
+  background: #111711 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #f7f8f3 !important;
+}
+
+.moyunteng-shell .streaming-page .stream-wall-empty {
+  color: #f7f8f3 !important;
+  background: radial-gradient(circle at 50% 40%, rgba(22, 116, 95, 0.16), transparent 34%) !important;
+}
+
+.moyunteng-shell .streaming-page .stream-wall-empty h2,
+.moyunteng-shell .streaming-page .stream-wall-empty p {
+  color: #f7f8f3 !important;
+  opacity: 0.92 !important;
+}
+
+@media (max-width: 1280px) {
+  .moyunteng-shell .shell-frame {
+    grid-template-columns: 80px minmax(0, 1fr) !important;
+  }
+
+  .moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-deck,
+  .moyunteng-shell .message-workspace,
+  .moyunteng-shell .ops-workbench-grid,
+  .moyunteng-shell .single-page-stage,
+  .moyunteng-shell .studio-hero,
+  .moyunteng-shell .hotspot-workbench {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .moyunteng-shell .shell-frame {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .moyunteng-shell .shell-body {
+    padding: 10px !important;
+  }
+
+  .moyunteng-shell .message-page,
+  .moyunteng-shell .content-studio-page,
+  .moyunteng-shell .nurture-page,
+  .moyunteng-shell .ops-shell,
+  .moyunteng-shell .register-page {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .moyunteng-shell .message-header,
+  .moyunteng-shell .message-toolbar,
+  .moyunteng-shell .studio-hero,
+  .moyunteng-shell .nurture-hero {
+    grid-template-columns: 1fr !important;
+    overflow: visible !important;
+  }
+
+  .moyunteng-shell .message-header h2,
+  .moyunteng-shell .studio-hero__copy h2,
+  .moyunteng-shell .nurture-hero h2 {
+    max-width: none !important;
+    font-size: 22px !important;
+    line-height: 1.15 !important;
+    writing-mode: horizontal-tb !important;
+    word-break: keep-all !important;
+  }
+
+  .moyunteng-shell .message-header__actions,
+  .moyunteng-shell .nurture-hero__actions,
+  .moyunteng-shell .studio-hero__actions {
+    justify-content: flex-start !important;
+    width: 100% !important;
+  }
+
+  .moyunteng-shell .message-toolbar__main {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .message-source-select {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .moyunteng-shell .message-workspace {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .filters {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) {
+    height: auto !important;
+  }
+
+  .moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat-grid,
+  .moyunteng-shell .control-stat-grid,
+  .moyunteng-shell .ops-summary-row,
+  .moyunteng-shell .nurture-metrics,
+  .moyunteng-shell .nurture-flow-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat-grid,
+  .moyunteng-shell .control-stat-grid,
+  .moyunteng-shell .ops-summary-row,
+  .moyunteng-shell .nurture-metrics,
+  .moyunteng-shell .nurture-flow-strip {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .toolbar-actions > *,
+  .moyunteng-shell .row-actions > * {
+    width: 100% !important;
+  }
+}
+
+/* --- premium minimal polish --- */
+:root {
+  --op-bg: #f3f1ec;
+  --op-surface: #fffdf8;
+  --op-surface-soft: #f8f6f0;
+  --op-line: rgba(30, 28, 24, 0.10);
+  --op-line-soft: rgba(30, 28, 24, 0.06);
+  --op-text: #191816;
+  --op-sub: #69645d;
+  --op-muted: #9b948a;
+  --op-dark: #191816;
+  --op-radius: 10px;
+  --op-radius-lg: 14px;
+  --op-shadow: 0 18px 38px -34px rgba(25, 24, 22, 0.46);
+}
+
+html,
+body,
+#app,
+.moyunteng-shell,
+.moyunteng-shell .shell-body {
+  background: var(--op-bg) !important;
+}
+
+.moyunteng-shell .shell-ambient,
+.moyunteng-shell .shell-sidebar__glow,
+.moyunteng-shell .workspace-deck::before,
+.moyunteng-shell .workspace-deck::after,
+.moyunteng-shell .nurture-hero::before,
+.moyunteng-shell .nurture-hero::after,
+.moyunteng-shell .hero-board::before,
+.moyunteng-shell .hero-board::after {
+  display: none !important;
+}
+
+.moyunteng-shell .shell-appbar {
+  height: 44px !important;
+  background: rgba(255, 253, 248, 0.94) !important;
+  border-bottom: 1px solid var(--op-line-soft) !important;
+}
+
+.moyunteng-shell .shell-brand__mark {
+  width: 28px !important;
+  height: 28px !important;
+  flex-basis: 28px !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .shell-brand__copy strong,
+.moyunteng-shell .shell-appbar__title {
+  font-size: 14px !important;
+  letter-spacing: 0 !important;
+}
+
+.moyunteng-shell .shell-brand__copy small,
+.moyunteng-shell .shell-appbar__subtitle,
+.moyunteng-shell .shell-route-copy small,
+.moyunteng-shell .shell-topbar__right,
+.moyunteng-shell .shell-notice {
+  display: none !important;
+}
+
+.moyunteng-shell .shell-frame {
+  grid-template-columns: 220px minmax(0, 1fr) !important;
+}
+
+.moyunteng-shell .shell-sidebar {
+  height: calc(100svh - 44px) !important;
+  padding: 12px 0 !important;
+  background: #f8f6f0 !important;
+  border-right: 1px solid var(--op-line-soft) !important;
+  backdrop-filter: none !important;
+}
+
+.moyunteng-shell .shell-sidebar__label,
+.moyunteng-shell .shell-nav__copy small,
+.moyunteng-shell .shell-profile__copy small {
+  display: none !important;
+}
+
+.moyunteng-shell .shell-nav {
+  gap: 14px !important;
+  padding: 0 10px 10px !important;
+}
+
+.moyunteng-shell .shell-nav__head {
+  padding: 4px 10px !important;
+}
+
+.moyunteng-shell .shell-nav__head span {
+  color: var(--op-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+.moyunteng-shell .shell-nav__link {
+  min-height: 38px !important;
+  padding: 0 10px !important;
+  gap: 10px !important;
+  border-radius: 9px !important;
+  color: var(--op-sub) !important;
+}
+
+.moyunteng-shell .shell-nav__link:hover {
+  background: rgba(255, 253, 248, 0.9) !important;
+  color: var(--op-text) !important;
+  border-color: var(--op-line-soft) !important;
+}
+
+.moyunteng-shell .shell-nav__link.active {
+  background: var(--op-dark) !important;
+  border-color: var(--op-dark) !important;
+  color: #fffdf8 !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .shell-nav__copy strong {
+  font-size: 13px !important;
+  font-weight: 760 !important;
+}
+
+.moyunteng-shell .shell-sidebar__footer {
+  padding: 0 10px !important;
+}
+
+.moyunteng-shell .shell-profile {
+  min-height: 40px !important;
+  border-radius: 9px !important;
+  background: #fffdf8 !important;
+  border-color: var(--op-line-soft) !important;
+}
+
+.moyunteng-shell .shell-profile__avatar {
+  width: 28px !important;
+  height: 28px !important;
+  flex-basis: 28px !important;
+  border-radius: 7px !important;
+  background: #f0ebe0 !important;
+  border-color: var(--op-line-soft) !important;
+  color: var(--op-text) !important;
+}
+
+.moyunteng-shell .shell-topbar {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 16px !important;
+  background: rgba(255, 253, 248, 0.72) !important;
+  border-bottom: 1px solid var(--op-line-soft) !important;
+}
+
+.moyunteng-shell .shell-route-copy {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 10px !important;
+}
+
+.moyunteng-shell .shell-route-copy > span {
+  color: var(--op-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.moyunteng-shell .shell-route-copy strong {
+  color: var(--op-text) !important;
+  font-size: 15px !important;
+  font-weight: 760 !important;
+}
+
+.moyunteng-shell .shell-body {
+  padding: 12px 14px 14px !important;
+}
+
+.moyunteng-shell :is(.workspace-deck, .panel-card, .toolbar-panel, .table-panel, .selection-bar, .message-header, .message-toolbar, .message-pane, .ops-topbar, .ops-panel, .studio-hero, .studio-toolbar, .studio-tabs, .nurture-hero, .nurture-panel, .stage-shell, .stream-ops-shell, .stream-wall-card, .instance-slot-section, .delivery-panel, .business-panel, .risk-panel, .overview-metric, .hero-board) {
+  border-radius: var(--op-radius-lg) !important;
+  border: 1px solid var(--op-line) !important;
+  background: var(--op-surface) !important;
+  box-shadow: var(--op-shadow) !important;
+  backdrop-filter: none !important;
+}
+
+.moyunteng-shell :is(.workspace-title, .message-header h2, .ops-topbar h2, .nurture-hero h2, .studio-hero h2, .hero-board h1) {
+  color: var(--op-text) !important;
+  letter-spacing: -0.02em !important;
+  font-weight: 820 !important;
+}
+
+.moyunteng-shell :is(.workspace-note, .section-subtitle, .panel-subtitle, .message-header p, .ops-topbar p, .nurture-hero p, .studio-hero p, .hero-board p) {
+  color: var(--op-sub) !important;
+  line-height: 1.6 !important;
+}
+
+.moyunteng-shell :is(.workspace-kicker, .hero-board__eyebrow, .delivery-panel__eyebrow, .ops-kicker, .nurture-eyebrow, .studio-hero__eyebrow, .pane-kicker, .stream-ops-kicker) {
+  color: var(--op-muted) !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  min-height: auto !important;
+  letter-spacing: 0.08em !important;
+}
+
+.moyunteng-shell :is(.workspace-chip, .summary-chip, .message-chip, .soft-chip, .data-source-tag, .el-tag, .hero-chip, .scope-chip, .queue-chip, .filter-pill, .preset-chip, .toolbar-toggle, .mode-chip) {
+  min-height: 24px !important;
+  padding: 0 9px !important;
+  border-radius: 999px !important;
+  background: var(--op-surface-soft) !important;
+  border: 1px solid var(--op-line-soft) !important;
+  color: var(--op-sub) !important;
+  box-shadow: none !important;
+  font-size: 11px !important;
+  font-weight: 720 !important;
+}
+
+.moyunteng-shell .el-button {
+  min-height: 32px !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+  font-weight: 720 !important;
+}
+
+.moyunteng-shell .el-button:not(.el-button--primary):not(.el-button--danger):not(.el-button--success):not(.el-button--warning),
+.moyunteng-shell .el-button.is-plain,
+.moyunteng-shell .el-button--default {
+  background: #fffdf8 !important;
+  border-color: var(--op-line) !important;
+  color: var(--op-text) !important;
+}
+
+.moyunteng-shell .el-button--primary,
+.moyunteng-shell .el-button--success:not(.is-plain) {
+  background: var(--op-dark) !important;
+  border-color: var(--op-dark) !important;
+  color: #fffdf8 !important;
+}
+
+.moyunteng-shell .el-button:not(.is-disabled):hover,
+.moyunteng-shell :is(.workspace-stat, .summary-pill, .metric-tile, .message-pane, .ops-panel, .action-entry, .flow-check, .business-panel):hover {
+  transform: none !important;
+}
+
+.moyunteng-shell :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner, .el-input-number) {
+  border-radius: 9px !important;
+  background: #fffdf8 !important;
+  border: 1px solid var(--op-line) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .el-table,
+.moyunteng-shell .el-table__inner-wrapper,
+.moyunteng-shell .el-table th.el-table__cell,
+.moyunteng-shell .el-table tr,
+.moyunteng-shell .el-table td.el-table__cell {
+  background: #fffdf8 !important;
+}
+
+.moyunteng-shell .el-table th.el-table__cell {
+  color: var(--op-muted) !important;
+  font-weight: 760 !important;
+}
+
+.moyunteng-shell .dashboard-delivery {
+  gap: 12px !important;
+}
+
+.moyunteng-shell .dashboard-delivery .hero-board {
+  min-height: 0 !important;
+  padding: 18px !important;
+  grid-template-columns: minmax(0, 1fr) 260px !important;
+}
+
+.moyunteng-shell .dashboard-delivery .hero-board h1 {
+  font-size: clamp(32px, 4vw, 56px) !important;
+  line-height: 1.02 !important;
+}
+
+.moyunteng-shell .dashboard-delivery .hero-board__chips {
+  display: none !important;
+}
+
+.moyunteng-shell .dashboard-delivery .overview-metrics,
+.moyunteng-shell .dashboard-delivery .overview-grid,
+.moyunteng-shell .dashboard-delivery .business-grid,
+.moyunteng-shell .dashboard-delivery .analytics-grid {
+  gap: 12px !important;
+}
+
+.moyunteng-shell .dashboard-delivery .business-panel,
+.moyunteng-shell .dashboard-delivery .delivery-panel,
+.moyunteng-shell .dashboard-delivery .overview-metric {
+  padding: 14px !important;
+}
+
+.moyunteng-shell .message-header,
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .nurture-hero,
+.moyunteng-shell .studio-hero {
+  min-height: 84px !important;
+  padding: 16px !important;
+}
+
+.moyunteng-shell .message-header h2,
+.moyunteng-shell .ops-topbar h2,
+.moyunteng-shell .nurture-hero h2,
+.moyunteng-shell .studio-hero h2 {
+  font-size: 24px !important;
+  line-height: 1.12 !important;
+}
+
+.moyunteng-shell .message-header__meta,
+.moyunteng-shell .hero-chip-row,
+.moyunteng-shell .nurture-flow-strip,
+.moyunteng-shell .studio-hero__pill-row,
+.moyunteng-shell .ops-summary-row {
+  display: none !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-deck {
+  padding: 14px !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-title {
+  font-size: 22px !important;
+}
+
+.moyunteng-shell :is(.device-manage-page, .account-manage-page, .backup-center-page, .task-manage-page, .statistics-page) .workspace-stat {
+  background: var(--op-surface-soft) !important;
+  border-radius: 10px !important;
+}
+
+.moyunteng-shell.route-streamingwall .shell-body,
+.moyunteng-shell .streaming-page {
+  background: #0f1110 !important;
+}
+
+.moyunteng-shell.route-streamingwall .stream-ops-shell,
+.moyunteng-shell.route-streamingwall .stream-wall-card,
+.moyunteng-shell.route-streamingwall .instance-slot-section {
+  background: #171917 !important;
+  border-color: rgba(255, 253, 248, 0.10) !important;
+  color: #f7f4ee !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 900px) {
+  .moyunteng-shell .shell-frame {
+    grid-template-columns: 72px minmax(0, 1fr) !important;
+  }
+
+  .moyunteng-shell .shell-sidebar .shell-nav__copy,
+  .moyunteng-shell .shell-sidebar .shell-profile__copy,
+  .moyunteng-shell .shell-sidebar .shell-nav__head {
+    display: none !important;
+  }
+
+  .moyunteng-shell .shell-nav__link {
+    justify-content: center !important;
+  }
+}
+
+.moyunteng-shell .shell-appbar__title-wrap {
+  display: none !important;
+}
+
+@media (min-width: 901px) {
+  .moyunteng-shell .shell-frame {
+    grid-template-columns: 220px minmax(0, 1fr) !important;
+  }
+
+  .moyunteng-shell .shell-sidebar .shell-nav__copy,
+  .moyunteng-shell .shell-sidebar .shell-profile__copy {
+    display: block !important;
+  }
+}

@@ -1,0 +1,1930 @@
+:root {
+  color-scheme: light;
+  --rebuild-canvas: #f4f6f8;
+  --rebuild-canvas-strong: #e8edf3;
+  --rebuild-paper: rgba(255, 255, 255, 0.94);
+  --rebuild-paper-strong: #ffffff;
+  --rebuild-paper-soft: #f8fafc;
+  --rebuild-line: rgba(15, 23, 42, 0.08);
+  --rebuild-line-strong: rgba(15, 23, 42, 0.16);
+  --rebuild-ink: #111827;
+  --rebuild-ink-soft: rgba(17, 24, 39, 0.74);
+  --rebuild-ink-muted: rgba(17, 24, 39, 0.5);
+  --rebuild-hero: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.96));
+  --rebuild-shadow: 0 16px 36px rgba(15, 23, 42, 0.08);
+  --rebuild-shadow-soft: 0 8px 20px rgba(15, 23, 42, 0.05);
+  --rebuild-radius-xl: 24px;
+  --rebuild-radius-lg: 20px;
+  --rebuild-radius-md: 16px;
+  --rebuild-radius-sm: 12px;
+  --rebuild-accent: #dbeafe;
+  --rebuild-accent-strong: #2563eb;
+  --rebuild-success: #16a34a;
+  --rebuild-warning: #d97706;
+  --rebuild-danger: #dc2626;
+  --el-color-primary: #2563eb;
+  --el-color-success: #16a34a;
+  --el-color-warning: #d97706;
+  --el-color-danger: #dc2626;
+  --el-border-radius-base: 12px;
+  --el-bg-color: #ffffff;
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color-light: #f8fafc;
+  --el-fill-color-lighter: #f1f5f9;
+  --el-border-color: rgba(15, 23, 42, 0.08);
+  --el-border-color-light: rgba(15, 23, 42, 0.06);
+  --el-border-color-lighter: rgba(15, 23, 42, 0.04);
+  --el-text-color-primary: #111827;
+  --el-text-color-regular: rgba(17, 24, 39, 0.78);
+  --el-text-color-secondary: rgba(17, 24, 39, 0.58);
+  --el-text-color-placeholder: rgba(17, 24, 39, 0.34);
+  --el-mask-color: rgba(15, 23, 42, 0.24);
+}
+
+html {
+  background: var(--rebuild-canvas) !important;
+}
+
+body {
+  color: var(--rebuild-ink) !important;
+  background: #f4f6f8 !important;
+}
+
+body::before,
+body::after {
+  display: none !important;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.moyunteng-shell {
+  color: var(--rebuild-ink);
+}
+
+.moyunteng-shell button,
+.moyunteng-shell a,
+.moyunteng-shell input,
+.moyunteng-shell select,
+.moyunteng-shell textarea {
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.moyunteng-shell .page-shell,
+.moyunteng-shell .dashboard-page,
+.moyunteng-shell .account-workbench,
+.moyunteng-shell .message-page,
+.moyunteng-shell .message-center,
+.moyunteng-shell .streaming-page,
+.moyunteng-shell .register-page,
+.moyunteng-shell .nurturing-page,
+.moyunteng-shell .ops-shell,
+.moyunteng-shell .command-board,
+.moyunteng-shell .overview-page,
+.moyunteng-shell .resource-page {
+  color: var(--rebuild-ink);
+}
+
+.moyunteng-shell .panel-card,
+.moyunteng-shell .workbench-card,
+.moyunteng-shell .settings-card,
+.moyunteng-shell .surface-card,
+.moyunteng-shell .el-card,
+.moyunteng-shell .command-section,
+.moyunteng-shell .mapping-board,
+.moyunteng-shell .message-pane,
+.moyunteng-shell .ops-panel,
+.moyunteng-shell .workspace-deck,
+.moyunteng-shell .message-header,
+.moyunteng-shell .message-toolbar,
+.moyunteng-shell .workbench-strip,
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .ops-summary-row,
+.moyunteng-shell .command-board__hero,
+.moyunteng-shell .stage-overview-panel,
+.moyunteng-shell .stage-detail-shell,
+.moyunteng-shell .page-alert,
+.moyunteng-shell .task-center-grid,
+.moyunteng-shell .ops-mode-switcher {
+  background: var(--rebuild-paper) !important;
+  border: 1px solid var(--rebuild-line) !important;
+  box-shadow: var(--rebuild-shadow-soft) !important;
+  backdrop-filter: blur(18px);
+}
+
+.moyunteng-shell .page-alert,
+.moyunteng-shell .el-alert {
+  border-radius: 18px !important;
+}
+
+.moyunteng-shell .el-alert {
+  background: rgba(255, 246, 235, 0.92) !important;
+  border: 1px solid rgba(214, 138, 56, 0.18) !important;
+}
+
+.moyunteng-shell .el-card__header,
+.moyunteng-shell .el-card__body {
+  background: transparent !important;
+}
+
+.moyunteng-shell .el-button {
+  border-radius: 14px !important;
+  font-weight: 700;
+}
+
+.moyunteng-shell .el-button--primary {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18);
+}
+
+.moyunteng-shell .el-button--primary.is-plain,
+.moyunteng-shell .el-button.is-plain {
+  background: rgba(255, 255, 255, 0.76) !important;
+  color: #171310 !important;
+  border-color: var(--rebuild-line-strong) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .el-button:not(.is-disabled):hover {
+  transform: translateY(-1px);
+}
+
+.moyunteng-shell .el-button--text,
+.moyunteng-shell .el-button--link {
+  color: #171310 !important;
+}
+
+.moyunteng-shell .el-input__wrapper,
+.moyunteng-shell .el-textarea__inner,
+.moyunteng-shell .el-select__wrapper,
+.moyunteng-shell .el-select .el-select__wrapper,
+.moyunteng-shell .el-date-editor.el-input__wrapper,
+.moyunteng-shell .el-input-number,
+.moyunteng-shell .el-input-number__decrease,
+.moyunteng-shell .el-input-number__increase {
+  border-radius: 16px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.8) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .el-input-number {
+  overflow: hidden;
+}
+
+.moyunteng-shell .el-textarea__inner {
+  min-height: 120px;
+}
+
+.moyunteng-shell .el-checkbox__inner,
+.moyunteng-shell .el-radio__inner,
+.moyunteng-shell .el-switch__core,
+.moyunteng-shell .el-pagination .btn-next,
+.moyunteng-shell .el-pagination .btn-prev,
+.moyunteng-shell .el-pagination .el-pager li {
+  border-radius: 12px !important;
+}
+
+.moyunteng-shell .el-tag,
+.moyunteng-shell .meta-pill,
+.moyunteng-shell .workspace-chip,
+.moyunteng-shell .message-chip,
+.moyunteng-shell .soft-chip,
+.moyunteng-shell .board-pill,
+.moyunteng-shell .scope-chip,
+.moyunteng-shell .queue-chip,
+.moyunteng-shell .filter-pill,
+.moyunteng-shell .preset-chip,
+.moyunteng-shell .toolbar-toggle,
+.moyunteng-shell .mode-chip {
+  min-height: 34px;
+  border-radius: 999px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.74) !important;
+  color: var(--rebuild-ink-soft) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .mode-chip,
+.moyunteng-shell .toolbar-toggle,
+.moyunteng-shell .filter-pill,
+.moyunteng-shell .preset-chip,
+.moyunteng-shell .scope-chip,
+.moyunteng-shell .queue-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.moyunteng-shell .mode-chip.active,
+.moyunteng-shell .toolbar-toggle.active,
+.moyunteng-shell .filter-pill.active,
+.moyunteng-shell .preset-chip--active,
+.moyunteng-shell .scope-chip.active,
+.moyunteng-shell .queue-chip.active,
+.moyunteng-shell .section-switcher__item.active,
+.moyunteng-shell .rail-link.active {
+  background: rgba(37, 99, 235, 0.1) !important;
+  color: #1d4ed8 !important;
+  border-color: rgba(37, 99, 235, 0.2) !important;
+}
+
+.moyunteng-shell .message-chip.is-live,
+.moyunteng-shell .workspace-chip--success,
+.moyunteng-shell .soft-chip.ready {
+  background: rgba(22, 163, 74, 0.1) !important;
+  color: #15803d !important;
+  border-color: rgba(22, 163, 74, 0.18) !important;
+}
+
+.moyunteng-shell .workspace-chip--danger,
+.moyunteng-shell .message-chip.is-alert,
+.moyunteng-shell .toolbar-toggle.is-alert {
+  background: rgba(230, 109, 90, 0.08) !important;
+  color: var(--rebuild-danger) !important;
+  border-color: rgba(199, 92, 73, 0.18) !important;
+}
+
+.moyunteng-shell .message-chip.is-muted,
+.moyunteng-shell .workspace-chip,
+.moyunteng-shell .soft-chip,
+.moyunteng-shell .board-pill,
+.moyunteng-shell .message-header__meta .message-chip,
+.moyunteng-shell .account-meta-pill {
+  color: var(--rebuild-ink-muted) !important;
+}
+
+.moyunteng-shell .page-alert,
+.moyunteng-shell .ops-alert,
+.moyunteng-shell .command-board__alert {
+  margin-bottom: 0 !important;
+}
+
+.moyunteng-shell .el-table {
+  border-radius: 22px !important;
+  overflow: hidden;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+}
+
+.moyunteng-shell .el-table th.el-table__cell,
+.moyunteng-shell .el-table tr,
+.moyunteng-shell .el-table td.el-table__cell,
+.moyunteng-shell .el-table__inner-wrapper::before {
+  background: transparent !important;
+}
+
+.moyunteng-shell .el-table th.el-table__cell {
+  color: var(--rebuild-ink-muted) !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.moyunteng-shell .el-table td.el-table__cell {
+  border-bottom-color: rgba(71, 50, 31, 0.06) !important;
+}
+
+.moyunteng-shell .el-table .el-table__row:hover > td.el-table__cell {
+  background: rgba(255, 251, 245, 0.92) !important;
+}
+
+.moyunteng-shell .el-empty {
+  padding: 40px 0;
+}
+
+.moyunteng-shell .el-empty__description p,
+.moyunteng-shell .el-empty__description {
+  color: var(--rebuild-ink-muted) !important;
+}
+
+.moyunteng-shell .el-dialog,
+.moyunteng-shell .el-drawer {
+  border-radius: 26px 26px 0 0 !important;
+  background: var(--rebuild-paper-strong) !important;
+}
+
+.moyunteng-shell .el-divider {
+  border-top-color: rgba(71, 50, 31, 0.08) !important;
+}
+
+.moyunteng-shell .el-tabs__nav-wrap::after {
+  background-color: rgba(71, 50, 31, 0.08) !important;
+}
+
+.moyunteng-shell .el-tabs__item.is-active,
+.moyunteng-shell .el-tabs__active-bar {
+  color: #171310 !important;
+  background: transparent !important;
+}
+
+.moyunteng-shell .shell-sidebar {
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.98), rgba(239, 243, 247, 0.98)) !important;
+  color: #1f2937 !important;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08) !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+}
+
+.moyunteng-shell .shell-status,
+.moyunteng-shell .shell-clock,
+.moyunteng-shell .shell-mini-stat {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+.moyunteng-shell .shell-nav__link.active .shell-nav__icon {
+  background: rgba(47, 122, 108, 0.12) !important;
+  color: #255f54 !important;
+}
+
+.moyunteng-shell .shell-topbar {
+  padding: 14px 18px !important;
+  border-radius: 18px !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05) !important;
+}
+
+.moyunteng-shell .shell-heading h1 {
+  font-size: clamp(18px, 1.5vw, 24px) !important;
+  letter-spacing: -0.04em !important;
+}
+
+.moyunteng-shell .shell-heading p {
+  margin-top: 6px !important;
+  max-width: 56ch !important;
+  font-size: 12px !important;
+  line-height: 1.6 !important;
+}
+
+.moyunteng-shell .shell-topbar__utility {
+  margin-bottom: 8px !important;
+}
+
+.moyunteng-shell .shell-topbar__stats {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-top: 12px !important;
+}
+
+.moyunteng-shell .shell-top-stat {
+  padding: 12px 14px !important;
+  border-radius: 14px !important;
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+.moyunteng-shell .shell-top-stat strong {
+  margin-top: 6px !important;
+  font-size: 18px !important;
+}
+
+.moyunteng-shell .shell-top-stat small,
+.moyunteng-shell .shell-top-stat span {
+  font-size: 11px !important;
+}
+
+.moyunteng-shell .shell-facts {
+  justify-content: flex-start !important;
+}
+
+.moyunteng-shell .fact-chip,
+.moyunteng-shell .shell-section-label,
+.moyunteng-shell .status-badge {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+.moyunteng-shell .status-badge.tone-ok {
+  background: rgba(22, 163, 74, 0.08) !important;
+  color: #15803d !important;
+  border-color: rgba(22, 163, 74, 0.14) !important;
+}
+
+.moyunteng-shell .overview-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.moyunteng-shell .command-board__hero {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr) !important;
+  gap: 14px !important;
+  padding: 20px !important;
+  border-radius: var(--rebuild-radius-lg) !important;
+  background: #ffffff !important;
+}
+
+.moyunteng-shell .command-board__intro,
+.moyunteng-shell .command-board__spotlight {
+  min-width: 0;
+}
+
+.moyunteng-shell .board-kicker,
+.moyunteng-shell .section-kicker,
+.moyunteng-shell .workspace-kicker,
+.moyunteng-shell .pane-kicker,
+.moyunteng-shell .message-header__eyebrow,
+.moyunteng-shell .ops-kicker,
+.moyunteng-shell .strip-kicker,
+.moyunteng-shell .mini-label,
+.moyunteng-shell .queue-chip strong,
+.moyunteng-shell .scope-chip strong {
+  color: var(--rebuild-ink-muted) !important;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 11px !important;
+  font-weight: 800;
+}
+
+.moyunteng-shell .command-board__intro h2,
+.moyunteng-shell .message-header h2,
+.moyunteng-shell .workspace-title,
+.moyunteng-shell .ops-topbar h2,
+.moyunteng-shell .strip-copy h2 {
+  color: var(--rebuild-ink) !important;
+  font-size: clamp(22px, 2vw, 32px) !important;
+  line-height: 1.08 !important;
+  letter-spacing: -0.04em !important;
+  max-width: 16ch;
+}
+
+.moyunteng-shell .message-header h2 {
+  max-width: 18ch;
+  font-size: clamp(22px, 2vw, 30px) !important;
+}
+
+.moyunteng-shell .command-board__intro p,
+.moyunteng-shell .message-header p,
+.moyunteng-shell .workspace-note,
+.moyunteng-shell .ops-topbar p,
+.moyunteng-shell .strip-note,
+.moyunteng-shell .panel-subtitle,
+.moyunteng-shell .section-subtitle,
+.moyunteng-shell .pane-head p,
+.moyunteng-shell .command-board__spotlight > p,
+.moyunteng-shell .mapping-board .section-head p {
+  color: var(--rebuild-ink-soft) !important;
+  line-height: 1.72 !important;
+  font-size: 13px !important;
+}
+
+.moyunteng-shell .board-actions,
+.moyunteng-shell .workspace-chip-row,
+.moyunteng-shell .board-pill-row,
+.moyunteng-shell .message-header__actions,
+.moyunteng-shell .message-header__meta,
+.moyunteng-shell .ops-topbar__actions,
+.moyunteng-shell .ops-mode-switcher,
+.moyunteng-shell .rail-toolbar__actions,
+.moyunteng-shell .rail-filters,
+.moyunteng-shell .rail-selection__actions,
+.moyunteng-shell .message-scope-row,
+.moyunteng-shell .conversation-seat-summary__chips,
+.moyunteng-shell .queue-filter-row,
+.moyunteng-shell .stage-overview-head__meta,
+.moyunteng-shell .stage-detail-shell__meta,
+.moyunteng-shell .mapping-actions,
+.moyunteng-shell .filter-preset-row,
+.moyunteng-shell .preset-chip-row,
+.moyunteng-shell .filter-row,
+.moyunteng-shell .toolbar-actions,
+.moyunteng-shell .row-actions,
+.moyunteng-shell .editor-actions-inline,
+.moyunteng-shell .inline-toggle-row,
+.moyunteng-shell .inline-number-row,
+.moyunteng-shell .phone-topic-row,
+.moyunteng-shell .quick-batch-head,
+.moyunteng-shell .panel-head__actions,
+.moyunteng-shell .task-filter-row {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 10px !important;
+}
+
+.moyunteng-shell .command-board__spotlight,
+.moyunteng-shell .message-header,
+.moyunteng-shell .workbench-strip,
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .workspace-deck {
+  border-radius: var(--rebuild-radius-xl) !important;
+}
+
+.moyunteng-shell .spotlight-head,
+.moyunteng-shell .section-head,
+.moyunteng-shell .pane-head,
+.moyunteng-shell .panel-head,
+.moyunteng-shell .toolbar-row,
+.moyunteng-shell .rail-head,
+.moyunteng-shell .stage-overview-head,
+.moyunteng-shell .stage-detail-shell__head,
+.moyunteng-shell .quick-batch-head,
+.moyunteng-shell .section-title-row,
+.moyunteng-shell .task-batch-card__head {
+  display: flex !important;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px !important;
+}
+
+.moyunteng-shell .section-head,
+.moyunteng-shell .pane-head,
+.moyunteng-shell .panel-head,
+.moyunteng-shell .rail-head,
+.moyunteng-shell .stage-overview-head,
+.moyunteng-shell .stage-detail-shell__head {
+  margin-bottom: 18px !important;
+}
+
+.moyunteng-shell .command-section,
+.moyunteng-shell .mapping-board,
+.moyunteng-shell .stage-overview-panel,
+.moyunteng-shell .stage-detail-shell,
+.moyunteng-shell .message-pane,
+.moyunteng-shell .ops-panel,
+.moyunteng-shell .workspace-deck,
+.moyunteng-shell .panel-card,
+.moyunteng-shell .workbench-strip,
+.moyunteng-shell .message-header,
+.moyunteng-shell .message-toolbar,
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .ops-summary-row,
+.moyunteng-shell .task-center-grid {
+  padding: 20px !important;
+  border-radius: var(--rebuild-radius-lg) !important;
+}
+
+.moyunteng-shell .command-grid,
+.moyunteng-shell .command-grid--secondary,
+.moyunteng-shell .command-grid--tertiary {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+}
+
+.moyunteng-shell .mapping-board {
+  display: grid !important;
+  gap: 18px;
+}
+
+.moyunteng-shell .mapping-board > .section-head {
+  margin-bottom: 0 !important;
+}
+
+.moyunteng-shell .mapping-board > .mapping-grid,
+.moyunteng-shell .mapping-board > .mapping-list {
+  display: grid;
+  gap: 14px;
+}
+
+.moyunteng-shell .spotlight-stats,
+.moyunteng-shell .spotlight-overview,
+.moyunteng-shell .stage-overview-stats,
+.moyunteng-shell .message-metric-row,
+.moyunteng-shell .workspace-stat-grid,
+.moyunteng-shell .ops-summary-row,
+.moyunteng-shell .preview-inspector,
+.moyunteng-shell .task-metric-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .spotlight-stat,
+.moyunteng-shell .overview-chip,
+.moyunteng-shell .stage-overview-stat,
+.moyunteng-shell .message-metric-card,
+.moyunteng-shell .workspace-stat,
+.moyunteng-shell .summary-pill,
+.moyunteng-shell .inspector-card,
+.moyunteng-shell .task-metric-card {
+  padding: 18px !important;
+  border-radius: 20px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+}
+
+.moyunteng-shell .spotlight-stat strong,
+.moyunteng-shell .stage-overview-stat strong,
+.moyunteng-shell .message-metric-card strong,
+.moyunteng-shell .workspace-stat strong,
+.moyunteng-shell .summary-pill strong,
+.moyunteng-shell .inspector-card strong,
+.moyunteng-shell .task-metric-card strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 22px !important;
+  letter-spacing: -0.04em;
+  color: var(--rebuild-ink) !important;
+}
+
+.moyunteng-shell .spotlight-stat span,
+.moyunteng-shell .spotlight-stat small,
+.moyunteng-shell .stage-overview-stat span,
+.moyunteng-shell .stage-overview-stat small,
+.moyunteng-shell .message-metric-card span,
+.moyunteng-shell .message-metric-card small,
+.moyunteng-shell .workspace-stat span,
+.moyunteng-shell .workspace-stat small,
+.moyunteng-shell .summary-pill span,
+.moyunteng-shell .summary-pill small,
+.moyunteng-shell .inspector-card span,
+.moyunteng-shell .inspector-card small,
+.moyunteng-shell .task-metric-card span,
+.moyunteng-shell .task-metric-card small {
+  display: block;
+  color: var(--rebuild-ink-muted) !important;
+}
+
+.moyunteng-shell .priority-list,
+.moyunteng-shell .pressure-list,
+.moyunteng-shell .feed-stack,
+.moyunteng-shell .seat-stack,
+.moyunteng-shell .pulse-stack,
+.moyunteng-shell .alert-stack,
+.moyunteng-shell .account-list,
+.moyunteng-shell .task-batch-list,
+.moyunteng-shell .quick-batch-list,
+.moyunteng-shell .conversation-stack,
+.moyunteng-shell .task-detail-stack,
+.moyunteng-shell .nurture-task-chips,
+.moyunteng-shell .asset-grid,
+.moyunteng-shell .preview-inspector,
+.moyunteng-shell .task-batch-list,
+.moyunteng-shell .activity-feed {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .priority-row,
+.moyunteng-shell .pressure-row,
+.moyunteng-shell .feed-row,
+.moyunteng-shell .seat-row,
+.moyunteng-shell .pulse-row,
+.moyunteng-shell .alert-row,
+.moyunteng-shell .seat-item,
+.moyunteng-shell .conversation-item,
+.moyunteng-shell .quick-batch-row,
+.moyunteng-shell .task-batch-card,
+.moyunteng-shell .task-detail-card,
+.moyunteng-shell .nurture-chip-card {
+  width: 100%;
+  padding: 16px 18px !important;
+  border-radius: 20px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.76) !important;
+  text-align: left;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .priority-row:hover,
+.moyunteng-shell .lane-card:hover,
+.moyunteng-shell .seat-item:hover,
+.moyunteng-shell .conversation-item:hover,
+.moyunteng-shell .quick-batch-row:hover,
+.moyunteng-shell .task-batch-card:hover,
+.moyunteng-shell .account-board-card:hover,
+.moyunteng-shell .account-row:hover {
+  transform: translateY(-1px);
+  border-color: var(--rebuild-line-strong) !important;
+  box-shadow: var(--rebuild-shadow-soft) !important;
+}
+
+.moyunteng-shell .lane-grid,
+.moyunteng-shell .risk-grid,
+.moyunteng-shell .account-board,
+.moyunteng-shell .asset-grid,
+.moyunteng-shell .task-center-grid,
+.moyunteng-shell .editor-grid,
+.moyunteng-shell .editor-grid--media,
+.moyunteng-shell .editor-grid--two {
+  display: grid !important;
+  gap: 14px !important;
+}
+
+.moyunteng-shell .lane-grid,
+.moyunteng-shell .risk-grid,
+.moyunteng-shell .account-board,
+.moyunteng-shell .asset-grid,
+.moyunteng-shell .editor-grid,
+.moyunteng-shell .editor-grid--media,
+.moyunteng-shell .editor-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.moyunteng-shell .lane-card,
+.moyunteng-shell .risk-chip,
+.moyunteng-shell .account-board-card,
+.moyunteng-shell .asset-thumb,
+.moyunteng-shell .editor-block,
+.moyunteng-shell .phone-preview-card,
+.moyunteng-shell .cover-stage,
+.moyunteng-shell .cover-uploader,
+.moyunteng-shell .asset-thumb--upload {
+  border-radius: 22px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .lane-card,
+.moyunteng-shell .risk-chip,
+.moyunteng-shell .account-board-card,
+.moyunteng-shell .editor-block {
+  padding: 18px !important;
+}
+
+.moyunteng-shell .lane-card__track,
+.moyunteng-shell .pressure-row__track,
+.moyunteng-shell .pulse-row__track,
+.moyunteng-shell .task-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(23, 19, 16, 0.06);
+  overflow: hidden;
+}
+
+.moyunteng-shell .lane-card__track span,
+.moyunteng-shell .pressure-row__track span,
+.moyunteng-shell .pulse-row__track span,
+.moyunteng-shell .task-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #cbdc77, #9fb34b);
+}
+
+.moyunteng-shell .risk-panel {
+  display: grid !important;
+  grid-template-columns: 180px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px !important;
+}
+
+.moyunteng-shell .risk-dial {
+  width: 160px !important;
+  height: 160px !important;
+  border-radius: 50%;
+  background: conic-gradient(#d36c59 calc(var(--risk-score, 72) * 1%), rgba(71, 50, 31, 0.08) 0) !important;
+  padding: 14px;
+}
+
+.moyunteng-shell .risk-dial__inner {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rebuild-paper-strong);
+  border: 1px solid var(--rebuild-line);
+}
+
+.moyunteng-shell .workbench-strip {
+  padding: 22px !important;
+  background: #ffffff !important;
+}
+
+.moyunteng-shell .workspace-grid {
+  display: grid !important;
+  grid-template-columns: 320px minmax(0, 1fr) !important;
+  gap: 20px !important;
+  align-items: start;
+}
+
+.moyunteng-shell .accounts-rail {
+  position: sticky;
+  top: 0;
+  display: grid !important;
+  gap: 16px !important;
+  padding: 22px !important;
+  border-radius: var(--rebuild-radius-lg) !important;
+  background: var(--rebuild-paper) !important;
+  border: 1px solid var(--rebuild-line) !important;
+  box-shadow: var(--rebuild-shadow-soft) !important;
+}
+
+.moyunteng-shell .rail-toolbar,
+.moyunteng-shell .rail-selection,
+.moyunteng-shell .conversation-seat-summary,
+.moyunteng-shell .queue-filter-row,
+.moyunteng-shell .filter-stack,
+.moyunteng-shell .message-toolbar__main,
+.moyunteng-shell .message-source-select,
+.moyunteng-shell .message-toolbar,
+.moyunteng-shell .workspace-main,
+.moyunteng-shell .workspace-stat-grid,
+.moyunteng-shell .task-center-grid,
+.moyunteng-shell .task-center-grid > * {
+  min-width: 0;
+}
+
+.moyunteng-shell .rail-toolbar,
+.moyunteng-shell .rail-selection,
+.moyunteng-shell .conversation-seat-summary,
+.moyunteng-shell .filter-stack,
+.moyunteng-shell .message-toolbar__main {
+  padding: 16px !important;
+  border-radius: 18px !important;
+  background: rgba(255, 255, 255, 0.62) !important;
+  border: 1px solid var(--rebuild-line) !important;
+}
+
+.moyunteng-shell .rail-list {
+  display: none !important;
+}
+
+.moyunteng-shell .account-stage,
+.moyunteng-shell .ops-workbench-grid,
+.moyunteng-shell .task-center-grid,
+.moyunteng-shell .message-workspace {
+  display: grid !important;
+  gap: 20px !important;
+}
+
+.moyunteng-shell .account-stage {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.moyunteng-shell .stage-overview-panel,
+.moyunteng-shell .stage-detail-shell {
+  display: grid !important;
+  gap: 18px !important;
+}
+
+.moyunteng-shell .account-board {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.moyunteng-shell .account-board-card.active,
+.moyunteng-shell .account-board-card.selected,
+.moyunteng-shell .quick-batch-row--active,
+.moyunteng-shell .task-batch-card--active,
+.moyunteng-shell .seat-item.active,
+.moyunteng-shell .conversation-item.active {
+  border-color: rgba(135, 148, 60, 0.3) !important;
+  background: rgba(216, 229, 142, 0.24) !important;
+}
+
+.moyunteng-shell .account-board-card__avatar,
+.moyunteng-shell .hero-avatar,
+.moyunteng-shell .account-row__avatar,
+.moyunteng-shell .phone-frame,
+.moyunteng-shell .phone-cover-stage,
+.moyunteng-shell .asset-thumb {
+  overflow: hidden;
+}
+
+.moyunteng-shell .message-header,
+.moyunteng-shell .message-toolbar {
+  display: grid !important;
+  gap: 18px !important;
+}
+
+.moyunteng-shell .message-toolbar__main {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.4fr) 180px auto auto;
+  gap: 10px !important;
+}
+
+.moyunteng-shell .message-workspace {
+  grid-template-columns: 300px 360px minmax(0, 1fr) !important;
+  align-items: start;
+}
+
+.moyunteng-shell .message-pane {
+  display: flex !important;
+  flex-direction: column;
+  min-height: 620px;
+}
+
+.moyunteng-shell .pane-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .ops-summary-row,
+.moyunteng-shell .ops-mode-switcher {
+  padding: 22px !important;
+}
+
+.moyunteng-shell .ops-topbar {
+  display: flex !important;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px !important;
+}
+
+.moyunteng-shell .ops-summary-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.moyunteng-shell .ops-workbench-grid {
+  grid-template-columns: 320px minmax(0, 1fr) 340px !important;
+  align-items: start;
+}
+
+.moyunteng-shell .ops-panel {
+  display: grid !important;
+  gap: 18px !important;
+}
+
+.moyunteng-shell .editor-section,
+.moyunteng-shell .preview-inspector,
+.moyunteng-shell .quick-batch-list,
+.moyunteng-shell .task-center-grid,
+.moyunteng-shell .task-panel,
+.moyunteng-shell .phone-preview-card {
+  gap: 14px !important;
+}
+
+.moyunteng-shell .phone-preview-card,
+.moyunteng-shell .phone-frame {
+  padding: 20px !important;
+}
+
+.moyunteng-shell .phone-frame {
+  min-height: 540px;
+  border-radius: 30px !important;
+  border: 1px solid rgba(71, 50, 31, 0.08) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(247, 241, 233, 0.92)) !important;
+}
+
+.moyunteng-shell .workspace-deck {
+  grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr) !important;
+  gap: 16px !important;
+  padding: 22px !important;
+  background: #ffffff !important;
+}
+
+.moyunteng-shell .workspace-stat-grid,
+.moyunteng-shell .ops-summary-row {
+  align-self: start;
+}
+
+.moyunteng-shell .filters {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(160px, 0.6fr)) auto !important;
+  gap: 12px !important;
+  margin-bottom: 18px !important;
+}
+
+.moyunteng-shell .toolbar-row {
+  margin-bottom: 18px !important;
+}
+
+.moyunteng-shell .toolbar-row,
+.moyunteng-shell .main-cell,
+.moyunteng-shell .stack-cell,
+.moyunteng-shell .row-actions {
+  min-width: 0;
+}
+
+.moyunteng-shell .table-pagination {
+  display: flex !important;
+  justify-content: flex-end;
+  margin-top: 16px !important;
+}
+
+.moyunteng-shell .el-pagination {
+  padding: 10px 0;
+}
+
+.moyunteng-shell .summary-pill {
+  min-height: 132px;
+}
+
+.moyunteng-shell .summary-pill--ink,
+.moyunteng-shell .summary-pill--blue,
+.moyunteng-shell .summary-pill--violet,
+.moyunteng-shell .summary-pill--amber {
+  background: rgba(255, 255, 255, 0.78) !important;
+}
+
+.moyunteng-shell .seat-group,
+.moyunteng-shell .task-panel,
+.moyunteng-shell .task-center-grid > .ops-panel,
+.moyunteng-shell .filter-stack,
+.moyunteng-shell .editor-section {
+  display: grid !important;
+  gap: 14px !important;
+}
+
+.moyunteng-shell .seat-group__title,
+.moyunteng-shell .conversation-item__title,
+.moyunteng-shell .seat-item__title,
+.moyunteng-shell .main-cell,
+.moyunteng-shell .stack-cell {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.moyunteng-shell .table-empty-state,
+.moyunteng-shell .empty-shell {
+  padding: 48px 0 !important;
+}
+
+.moyunteng-shell .message-pane--thread,
+.moyunteng-shell .message-pane--detail,
+.moyunteng-shell .task-panel--detail,
+.moyunteng-shell .ops-panel--editor,
+.moyunteng-shell .ops-panel--preview,
+.moyunteng-shell .account-stage,
+.moyunteng-shell .panel-card {
+  min-width: 0;
+}
+
+.moyunteng-shell .main-cell,
+.moyunteng-shell .stack-cell,
+.moyunteng-shell .pane-head h3,
+.moyunteng-shell .panel-title,
+.moyunteng-shell .section-title {
+  color: var(--rebuild-ink) !important;
+}
+
+.moyunteng-shell .section-title,
+.moyunteng-shell .panel-title,
+.moyunteng-shell .rail-title,
+.moyunteng-shell .pane-head h3,
+.moyunteng-shell .hero-heading h3,
+.moyunteng-shell .stage-overview-head .panel-title,
+.moyunteng-shell .stage-detail-shell__head .panel-title,
+.moyunteng-shell .message-pane h3 {
+  font-size: 24px !important;
+  letter-spacing: -0.05em;
+}
+
+.moyunteng-shell .overview-page .command-grid--secondary,
+.moyunteng-shell .overview-page .command-grid--tertiary {
+  align-items: start;
+}
+
+.moyunteng-shell .overview-page .command-grid--secondary .command-section:first-child {
+  order: 2;
+}
+
+.moyunteng-shell .overview-page .command-grid--secondary .command-section--risk {
+  order: 1;
+}
+
+.moyunteng-shell .overview-page .pressure-list {
+  margin-bottom: 16px;
+}
+
+.moyunteng-shell .overview-page .command-grid--tertiary .command-section {
+  min-height: 100%;
+}
+
+@media (max-width: 1500px) {
+  .moyunteng-shell .account-board,
+  .moyunteng-shell .workspace-stat-grid,
+  .moyunteng-shell .message-metric-row,
+  .moyunteng-shell .spotlight-stats,
+  .moyunteng-shell .ops-summary-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .moyunteng-shell .ops-workbench-grid {
+    grid-template-columns: 280px minmax(0, 1fr) 300px !important;
+  }
+}
+
+@media (max-width: 1360px) {
+  .moyunteng-shell .command-board__hero,
+  .moyunteng-shell .workspace-deck,
+  .moyunteng-shell .message-workspace,
+  .moyunteng-shell .ops-workbench-grid,
+  .moyunteng-shell .task-center-grid,
+  .moyunteng-shell .workspace-grid,
+  .moyunteng-shell .command-grid,
+  .moyunteng-shell .command-grid--secondary,
+  .moyunteng-shell .command-grid--tertiary {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .moyunteng-shell .filters,
+  .moyunteng-shell .message-toolbar__main {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .moyunteng-shell .risk-panel,
+  .moyunteng-shell .lane-grid,
+  .moyunteng-shell .risk-grid,
+  .moyunteng-shell .editor-grid,
+  .moyunteng-shell .editor-grid--media,
+  .moyunteng-shell .editor-grid--two,
+  .moyunteng-shell .account-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .moyunteng-shell .accounts-rail {
+    position: static;
+  }
+
+  .moyunteng-shell .rail-list {
+    display: grid !important;
+    max-height: 420px;
+    overflow: auto;
+  }
+}
+
+@media (max-width: 980px) {
+  .moyunteng-shell .command-board__intro h2,
+  .moyunteng-shell .message-header h2,
+  .moyunteng-shell .workspace-title,
+  .moyunteng-shell .ops-topbar h2,
+  .moyunteng-shell .strip-copy h2 {
+    max-width: none;
+    font-size: 30px !important;
+  }
+
+  .moyunteng-shell .account-board,
+  .moyunteng-shell .workspace-stat-grid,
+  .moyunteng-shell .message-metric-row,
+  .moyunteng-shell .spotlight-stats,
+  .moyunteng-shell .spotlight-overview,
+  .moyunteng-shell .stage-overview-stats,
+  .moyunteng-shell .preview-inspector,
+  .moyunteng-shell .task-metric-grid,
+  .moyunteng-shell .ops-summary-row,
+  .moyunteng-shell .lane-grid,
+  .moyunteng-shell .risk-grid,
+  .moyunteng-shell .editor-grid,
+  .moyunteng-shell .editor-grid--media,
+  .moyunteng-shell .editor-grid--two {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .command-section,
+  .moyunteng-shell .mapping-board,
+  .moyunteng-shell .stage-overview-panel,
+  .moyunteng-shell .stage-detail-shell,
+  .moyunteng-shell .message-pane,
+  .moyunteng-shell .ops-panel,
+  .moyunteng-shell .workspace-deck,
+  .moyunteng-shell .panel-card,
+  .moyunteng-shell .workbench-strip,
+  .moyunteng-shell .message-header,
+  .moyunteng-shell .message-toolbar,
+  .moyunteng-shell .ops-topbar,
+  .moyunteng-shell .ops-summary-row,
+  .moyunteng-shell .task-center-grid {
+    padding: 20px !important;
+  }
+
+  .moyunteng-shell .risk-panel {
+    grid-template-columns: 1fr !important;
+    justify-items: center;
+  }
+}
+
+@media (max-width: 720px) {
+  .moyunteng-shell .command-board__hero,
+  .moyunteng-shell .workspace-deck,
+  .moyunteng-shell .message-workspace,
+  .moyunteng-shell .ops-workbench-grid,
+  .moyunteng-shell .task-center-grid,
+  .moyunteng-shell .workspace-grid,
+  .moyunteng-shell .command-grid,
+  .moyunteng-shell .command-grid--secondary,
+  .moyunteng-shell .command-grid--tertiary,
+  .moyunteng-shell .filters,
+  .moyunteng-shell .message-toolbar__main {
+    gap: 14px !important;
+  }
+
+  .moyunteng-shell .priority-row,
+  .moyunteng-shell .seat-item,
+  .moyunteng-shell .conversation-item,
+  .moyunteng-shell .quick-batch-row,
+  .moyunteng-shell .task-batch-card,
+  .moyunteng-shell .account-board-card,
+  .moyunteng-shell .lane-card,
+  .moyunteng-shell .risk-chip,
+  .moyunteng-shell .editor-block,
+  .moyunteng-shell .spotlight-stat,
+  .moyunteng-shell .message-metric-card,
+  .moyunteng-shell .workspace-stat,
+  .moyunteng-shell .summary-pill,
+  .moyunteng-shell .inspector-card,
+  .moyunteng-shell .task-metric-card {
+    padding: 14px !important;
+    border-radius: 18px !important;
+  }
+
+  .moyunteng-shell .phone-frame {
+    min-height: 420px;
+  }
+}
+
+/* 2026-04 utility palette tune: reduce deep blue, keep a calmer B-end workspace tone */
+:root {
+  --rebuild-canvas: #f3f5f6;
+  --rebuild-canvas-strong: #e8ecef;
+  --rebuild-paper: rgba(255, 255, 255, 0.94);
+  --rebuild-paper-strong: #ffffff;
+  --rebuild-paper-soft: #f8fafb;
+  --rebuild-line: rgba(15, 23, 42, 0.08);
+  --rebuild-line-strong: rgba(15, 23, 42, 0.14);
+  --rebuild-ink: #16212b;
+  --rebuild-ink-soft: rgba(22, 33, 43, 0.72);
+  --rebuild-ink-muted: rgba(22, 33, 43, 0.48);
+  --rebuild-accent: #e3f0ec;
+  --rebuild-accent-strong: #2f7a6c;
+  --el-color-primary: #2f7a6c;
+  --el-color-primary-light-3: #5e9d91;
+  --el-color-primary-light-5: #87b9ae;
+  --el-color-primary-light-8: #d3e8e1;
+  --el-color-primary-light-9: #eaf4f1;
+  --el-color-primary-dark-2: #255f54;
+}
+
+body {
+  background: var(--rebuild-canvas) !important;
+}
+
+.moyunteng-shell .el-button--primary {
+  background: var(--rebuild-accent-strong) !important;
+  border-color: var(--rebuild-accent-strong) !important;
+  box-shadow: 0 6px 16px rgba(47, 122, 108, 0.18);
+}
+
+.moyunteng-shell .el-button--primary:focus-visible,
+.moyunteng-shell .el-button--primary:hover {
+  background: #27685c !important;
+  border-color: #27685c !important;
+}
+
+.moyunteng-shell .mode-chip.active,
+.moyunteng-shell .toolbar-toggle.active,
+.moyunteng-shell .filter-pill.active,
+.moyunteng-shell .preset-chip--active,
+.moyunteng-shell .scope-chip.active,
+.moyunteng-shell .queue-chip.active,
+.moyunteng-shell .section-switcher__item.active,
+.moyunteng-shell .rail-link.active {
+  background: rgba(47, 122, 108, 0.1) !important;
+  color: #255f54 !important;
+  border-color: rgba(47, 122, 108, 0.2) !important;
+}
+
+/* 2026-04 full-site polish: reduce repetition and align all workspaces to one compact premium system */
+.moyunteng-shell .resource-page,
+.moyunteng-shell .analytics-page,
+.moyunteng-shell .nurture-studio,
+.moyunteng-shell .streaming-wall-page {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+}
+
+.moyunteng-shell .section-subtitle,
+.moyunteng-shell .panel-subtitle,
+.moyunteng-shell .card-subtitle,
+.moyunteng-shell .stage-subtitle,
+.moyunteng-shell .header-subtitle,
+.moyunteng-shell .field-hint,
+.moyunteng-shell .hint,
+.moyunteng-shell .selection-note,
+.moyunteng-shell .bulk-task-copy span,
+.moyunteng-shell .preview-head span,
+.moyunteng-shell .parsed-task-meta,
+.moyunteng-shell .parsed-task-users,
+.moyunteng-shell .editor-actions-bar__meta,
+.moyunteng-shell .record-card__meta,
+.moyunteng-shell .record-card__topics,
+.moyunteng-shell .toolbar-label,
+.moyunteng-shell .info-note,
+.moyunteng-shell .hotkey-note,
+.moyunteng-shell .control-touch-hint {
+  color: var(--rebuild-ink-soft) !important;
+  font-size: 13px !important;
+  line-height: 1.7 !important;
+}
+
+.moyunteng-shell .card-title,
+.moyunteng-shell .stage-title,
+.moyunteng-shell .instance-slot-head h3,
+.moyunteng-shell .preview-head strong,
+.moyunteng-shell .plan-card-head strong,
+.moyunteng-shell .history-card__title-row strong,
+.moyunteng-shell .record-card__head strong,
+.moyunteng-shell .summary-card strong {
+  color: var(--rebuild-ink) !important;
+  letter-spacing: -0.04em !important;
+}
+
+.moyunteng-shell .studio-header,
+.moyunteng-shell .register-command-bar,
+.moyunteng-shell .ai-topbar,
+.moyunteng-shell .ai-summary-row,
+.moyunteng-shell .ai-panel,
+.moyunteng-shell .stream-ops-shell,
+.moyunteng-shell .stream-wall-card,
+.moyunteng-shell .instance-slot-section,
+.moyunteng-shell .workbench-card,
+.moyunteng-shell .settings-card,
+.moyunteng-shell .plan-card,
+.moyunteng-shell .history-card,
+.moyunteng-shell .live-progress-panel,
+.moyunteng-shell .launch-summary-card,
+.moyunteng-shell .failure-feedback-card,
+.moyunteng-shell .bulk-task-panel,
+.moyunteng-shell .parsed-task-chip,
+.moyunteng-shell .search-task-card,
+.moyunteng-shell .selection-toolbar,
+.moyunteng-shell .flat-account-table-shell,
+.moyunteng-shell .summary-card,
+.moyunteng-shell .record-card,
+.moyunteng-shell .asset-panel,
+.moyunteng-shell .editor-state-bar,
+.moyunteng-shell .slot-card,
+.moyunteng-shell .instance-slot-card,
+.moyunteng-shell .detail-card,
+.moyunteng-shell .control-preview-panel,
+.moyunteng-shell .publish-result-card,
+.moyunteng-shell .control-side-panel {
+  border: 1px solid var(--rebuild-line) !important;
+  border-radius: 22px !important;
+  background: var(--rebuild-paper) !important;
+  box-shadow: var(--rebuild-shadow-soft) !important;
+}
+
+.moyunteng-shell .summary-card,
+.moyunteng-shell .record-card,
+.moyunteng-shell .asset-panel,
+.moyunteng-shell .parsed-task-chip,
+.moyunteng-shell .search-task-card,
+.moyunteng-shell .detail-card,
+.moyunteng-shell .slot-card,
+.moyunteng-shell .instance-slot-card,
+.moyunteng-shell .control-preview-panel,
+.moyunteng-shell .publish-result-card {
+  padding: 16px !important;
+}
+
+.moyunteng-shell .stream-wall-empty {
+  min-height: 320px !important;
+  display: grid !important;
+  place-items: center !important;
+  gap: 12px !important;
+  padding: 32px 24px !important;
+  border: 1px dashed var(--rebuild-line) !important;
+  border-radius: 24px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.98) 100%) !important;
+  text-align: center !important;
+}
+
+.moyunteng-shell .stream-wall-empty--wide {
+  min-height: 420px !important;
+}
+
+.moyunteng-shell .stream-wall-empty strong {
+  color: var(--rebuild-ink) !important;
+  font-size: clamp(22px, 2vw, 30px) !important;
+  line-height: 1.1 !important;
+  letter-spacing: -0.04em !important;
+}
+
+.moyunteng-shell .stream-wall-empty p {
+  max-width: 44ch !important;
+  margin: 0 !important;
+  color: var(--rebuild-ink-soft) !important;
+  font-size: 13px !important;
+  line-height: 1.72 !important;
+}
+
+.moyunteng-shell .stream-wall-empty__actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 10px !important;
+}
+
+.moyunteng-shell .studio-header,
+.moyunteng-shell .ai-topbar,
+.moyunteng-shell .stream-ops-shell {
+  padding: 16px 18px !important;
+}
+
+.moyunteng-shell .studio-header,
+.moyunteng-shell .ai-topbar {
+  display: flex !important;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px !important;
+}
+
+.moyunteng-shell .header-copy,
+.moyunteng-shell .ai-topbar > div:first-child {
+  display: grid !important;
+  gap: 8px !important;
+  min-width: 0;
+}
+
+.moyunteng-shell .header-kicker,
+.moyunteng-shell .ai-kicker {
+  display: inline-flex !important;
+  align-items: center !important;
+  width: fit-content !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: var(--rebuild-ink-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+}
+
+.moyunteng-shell .header-title,
+.moyunteng-shell .ai-topbar h2 {
+  margin: 0 !important;
+  color: var(--rebuild-ink) !important;
+  font-size: clamp(24px, 2.35vw, 34px) !important;
+  line-height: 1.08 !important;
+  letter-spacing: -0.06em !important;
+  max-width: 16ch;
+}
+
+.moyunteng-shell .ai-topbar p,
+.moyunteng-shell .header-subtitle {
+  max-width: 70ch !important;
+  margin: 0 !important;
+}
+
+.moyunteng-shell .ai-topbar__actions,
+.moyunteng-shell .header-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+}
+
+.moyunteng-shell .ai-summary-row {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .summary-card {
+  display: grid !important;
+  gap: 6px !important;
+  min-height: 104px !important;
+}
+
+.moyunteng-shell .summary-card span,
+.moyunteng-shell .summary-card small {
+  color: var(--rebuild-ink-muted) !important;
+}
+
+.moyunteng-shell .summary-card strong {
+  font-size: 28px !important;
+}
+
+.moyunteng-shell .ai-layout-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.08fr) minmax(340px, 0.92fr) !important;
+  gap: 16px !important;
+}
+
+.moyunteng-shell .ai-panel {
+  display: grid !important;
+  gap: 16px !important;
+  padding: 18px !important;
+}
+
+.moyunteng-shell .filters-grid,
+.moyunteng-shell .editor-grid {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .filters-grid {
+  grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 0.8fr)) auto !important;
+}
+
+.moyunteng-shell .editor-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.moyunteng-shell .field-block--full,
+.moyunteng-shell .field-block--wide {
+  grid-column: span 2;
+}
+
+.moyunteng-shell .field-label,
+.moyunteng-shell .mini-field-label,
+.moyunteng-shell .category-editor-label {
+  margin-bottom: 8px !important;
+  color: var(--rebuild-ink-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+}
+
+.moyunteng-shell .asset-grid,
+.moyunteng-shell .image-preview-grid {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .asset-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.moyunteng-shell .cover-preview,
+.moyunteng-shell .image-thumb {
+  border-radius: 18px !important;
+  border: 1px dashed var(--rebuild-line) !important;
+  background: rgba(248, 250, 252, 0.96) !important;
+}
+
+.moyunteng-shell .cover-preview {
+  min-height: 220px !important;
+}
+
+.moyunteng-shell .image-preview-grid {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)) !important;
+}
+
+.moyunteng-shell .image-thumb {
+  min-height: 120px !important;
+  overflow: hidden;
+}
+
+.moyunteng-shell .editor-actions-bar,
+.moyunteng-shell .record-card__head,
+.moyunteng-shell .record-card__actions,
+.moyunteng-shell .wizard-panel-header,
+.moyunteng-shell .card-head,
+.moyunteng-shell .stage-header,
+.moyunteng-shell .plan-card-head,
+.moyunteng-shell .history-card__head,
+.moyunteng-shell .search-task-head,
+.moyunteng-shell .preview-head,
+.moyunteng-shell .instance-slot-head,
+.moyunteng-shell .wall-fullscreen-bar,
+.moyunteng-shell .stream-ops-minibar {
+  display: flex !important;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px !important;
+  flex-wrap: wrap !important;
+}
+
+.moyunteng-shell .records-list,
+.moyunteng-shell .history-stack,
+.moyunteng-shell .search-task-list,
+.moyunteng-shell .parsed-task-preview,
+.moyunteng-shell .parsed-task-grid,
+.moyunteng-shell .live-flow-list,
+.moyunteng-shell .live-step-list,
+.moyunteng-shell .failure-feedback-list {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .studio-layout {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 340px !important;
+  gap: 16px !important;
+  align-items: start;
+}
+
+.moyunteng-shell .main-column,
+.moyunteng-shell .side-column {
+  display: grid !important;
+  gap: 16px !important;
+}
+
+.moyunteng-shell .workbench-card,
+.moyunteng-shell .settings-card {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.moyunteng-shell .workbench-card .el-card__header,
+.moyunteng-shell .settings-card .el-card__header {
+  padding: 18px 18px 0 !important;
+}
+
+.moyunteng-shell .workbench-card .el-card__body,
+.moyunteng-shell .settings-card .el-card__body {
+  padding: 18px !important;
+}
+
+.moyunteng-shell .selection-toolbar {
+  display: flex !important;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px !important;
+  padding: 14px 16px !important;
+}
+
+.moyunteng-shell .selection-actions,
+.moyunteng-shell .bulk-task-actions,
+.moyunteng-shell .card-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.moyunteng-shell .flat-account-table-shell {
+  overflow: hidden;
+}
+
+.moyunteng-shell .flat-account-head,
+.moyunteng-shell .flat-account-row {
+  border-bottom: 1px solid var(--rebuild-line) !important;
+}
+
+.moyunteng-shell .flat-account-head {
+  background: #fbfbf8 !important;
+}
+
+.moyunteng-shell .flat-account-row {
+  background: transparent !important;
+}
+
+.moyunteng-shell .flat-account-row.selected {
+  background: rgba(47, 122, 108, 0.06) !important;
+}
+
+.moyunteng-shell .nurture-meta-pill,
+.moyunteng-shell .history-stat-chip,
+.moyunteng-shell .summary-chip,
+.moyunteng-shell .wall-fullscreen-pill,
+.moyunteng-shell .stream-ops-shell .summary-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: var(--rebuild-ink-soft) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.moyunteng-shell .stream-ops-shell,
+.moyunteng-shell .stream-wall-card,
+.moyunteng-shell .instance-slot-section {
+  overflow: hidden;
+}
+
+.moyunteng-shell .stream-ops-shell {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .stream-ops-minibar__left,
+.moyunteng-shell .stream-ops-minibar__right,
+.moyunteng-shell .stream-ops-advanced__actions,
+.moyunteng-shell .wall-fullscreen-bar__meta,
+.moyunteng-shell .wall-fullscreen-bar__actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.moyunteng-shell .stream-ops-minibar__left {
+  min-width: 0;
+  flex: 1;
+}
+
+.moyunteng-shell .stream-ops-search {
+  min-width: 220px;
+  flex: 1;
+}
+
+.moyunteng-shell .mode-switch,
+.moyunteng-shell .density-group,
+.moyunteng-shell .control-mode-switch {
+  display: inline-flex !important;
+  gap: 8px !important;
+  padding: 4px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--rebuild-line) !important;
+  background: rgba(248, 250, 252, 0.92) !important;
+}
+
+.moyunteng-shell .mode-button,
+.moyunteng-shell .density-button {
+  min-height: 34px !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--rebuild-ink-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+}
+
+.moyunteng-shell .mode-button.active,
+.moyunteng-shell .density-button.active {
+  background: rgba(47, 122, 108, 0.12) !important;
+  color: #255f54 !important;
+}
+
+.moyunteng-shell .stream-ops-advanced {
+  display: grid !important;
+  gap: 12px !important;
+  padding: 2px 0 0 !important;
+}
+
+.moyunteng-shell .stream-ops-advanced__filters {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+.moyunteng-shell .toolbar-field--inline,
+.moyunteng-shell .field-stack,
+.moyunteng-shell .plan-subcard,
+.moyunteng-shell .launch-summary-card,
+.moyunteng-shell .live-progress-card {
+  min-width: 0;
+}
+
+.moyunteng-shell .instance-slot-section,
+.moyunteng-shell .stream-wall-card {
+  display: grid !important;
+  gap: 16px !important;
+  padding: 18px !important;
+}
+
+.moyunteng-shell .instance-slot-grid,
+.moyunteng-shell .quick-action-grid,
+.moyunteng-shell .launch-summary-grid,
+.moyunteng-shell .live-progress-grid,
+.moyunteng-shell .fresh-layout-grid,
+.moyunteng-shell .source-mode-grid,
+.moyunteng-shell .plan-field-grid {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.moyunteng-shell .instance-slot-grid,
+.moyunteng-shell .quick-action-grid,
+.moyunteng-shell .launch-summary-grid,
+.moyunteng-shell .live-progress-grid,
+.moyunteng-shell .source-mode-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.moyunteng-shell .fresh-layout-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.moyunteng-shell .plan-card,
+.moyunteng-shell .history-card,
+.moyunteng-shell .launch-summary-card,
+.moyunteng-shell .live-progress-card,
+.moyunteng-shell .failure-feedback-card {
+  padding: 16px !important;
+}
+
+.moyunteng-shell .source-mode-card,
+.moyunteng-shell .history-summary-pill,
+.moyunteng-shell .live-step-item,
+.moyunteng-shell .live-flow-item,
+.moyunteng-shell .account-browser-item,
+.moyunteng-shell .launch-check-item {
+  border: 1px solid var(--rebuild-line) !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .source-mode-card {
+  padding: 16px !important;
+}
+
+.moyunteng-shell .source-mode-card.active {
+  border-color: rgba(47, 122, 108, 0.22) !important;
+  background: rgba(47, 122, 108, 0.08) !important;
+}
+
+.moyunteng-shell .account-browser-list,
+.moyunteng-shell .history-stack,
+.moyunteng-shell .live-step-list,
+.moyunteng-shell .live-flow-list {
+  display: grid !important;
+  gap: 10px !important;
+}
+
+.moyunteng-shell .page-alert.instance-slot-alert,
+.moyunteng-shell .ai-alert,
+.moyunteng-shell .ops-alert {
+  margin: 0 !important;
+}
+
+@media (max-width: 1480px) {
+  .moyunteng-shell .ai-summary-row,
+  .moyunteng-shell .instance-slot-grid,
+  .moyunteng-shell .quick-action-grid,
+  .moyunteng-shell .launch-summary-grid,
+  .moyunteng-shell .live-progress-grid,
+  .moyunteng-shell .source-mode-grid,
+  .moyunteng-shell .fresh-layout-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 1320px) {
+  .moyunteng-shell .studio-layout,
+  .moyunteng-shell .ai-layout-grid,
+  .moyunteng-shell .stream-ops-advanced__filters {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .moyunteng-shell .asset-grid,
+  .moyunteng-shell .editor-grid,
+  .moyunteng-shell .filters-grid,
+  .moyunteng-shell .instance-slot-grid,
+  .moyunteng-shell .quick-action-grid,
+  .moyunteng-shell .launch-summary-grid,
+  .moyunteng-shell .live-progress-grid,
+  .moyunteng-shell .source-mode-grid,
+  .moyunteng-shell .fresh-layout-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .field-block--full,
+  .moyunteng-shell .field-block--wide {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 980px) {
+  .moyunteng-shell .studio-header,
+  .moyunteng-shell .ai-topbar,
+  .moyunteng-shell .stream-ops-minibar,
+  .moyunteng-shell .selection-toolbar,
+  .moyunteng-shell .wizard-panel-header,
+  .moyunteng-shell .card-head,
+  .moyunteng-shell .stage-header,
+  .moyunteng-shell .plan-card-head,
+  .moyunteng-shell .history-card__head,
+  .moyunteng-shell .search-task-head,
+  .moyunteng-shell .preview-head,
+  .moyunteng-shell .instance-slot-head,
+  .moyunteng-shell .wall-fullscreen-bar {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+
+  .moyunteng-shell .ai-summary-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .moyunteng-shell .header-actions,
+  .moyunteng-shell .ai-topbar__actions {
+    justify-content: flex-start !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .moyunteng-shell .ai-summary-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .studio-header,
+  .moyunteng-shell .ai-topbar,
+  .moyunteng-shell .stream-ops-shell,
+  .moyunteng-shell .stream-wall-card,
+  .moyunteng-shell .instance-slot-section,
+  .moyunteng-shell .ai-panel,
+  .moyunteng-shell .workbench-card .el-card__body,
+  .moyunteng-shell .settings-card .el-card__body,
+  .moyunteng-shell .workbench-card .el-card__header,
+  .moyunteng-shell .settings-card .el-card__header {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+
+  .moyunteng-shell .header-title,
+  .moyunteng-shell .ai-topbar h2 {
+    max-width: none;
+    font-size: 28px !important;
+  }
+}

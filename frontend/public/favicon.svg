@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="yunzhen-favicon-bg" x1="10" y1="8" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#12233B" />
+      <stop offset="1" stop-color="#09111E" />
+    </linearGradient>
+    <linearGradient id="yunzhen-favicon-accent" x1="18" y1="16" x2="51" y2="47" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FE7D8" />
+      <stop offset="1" stop-color="#7CA8FF" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#yunzhen-favicon-bg)" />
+  <rect x="6.5" y="6.5" width="51" height="51" rx="15.5" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.08)" />
+  <rect x="18" y="16" width="16" height="6" rx="3" fill="#DDF7F0" />
+  <rect x="15" y="25" width="24" height="6" rx="3" fill="#F6FBFF" />
+  <rect x="11" y="34" width="28" height="6" rx="3" fill="#F6FBFF" />
+  <path d="M40 22.5H45.5" stroke="url(#yunzhen-favicon-accent)" stroke-width="2.5" stroke-linecap="round" opacity="0.84" />
+  <path d="M39 31.5H45.5" stroke="url(#yunzhen-favicon-accent)" stroke-width="2.5" stroke-linecap="round" opacity="0.72" />
+  <path d="M40 40.5H45.5" stroke="url(#yunzhen-favicon-accent)" stroke-width="2.5" stroke-linecap="round" opacity="0.84" />
+  <rect x="46" y="19" width="7" height="7" rx="2.2" fill="#8FE7D8" />
+  <rect x="43" y="28" width="7" height="7" rx="2.2" fill="#A9F2E6" />
+  <rect x="46" y="37" width="7" height="7" rx="2.2" fill="#7CA8FF" />
+</svg>

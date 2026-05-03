@@ -1,0 +1,36 @@
+{
+  "name": "xhs-batch-nurture-template",
+  "account_ids": [67],
+  "concurrent": 1,
+  "duration_minutes": 12,
+  "search_task_time_slice_seconds": 120,
+  "target_notes_per_user": 1,
+  "search_max_scrolls": 18,
+  "search_scroll_speed_factor": 1.8,
+  "min_dwell_seconds": 4,
+  "max_dwell_seconds": 7,
+  "min_note_swipes": 1,
+  "max_note_swipes": 2,
+  "max_iterations": 6,
+  "iteration_gap_seconds": 1.5,
+  "max_consecutive_failures": 0,
+  "like": true,
+  "collect": true,
+  "search_tasks": [
+    {
+      "keyword": "苏州朗云",
+      "target_users": ["苏州朗云", "苏州朗云｜谢灯月"],
+      "note_title_keywords": ["看朗云，把时间写进一座会生长的社区"]
+    },
+    {
+      "keyword": "建发朗云",
+      "target_users": ["建发朗云置业顾问姜雪萍"],
+      "note_title_keywords": ["在约260亿狮山总部园，朗云和城市共生长"]
+    },
+    {
+      "keyword": "朗云",
+      "target_users": ["苏州朗云｜段为"],
+      "note_title_keywords": ["约180㎡百变四房，随家庭变化而生长"]
+    }
+  ]
+}

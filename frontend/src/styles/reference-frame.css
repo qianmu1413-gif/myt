@@ -1,0 +1,1627 @@
+:root {
+  color-scheme: light;
+  --ref-bg: #f4f4f5;
+  --ref-bg-soft: #fafafa;
+  --ref-paper: #ffffff;
+  --ref-paper-soft: #fcfcfd;
+  --ref-border: #e4e4e7;
+  --ref-border-soft: #f1f1f4;
+  --ref-text: #18181b;
+  --ref-text-soft: #52525b;
+  --ref-text-mute: #a1a1aa;
+  --ref-success: #059669;
+  --ref-warning: #d97706;
+  --ref-danger: #e11d48;
+  --ref-shadow: 0 24px 54px -38px rgba(24, 24, 27, 0.22);
+  --ref-shadow-soft: 0 18px 30px -24px rgba(24, 24, 27, 0.16);
+  --ref-shadow-strong: 0 36px 68px -42px rgba(24, 24, 27, 0.36);
+  --ref-radius-xl: 32px;
+  --ref-radius-lg: 28px;
+  --ref-radius-md: 20px;
+  --ref-radius-sm: 16px;
+  --el-color-primary: #18181b;
+  --el-color-success: #059669;
+  --el-color-warning: #d97706;
+  --el-color-danger: #e11d48;
+  --el-border-color: #e4e4e7;
+  --el-border-color-light: #f1f1f4;
+  --el-border-color-lighter: #f5f5f7;
+  --el-fill-color: #fafafa;
+  --el-fill-color-light: #fafafa;
+  --el-fill-color-lighter: #fcfcfd;
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-text-color-primary: #18181b;
+  --el-text-color-regular: #52525b;
+  --el-text-color-secondary: #71717a;
+  --el-text-color-placeholder: #a1a1aa;
+  --el-border-radius-base: 14px;
+  --el-mask-color: rgba(24, 24, 27, 0.26);
+}
+
+html {
+  background: var(--ref-bg) !important;
+}
+
+body {
+  color: var(--ref-text) !important;
+  font-family: Inter, 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  background: var(--ref-bg) !important;
+}
+
+body::before,
+body::after {
+  display: none !important;
+}
+
+#app {
+  min-height: 100vh;
+  background: var(--ref-bg);
+}
+
+.moyunteng-shell,
+.moyunteng-shell .page-shell,
+.moyunteng-shell .overview-page,
+.moyunteng-shell .account-workbench-page,
+.moyunteng-shell .resource-page,
+.moyunteng-shell .analytics-page,
+.moyunteng-shell .streaming-page,
+.moyunteng-shell .register-page,
+.moyunteng-shell .nurturing-page,
+.moyunteng-shell .message-page,
+.moyunteng-shell .message-center,
+.moyunteng-shell .command-board,
+.moyunteng-shell .content-studio-page,
+.moyunteng-shell .ops-shell,
+.moyunteng-shell .legacy-entry-page {
+  color: var(--ref-text);
+}
+
+.moyunteng-shell .page-shell,
+.moyunteng-shell .overview-page,
+.moyunteng-shell .account-workbench-page,
+.moyunteng-shell .resource-page,
+.moyunteng-shell .analytics-page,
+.moyunteng-shell .register-page,
+.moyunteng-shell .nurturing-page,
+.moyunteng-shell .message-page,
+.moyunteng-shell .command-board,
+.moyunteng-shell .content-studio-page,
+.moyunteng-shell .ops-shell,
+.moyunteng-shell .legacy-entry-page {
+  min-height: 0;
+  height: 100%;
+}
+
+.moyunteng-shell .page-shell,
+.moyunteng-shell .account-workbench-page,
+.moyunteng-shell .message-page,
+.moyunteng-shell .content-studio-page,
+.moyunteng-shell .ops-shell,
+.moyunteng-shell .legacy-entry-page {
+  overflow: hidden;
+}
+
+.moyunteng-shell .workspace-deck,
+.moyunteng-shell .panel-card,
+.moyunteng-shell .workbench-card,
+.moyunteng-shell .settings-card,
+.moyunteng-shell .surface-card,
+.moyunteng-shell .el-card,
+.moyunteng-shell .toolbar-panel,
+.moyunteng-shell .selection-bar,
+.moyunteng-shell .table-panel,
+.moyunteng-shell .table-shell,
+.moyunteng-shell .mapping-board,
+.moyunteng-shell .command-section,
+.moyunteng-shell .message-pane,
+.moyunteng-shell .ops-panel,
+.moyunteng-shell .workspace-shell,
+.moyunteng-shell .workspace-header,
+.moyunteng-shell .workspace-primary,
+.moyunteng-shell .workspace-primary--stack,
+.moyunteng-shell .stream-ops-shell,
+.moyunteng-shell .stream-wall-card,
+.moyunteng-shell .instance-slot-section,
+.moyunteng-shell .detail-card,
+.moyunteng-shell .plan-card,
+.moyunteng-shell .launch-card,
+.moyunteng-shell .task-panel,
+.moyunteng-shell .nurture-panel,
+.moyunteng-shell .reference-sidecard,
+.moyunteng-shell .dispatch-panel,
+.moyunteng-shell .editor-block,
+.moyunteng-shell .drawer-section,
+.moyunteng-shell .message-header,
+.moyunteng-shell .message-toolbar,
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .ops-summary-row,
+.moyunteng-shell .command-board__intro,
+.moyunteng-shell .table-card,
+.moyunteng-shell .stage-shell,
+.moyunteng-shell .stage-shell--embedded,
+.moyunteng-shell .account-editor-pane,
+.moyunteng-shell .phone-frame,
+.moyunteng-shell .inspector-card,
+.moyunteng-shell .review-column {
+  background: var(--ref-paper) !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: var(--ref-radius-xl) !important;
+  box-shadow: var(--ref-shadow) !important;
+  backdrop-filter: none !important;
+}
+
+.moyunteng-shell .workspace-deck,
+.moyunteng-shell .toolbar-panel,
+.moyunteng-shell .table-panel,
+.moyunteng-shell .mapping-board,
+.moyunteng-shell .stream-wall-card,
+.moyunteng-shell .message-pane,
+.moyunteng-shell .ops-panel {
+  overflow: hidden;
+}
+
+.moyunteng-shell .resource-page,
+.moyunteng-shell .analytics-page {
+  display: grid !important;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
+}
+
+.moyunteng-shell .resource-page .workspace-deck,
+.moyunteng-shell .analytics-page .workspace-deck {
+  padding: 24px !important;
+}
+
+.moyunteng-shell .resource-page .info-grid,
+.moyunteng-shell .analytics-page .info-grid {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.moyunteng-shell .resource-page .panel-card,
+.moyunteng-shell .analytics-page .panel-card {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.moyunteng-shell .resource-page .panel-card .el-card__body,
+.moyunteng-shell .analytics-page .panel-card .el-card__body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.moyunteng-shell .resource-page .table-pagination,
+.moyunteng-shell .analytics-page .table-pagination {
+  margin-top: auto;
+}
+
+.moyunteng-shell .command-board__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+  gap: 22px;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.moyunteng-shell .command-board__intro,
+.moyunteng-shell .command-board__spotlight {
+  padding: 28px !important;
+}
+
+.moyunteng-shell .command-board__spotlight {
+  background: #18181b !important;
+  border-color: #18181b !important;
+  box-shadow: var(--ref-shadow-strong) !important;
+}
+
+.moyunteng-shell .command-board__spotlight,
+.moyunteng-shell .command-board__spotlight h3,
+.moyunteng-shell .command-board__spotlight strong,
+.moyunteng-shell .command-board__spotlight p,
+.moyunteng-shell .command-board__spotlight span,
+.moyunteng-shell .command-board__spotlight small {
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .overview-page {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "hero hero"
+    "primary secondary"
+    "tertiary mapping";
+  gap: 18px !important;
+  overflow: hidden;
+}
+
+.moyunteng-shell .overview-page > .command-board__hero {
+  grid-area: hero;
+  min-height: 0;
+  padding: 24px !important;
+}
+
+.moyunteng-shell .overview-page > .command-grid {
+  grid-area: primary;
+}
+
+.moyunteng-shell .overview-page > .command-grid--secondary {
+  grid-area: secondary;
+}
+
+.moyunteng-shell .overview-page > .command-grid--tertiary {
+  grid-area: tertiary;
+}
+
+.moyunteng-shell .overview-page > .mapping-board {
+  grid-area: mapping;
+}
+
+.moyunteng-shell .overview-page > .command-grid,
+.moyunteng-shell .overview-page > .command-grid--secondary,
+.moyunteng-shell .overview-page > .command-grid--tertiary,
+.moyunteng-shell .overview-page > .mapping-board {
+  min-height: 0;
+}
+
+.moyunteng-shell .overview-page .command-grid,
+.moyunteng-shell .overview-page .command-grid--secondary,
+.moyunteng-shell .overview-page .command-grid--tertiary {
+  gap: 18px !important;
+}
+
+.moyunteng-shell .overview-page .command-section,
+.moyunteng-shell .overview-page .mapping-board {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 18px !important;
+}
+
+.moyunteng-shell .overview-page .command-section--risk {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.moyunteng-shell .overview-page .command-board__intro h2 {
+  max-width: 840px;
+  font-size: clamp(26px, 3.1vw, 46px) !important;
+  line-height: 0.98;
+}
+
+.moyunteng-shell .overview-page .command-board__intro p {
+  max-width: 760px;
+  font-size: 13px !important;
+  line-height: 1.7;
+}
+
+.moyunteng-shell .overview-page .board-actions .el-button {
+  min-height: 42px;
+}
+
+.moyunteng-shell .overview-page .spotlight-callout,
+.moyunteng-shell .overview-page .spotlight-stat,
+.moyunteng-shell .overview-page .priority-row,
+.moyunteng-shell .overview-page .lane-card,
+.moyunteng-shell .overview-page .feed-row,
+.moyunteng-shell .overview-page .alert-row,
+.moyunteng-shell .overview-page .seat-row,
+.moyunteng-shell .overview-page .pulse-row,
+.moyunteng-shell .overview-page .mapping-list__row,
+.moyunteng-shell .overview-page .risk-chip {
+  border-radius: 22px !important;
+}
+
+.moyunteng-shell .overview-page .priority-list,
+.moyunteng-shell .overview-page .feed-stack,
+.moyunteng-shell .overview-page .alert-stack,
+.moyunteng-shell .overview-page .seat-stack,
+.moyunteng-shell .overview-page .pulse-stack,
+.moyunteng-shell .overview-page .mapping-list {
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.moyunteng-shell .overview-page .lane-grid,
+.moyunteng-shell .overview-page .risk-grid,
+.moyunteng-shell .overview-page .spotlight-stats,
+.moyunteng-shell .overview-page .mapping-summary {
+  gap: 10px !important;
+}
+
+.moyunteng-shell .overview-page .lane-card {
+  padding: 16px !important;
+}
+
+.moyunteng-shell .overview-page .lane-card__head strong {
+  font-size: 22px !important;
+}
+
+.moyunteng-shell .overview-page .command-section--risk .risk-panel {
+  gap: 16px !important;
+  margin-bottom: 12px;
+}
+
+.moyunteng-shell .overview-page .risk-dial {
+  width: 132px !important;
+  height: 132px !important;
+}
+
+.moyunteng-shell .overview-page .risk-dial::before {
+  inset: 12px !important;
+}
+
+.moyunteng-shell .overview-page .risk-dial__inner strong {
+  font-size: 28px !important;
+}
+
+.moyunteng-shell .overview-page .mapping-summary {
+  margin-bottom: 0 !important;
+}
+
+.moyunteng-shell .account-workbench-page {
+  display: grid !important;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.moyunteng-shell .task-manage-page {
+  display: grid !important;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.moyunteng-shell .spotlight-refresh,
+.moyunteng-shell .spotlight-callout,
+.moyunteng-shell .spotlight-stat {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .spotlight-refresh {
+  border-radius: 14px;
+}
+
+.moyunteng-shell .command-grid,
+.moyunteng-shell .info-grid {
+  gap: 22px !important;
+}
+
+.moyunteng-shell .workspace-kicker,
+.moyunteng-shell .workspace-chip,
+.moyunteng-shell .workspace-section-head .workspace-kicker,
+.moyunteng-shell .header-kicker,
+.moyunteng-shell .section-kicker,
+.moyunteng-shell .board-kicker,
+.moyunteng-shell .pane-kicker,
+.moyunteng-shell .section-index,
+.moyunteng-shell .soft-chip,
+.moyunteng-shell .summary-chip,
+.moyunteng-shell .summary-pill,
+.moyunteng-shell .message-chip,
+.moyunteng-shell .board-pill,
+.moyunteng-shell .analysis-pill,
+.moyunteng-shell .meta-pill,
+.moyunteng-shell .settings-meta-pill,
+.moyunteng-shell .history-stat-chip,
+.moyunteng-shell .wall-fullscreen-pill,
+.moyunteng-shell .inline-category-chip,
+.moyunteng-shell .summary-chip--strong,
+.moyunteng-shell .summary-chip--danger,
+.moyunteng-shell .data-source-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px !important;
+  border: 1px solid var(--ref-border) !important;
+  background: var(--ref-bg-soft) !important;
+  color: var(--ref-text-soft) !important;
+  box-shadow: none !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.2;
+}
+
+.moyunteng-shell .workspace-kicker,
+.moyunteng-shell .header-kicker,
+.moyunteng-shell .section-kicker,
+.moyunteng-shell .board-kicker,
+.moyunteng-shell .pane-kicker,
+.moyunteng-shell .section-index {
+  min-height: 28px;
+  padding-inline: 10px;
+  color: var(--ref-text-mute) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.moyunteng-shell .workspace-chip--strong,
+.moyunteng-shell .summary-chip--strong,
+.moyunteng-shell .soft-chip--accent,
+.moyunteng-shell .data-source-tag.is-live {
+  background: #18181b !important;
+  border-color: #18181b !important;
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .workspace-chip--success,
+.moyunteng-shell .message-chip.is-live,
+.moyunteng-shell .soft-chip.ready {
+  background: rgba(16, 185, 129, 0.08) !important;
+  border-color: rgba(16, 185, 129, 0.16) !important;
+  color: var(--ref-success) !important;
+}
+
+.moyunteng-shell .workspace-chip--danger,
+.moyunteng-shell .summary-chip--danger,
+.moyunteng-shell .message-chip.is-alert,
+.moyunteng-shell .data-source-tag.is-error {
+  background: rgba(244, 63, 94, 0.08) !important;
+  border-color: rgba(244, 63, 94, 0.16) !important;
+  color: var(--ref-danger) !important;
+}
+
+.moyunteng-shell .workspace-title,
+.moyunteng-shell .workspace-subtitle,
+.moyunteng-shell .panel-title,
+.moyunteng-shell .section-title,
+.moyunteng-shell .stage-title,
+.moyunteng-shell .detail-card-title,
+.moyunteng-shell .card-title,
+.moyunteng-shell .detail-title,
+.moyunteng-shell .toolbar-overview__copy strong,
+.moyunteng-shell .command-board__intro h2,
+.moyunteng-shell .command-section h3,
+.moyunteng-shell .section-head h3,
+.moyunteng-shell .panel-head h3,
+.moyunteng-shell .workspace-header h2 {
+  color: var(--ref-text) !important;
+  letter-spacing: -0.04em;
+}
+
+.moyunteng-shell .workspace-title,
+.moyunteng-shell .command-board__intro h2 {
+  font-size: clamp(22px, 2.6vw, 34px) !important;
+  line-height: 1.02;
+  font-weight: 850 !important;
+}
+
+.moyunteng-shell .panel-subtitle,
+.moyunteng-shell .section-subtitle,
+.moyunteng-shell .workspace-note,
+.moyunteng-shell .toolbar-overview__copy p,
+.moyunteng-shell .command-board__intro p,
+.moyunteng-shell .mapping-board p,
+.moyunteng-shell .muted-inline,
+.moyunteng-shell .mini-label,
+.moyunteng-shell .mini-field-label,
+.moyunteng-shell .stage-subtitle {
+  color: var(--ref-text-soft) !important;
+}
+
+.moyunteng-shell .toolbar-row,
+.moyunteng-shell .panel-head,
+.moyunteng-shell .section-head,
+.moyunteng-shell .workspace-section-head,
+.moyunteng-shell .drawer-section__head,
+.moyunteng-shell .reference-sidecard__head,
+.moyunteng-shell .dispatch-panel__head,
+.moyunteng-shell .stage-header {
+  gap: 16px;
+}
+
+.moyunteng-shell .lane-card,
+.moyunteng-shell .priority-row,
+.moyunteng-shell .feed-row,
+.moyunteng-shell .risk-chip,
+.moyunteng-shell .alert-row,
+.moyunteng-shell .seat-row,
+.moyunteng-shell .pulse-row,
+.moyunteng-shell .mapping-summary__item,
+.moyunteng-shell .action-entry,
+.moyunteng-shell .task-metric-card,
+.moyunteng-shell .metric-tile,
+.moyunteng-shell .review-metric-card,
+.moyunteng-shell .progress-stat-card,
+.moyunteng-shell .launch-summary-card,
+.moyunteng-shell .plan-subcard,
+.moyunteng-shell .topic-row,
+.moyunteng-shell .history-row,
+.moyunteng-shell .instance-slot-card,
+.moyunteng-shell .seat-item,
+.moyunteng-shell .check-item,
+.moyunteng-shell .launch-check-item {
+  background: var(--ref-paper-soft) !important;
+  border: 1px solid var(--ref-border-soft) !important;
+  border-radius: 24px !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .lane-card:hover,
+.moyunteng-shell .priority-row:hover,
+.moyunteng-shell .action-entry:hover,
+.moyunteng-shell .seat-item:hover,
+.moyunteng-shell .instance-slot-card:hover {
+  border-color: var(--ref-border) !important;
+  box-shadow: var(--ref-shadow-soft) !important;
+}
+
+.moyunteng-shell .account-cell__avatar,
+.moyunteng-shell .drawer-header__avatar,
+.moyunteng-shell .asset-thumb,
+.moyunteng-shell .seat-item__cover,
+.moyunteng-shell .topic-list .asset-thumb {
+  background: var(--ref-bg-soft) !important;
+  border: 1px solid var(--ref-border-soft) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .filter-pill,
+.moyunteng-shell .preset-chip,
+.moyunteng-shell .mode-chip,
+.moyunteng-shell .toolbar-toggle,
+.moyunteng-shell .scope-chip,
+.moyunteng-shell .queue-chip,
+.moyunteng-shell .instance-slot-btn,
+.moyunteng-shell .instance-slot-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px !important;
+  border: 1px solid var(--ref-border) !important;
+  background: #ffffff !important;
+  color: var(--ref-text-soft) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .filter-pill.active,
+.moyunteng-shell .preset-chip--active,
+.moyunteng-shell .mode-chip.active,
+.moyunteng-shell .toolbar-toggle.active,
+.moyunteng-shell .scope-chip.active,
+.moyunteng-shell .queue-chip.active {
+  background: #18181b !important;
+  border-color: #18181b !important;
+  color: #ffffff !important;
+  box-shadow: 0 18px 28px -22px rgba(24, 24, 27, 0.52) !important;
+}
+
+.moyunteng-shell .el-button {
+  border-radius: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+}
+
+.moyunteng-shell .el-button--primary {
+  background: #18181b !important;
+  border-color: #18181b !important;
+  color: #ffffff !important;
+  box-shadow: 0 20px 30px -20px rgba(24, 24, 27, 0.46) !important;
+}
+
+.moyunteng-shell .el-button.is-plain,
+.moyunteng-shell .el-button--primary.is-plain,
+.moyunteng-shell .el-button--default {
+  background: #ffffff !important;
+  border-color: var(--ref-border) !important;
+  color: var(--ref-text-soft) !important;
+}
+
+.moyunteng-shell .el-button:not(.is-disabled):hover {
+  transform: translateY(-1px);
+}
+
+.moyunteng-shell .el-button--text,
+.moyunteng-shell .el-button--link,
+.moyunteng-shell .text-button,
+.moyunteng-shell .link-button {
+  color: var(--ref-text) !important;
+}
+
+.moyunteng-shell .el-input__wrapper,
+.moyunteng-shell .el-textarea__inner,
+.moyunteng-shell .el-select__wrapper,
+.moyunteng-shell .el-date-editor.el-input__wrapper,
+.moyunteng-shell .el-input-number {
+  border-radius: 18px !important;
+  border: 1px solid var(--ref-border) !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .el-input__wrapper:hover,
+.moyunteng-shell .el-select__wrapper:hover,
+.moyunteng-shell .el-date-editor.el-input__wrapper:hover {
+  border-color: #d4d4d8 !important;
+}
+
+.moyunteng-shell .el-input__wrapper.is-focus,
+.moyunteng-shell .el-select__wrapper.is-focused,
+.moyunteng-shell .el-date-editor.el-input__wrapper.is-focus {
+  border-color: #18181b !important;
+  box-shadow: 0 0 0 4px rgba(24, 24, 27, 0.05) !important;
+}
+
+.moyunteng-shell .el-radio-button__inner {
+  min-height: 36px;
+  border-radius: 14px !important;
+  border-color: var(--ref-border) !important;
+  background: #ffffff !important;
+  color: var(--ref-text-soft) !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .el-radio-button.is-active .el-radio-button__inner {
+  background: #18181b !important;
+  border-color: #18181b !important;
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .el-table {
+  border-radius: 24px !important;
+  overflow: hidden;
+  color: var(--ref-text) !important;
+  --el-table-header-bg-color: #fafafa;
+  --el-table-tr-bg-color: #ffffff;
+  --el-table-row-hover-bg-color: #fafafa;
+  --el-table-border-color: #f1f1f4;
+  --el-table-text-color: #18181b;
+  --el-table-header-text-color: #71717a;
+  --el-table-bg-color: #ffffff;
+}
+
+.moyunteng-shell .el-table th.el-table__cell {
+  background: #fafafa !important;
+  color: var(--ref-text-mute) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.moyunteng-shell .el-table td.el-table__cell,
+.moyunteng-shell .el-table__inner-wrapper::before {
+  border-bottom-color: #f1f1f4 !important;
+}
+
+.moyunteng-shell .el-progress-bar__outer {
+  background: #f4f4f5 !important;
+}
+
+.moyunteng-shell .el-tag {
+  border-radius: 999px !important;
+  font-weight: 700 !important;
+}
+
+.moyunteng-shell .el-alert {
+  border-radius: 20px !important;
+  border: 1px solid rgba(245, 158, 11, 0.16) !important;
+  background: rgba(245, 158, 11, 0.09) !important;
+}
+
+.moyunteng-shell .el-drawer,
+.moyunteng-shell .el-dialog {
+  background: #ffffff !important;
+}
+
+.moyunteng-shell .el-drawer__header,
+.moyunteng-shell .el-dialog__header {
+  margin: 0 !important;
+  padding: 22px 24px !important;
+  border-bottom: 1px solid var(--ref-border-soft) !important;
+}
+
+.moyunteng-shell .el-drawer__body,
+.moyunteng-shell .el-dialog__body {
+  padding: 24px !important;
+  background: #ffffff !important;
+}
+
+.moyunteng-shell .el-descriptions {
+  --el-descriptions-table-border: #f1f1f4;
+}
+
+.moyunteng-shell .el-descriptions__label.is-bordered-label,
+.moyunteng-shell .el-descriptions__content.is-bordered-content {
+  background: #ffffff !important;
+}
+
+.moyunteng-shell .table-empty-state,
+.moyunteng-shell .empty-shell,
+.moyunteng-shell .chart-empty {
+  background: var(--ref-bg-soft) !important;
+  border: 1px dashed var(--ref-border) !important;
+  border-radius: 24px !important;
+}
+
+.moyunteng-shell .workspace-main,
+.moyunteng-shell .toolbar-overview__copy,
+.moyunteng-shell .panel-title-block,
+.moyunteng-shell .detail-stack {
+  min-width: 0;
+}
+
+.moyunteng-shell .page-alert {
+  margin-bottom: 0 !important;
+}
+
+.moyunteng-shell .stage-search,
+.moyunteng-shell .toolbar-search,
+.moyunteng-shell .filter-search {
+  --el-input-height: 44px;
+}
+
+@media (max-width: 1180px) {
+  .moyunteng-shell .overview-page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "hero hero"
+      "primary secondary"
+      "tertiary mapping";
+    overflow: hidden;
+  }
+
+  .moyunteng-shell .command-board__hero {
+    grid-template-columns: 1fr;
+  }
+
+  .moyunteng-shell .page-shell,
+  .moyunteng-shell .account-workbench-page,
+  .moyunteng-shell .message-page,
+  .moyunteng-shell .content-studio-page,
+  .moyunteng-shell .ops-shell,
+  .moyunteng-shell .legacy-entry-page {
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 900px) {
+  .moyunteng-shell .workspace-deck,
+  .moyunteng-shell .toolbar-panel,
+  .moyunteng-shell .table-panel,
+  .moyunteng-shell .mapping-board,
+  .moyunteng-shell .command-section,
+  .moyunteng-shell .stream-wall-card,
+  .moyunteng-shell .message-pane {
+    border-radius: 26px !important;
+  }
+
+  .moyunteng-shell .command-board__intro,
+  .moyunteng-shell .command-board__spotlight {
+    padding: 18px !important;
+  }
+
+  .moyunteng-shell .overview-page {
+    gap: 12px !important;
+  }
+
+  .moyunteng-shell .overview-page .command-board__hero {
+    padding: 16px !important;
+  }
+
+  .moyunteng-shell .overview-page .command-board__intro p,
+  .moyunteng-shell .overview-page .board-pill-row,
+  .moyunteng-shell .account-workbench-page .selection-bar p {
+    display: none !important;
+  }
+
+  .moyunteng-shell .overview-page .command-board__intro h2 {
+    font-size: clamp(22px, 5.6vw, 30px) !important;
+    line-height: 1.02;
+  }
+
+  .moyunteng-shell .overview-page .board-actions {
+    display: block !important;
+  }
+
+  .moyunteng-shell .overview-page .board-actions .el-button {
+    min-height: 38px !important;
+    padding-inline: 12px !important;
+    width: 100%;
+  }
+
+  .moyunteng-shell .overview-page .command-section,
+  .moyunteng-shell .overview-page .mapping-board,
+  .moyunteng-shell .account-workbench-page .toolbar-panel,
+  .moyunteng-shell .account-workbench-page .selection-bar,
+  .moyunteng-shell .account-workbench-page .table-panel,
+  .moyunteng-shell .task-manage-page .workspace-deck,
+  .moyunteng-shell .task-manage-page .panel-card {
+    padding: 14px !important;
+    border-radius: 22px !important;
+  }
+
+  .moyunteng-shell .overview-page .spotlight-head h3,
+  .moyunteng-shell .overview-page .section-head h3,
+  .moyunteng-shell .account-workbench-page .toolbar-overview__copy strong,
+  .moyunteng-shell .account-workbench-page .panel-title,
+  .moyunteng-shell .task-manage-page .workspace-title,
+  .moyunteng-shell .task-manage-page .section-title {
+    font-size: 18px !important;
+  }
+
+  .moyunteng-shell .overview-page .command-section .el-empty,
+  .moyunteng-shell .overview-page .mapping-board .el-empty {
+    min-height: 120px;
+  }
+
+  .moyunteng-shell .account-workbench-page,
+  .moyunteng-shell .task-manage-page {
+    gap: 10px !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .toolbar-panel {
+    gap: 12px !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .toolbar-overview__copy p {
+    max-width: none;
+    font-size: 12px !important;
+    line-height: 1.55 !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .summary-strip,
+  .moyunteng-shell .task-manage-page .workspace-chip-row {
+    gap: 8px !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .summary-chip,
+  .moyunteng-shell .account-workbench-page .soft-chip,
+  .moyunteng-shell .account-workbench-page .filter-pill,
+  .moyunteng-shell .task-manage-page .workspace-chip {
+    min-height: 30px !important;
+    padding: 0 10px !important;
+    font-size: 11px !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .table-panel {
+    padding-bottom: 12px !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .panel-head,
+  .moyunteng-shell .task-manage-page .toolbar-row {
+    gap: 10px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .moyunteng-shell .task-manage-page .toolbar-row,
+  .moyunteng-shell .task-manage-page .wrap-actions {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .moyunteng-shell .task-manage-page .wrap-actions > * {
+    width: 100% !important;
+  }
+
+  .moyunteng-shell .task-manage-page .table-pagination {
+    margin-top: 12px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .moyunteng-shell .overview-page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "hero hero"
+      "primary secondary";
+    gap: 10px !important;
+  }
+
+  .moyunteng-shell .overview-page .command-grid,
+  .moyunteng-shell .overview-page .command-grid--secondary,
+  .moyunteng-shell .overview-page .command-grid--tertiary {
+    gap: 10px !important;
+  }
+
+  .moyunteng-shell .overview-page .command-grid--tertiary,
+  .moyunteng-shell .overview-page > .mapping-board {
+    display: none !important;
+  }
+
+  .moyunteng-shell .overview-page .command-board__hero {
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.02fr) !important;
+    gap: 10px !important;
+    padding: 12px !important;
+  }
+
+  .moyunteng-shell .overview-page .command-board__intro,
+  .moyunteng-shell .overview-page .command-board__spotlight {
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+
+  .moyunteng-shell .overview-page .command-board__intro h2 {
+    font-size: 18px !important;
+    line-height: 1.12 !important;
+  }
+
+  .moyunteng-shell .overview-page .command-board__intro p,
+  .moyunteng-shell .overview-page .spotlight-callout p,
+  .moyunteng-shell .overview-page .priority-row__copy p,
+  .moyunteng-shell .overview-page .lane-card p,
+  .moyunteng-shell .overview-page .lane-card small,
+  .moyunteng-shell .overview-page .feed-row__copy p,
+  .moyunteng-shell .overview-page .alert-row p,
+  .moyunteng-shell .overview-page .seat-row p,
+  .moyunteng-shell .overview-page .pulse-row p,
+  .moyunteng-shell .overview-page .mapping-board > .section-head p,
+  .moyunteng-shell .overview-page .mapping-list__meta small,
+  .moyunteng-shell .overview-page .mapping-list__history {
+    display: none !important;
+  }
+
+  .moyunteng-shell .overview-page .spotlight-head,
+  .moyunteng-shell .overview-page .section-head {
+    gap: 8px !important;
+  }
+
+  .moyunteng-shell .overview-page .spotlight-head h3,
+  .moyunteng-shell .overview-page .section-head h3 {
+    font-size: 16px !important;
+    margin-top: 2px !important;
+  }
+
+  .moyunteng-shell .overview-page .spotlight-refresh {
+    min-height: 30px !important;
+    padding-inline: 10px !important;
+  }
+
+  .moyunteng-shell .overview-page .spotlight-stats,
+  .moyunteng-shell .overview-page .mapping-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .moyunteng-shell .overview-page .spotlight-stat,
+  .moyunteng-shell .overview-page .mapping-summary__item,
+  .moyunteng-shell .overview-page .risk-chip,
+  .moyunteng-shell .overview-page .priority-row,
+  .moyunteng-shell .overview-page .lane-card,
+  .moyunteng-shell .overview-page .feed-row,
+  .moyunteng-shell .overview-page .alert-row,
+  .moyunteng-shell .overview-page .seat-row,
+  .moyunteng-shell .overview-page .pulse-row,
+  .moyunteng-shell .overview-page .mapping-list__row {
+    padding: 12px !important;
+    border-radius: 18px !important;
+  }
+
+  .moyunteng-shell .overview-page .spotlight-stat strong,
+  .moyunteng-shell .overview-page .mapping-summary__item strong,
+  .moyunteng-shell .overview-page .lane-card__head strong,
+  .moyunteng-shell .overview-page .risk-dial__inner strong {
+    font-size: 22px !important;
+  }
+
+  .moyunteng-shell .overview-page .priority-row__copy p,
+  .moyunteng-shell .overview-page .mapping-board p,
+  .moyunteng-shell .account-workbench-page .toolbar-overview__copy p,
+  .moyunteng-shell .task-manage-page .workspace-note {
+    font-size: 12px !important;
+    line-height: 1.55 !important;
+  }
+
+  .moyunteng-shell .overview-page .risk-dial {
+    width: 112px !important;
+    height: 112px !important;
+  }
+
+  .moyunteng-shell .overview-page .risk-dial::before {
+    inset: 10px !important;
+  }
+
+  .moyunteng-shell .overview-page .mapping-summary {
+    margin-bottom: 0 !important;
+  }
+
+  .moyunteng-shell .overview-page .board-actions .el-button:not(.el-button--primary),
+  .moyunteng-shell .overview-page .spotlight-callout,
+  .moyunteng-shell .overview-page .spotlight-stats > :nth-child(n + 3) {
+    display: none !important;
+  }
+
+  .moyunteng-shell .overview-page .mapping-list__headline {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  .moyunteng-shell .overview-page .section-head,
+  .moyunteng-shell .overview-page .spotlight-head,
+  .moyunteng-shell .account-workbench-page .toolbar-overview,
+  .moyunteng-shell .account-workbench-page .selection-bar,
+  .moyunteng-shell .account-workbench-page .panel-head {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .header-actions,
+  .moyunteng-shell .account-workbench-page .toolbar-side,
+  .moyunteng-shell .account-workbench-page .selection-actions,
+  .moyunteng-shell .account-workbench-page .panel-head__meta {
+    width: 100%;
+    justify-content: flex-start !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .toolbar-select,
+  .moyunteng-shell .account-workbench-page .toolbar-select--wide {
+    width: calc(50% - 5px) !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .toolbar-search {
+    max-width: none;
+  }
+
+  .moyunteng-shell .account-workbench-page .toolbar-overview__copy p,
+  .moyunteng-shell .account-workbench-page .panel-subtitle {
+    display: none !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .toolbar-panel {
+    gap: 10px !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .summary-strip,
+  .moyunteng-shell .account-workbench-page .selection-actions {
+    flex-wrap: nowrap !important;
+    overflow: auto;
+    padding-bottom: 2px;
+  }
+
+  .moyunteng-shell .account-workbench-page .summary-strip > :not(:last-child) {
+    display: none !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .selection-bar {
+    flex-direction: row !important;
+    align-items: center !important;
+    padding: 10px 12px !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .selection-bar:not(.is-active) {
+    display: none !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .selection-bar__copy {
+    display: none !important;
+  }
+
+  .moyunteng-shell .account-workbench-page .selection-actions {
+    width: 100%;
+  }
+
+  .moyunteng-shell .account-workbench-page .selection-actions .el-button,
+  .moyunteng-shell .account-workbench-page .summary-strip > *,
+  .moyunteng-shell .account-workbench-page .toolbar-filters > * {
+    flex: 0 0 auto;
+  }
+
+  .moyunteng-shell .task-manage-page .workspace-note,
+  .moyunteng-shell .task-manage-page .section-subtitle {
+    display: none !important;
+  }
+
+  .moyunteng-shell .task-manage-page .workspace-deck,
+  .moyunteng-shell .task-manage-page .panel-card {
+    padding: 12px !important;
+  }
+
+  .moyunteng-shell .task-manage-page .workspace-chip-row,
+  .moyunteng-shell .task-manage-page .wrap-actions {
+    flex-wrap: nowrap !important;
+    overflow: auto;
+    padding-bottom: 2px;
+  }
+
+  .moyunteng-shell .task-manage-page .workspace-chip-row > :nth-child(n + 4) {
+    display: none !important;
+  }
+
+  .moyunteng-shell .task-manage-page .wrap-actions > * {
+    flex: 0 0 auto;
+    width: auto !important;
+    min-width: 140px;
+  }
+
+  .moyunteng-shell .task-manage-page .table-pagination {
+    margin-top: 8px !important;
+  }
+}
+
+.moyunteng-shell .account-workbench-page,
+.moyunteng-shell .message-page,
+.moyunteng-shell .register-page,
+.moyunteng-shell .ops-shell,
+.moyunteng-shell .content-studio-page,
+.moyunteng-shell .nurture-page,
+.moyunteng-shell .streaming-page,
+.moyunteng-shell .resource-page,
+.moyunteng-shell .analytics-page {
+  position: relative;
+  gap: 18px !important;
+  --page-accent-rgb: 91, 111, 255;
+}
+
+.moyunteng-shell .account-workbench-page { --page-accent-rgb: 91, 111, 255; }
+.moyunteng-shell .message-page { --page-accent-rgb: 35, 182, 161; }
+.moyunteng-shell .register-page { --page-accent-rgb: 255, 122, 145; }
+.moyunteng-shell .ops-shell { --page-accent-rgb: 125, 90, 255; }
+.moyunteng-shell .content-studio-page { --page-accent-rgb: 228, 160, 58; }
+.moyunteng-shell .nurture-page { --page-accent-rgb: 36, 177, 145; }
+.moyunteng-shell .streaming-page { --page-accent-rgb: 99, 102, 241; }
+.moyunteng-shell .resource-page { --page-accent-rgb: 80, 135, 255; }
+.moyunteng-shell .analytics-page { --page-accent-rgb: 33, 184, 129; }
+
+.moyunteng-shell .account-workbench-page::before,
+.moyunteng-shell .message-page::before,
+.moyunteng-shell .register-page::before,
+.moyunteng-shell .ops-shell::before,
+.moyunteng-shell .content-studio-page::before,
+.moyunteng-shell .nurture-page::before,
+.moyunteng-shell .streaming-page::before,
+.moyunteng-shell .resource-page::before,
+.moyunteng-shell .analytics-page::before {
+  content: '';
+  position: absolute;
+  inset: -48px 14% auto -48px;
+  height: 240px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, rgba(var(--page-accent-rgb), 0.14) 0%, rgba(var(--page-accent-rgb), 0.06) 38%, transparent 72%);
+  filter: blur(8px);
+  opacity: 0.95;
+}
+
+.moyunteng-shell .account-workbench-page > *,
+.moyunteng-shell .message-page > *,
+.moyunteng-shell .register-page > *,
+.moyunteng-shell .ops-shell > *,
+.moyunteng-shell .content-studio-page > *,
+.moyunteng-shell .nurture-page > *,
+.moyunteng-shell .streaming-page > *,
+.moyunteng-shell .resource-page > *,
+.moyunteng-shell .analytics-page > * {
+  position: relative;
+  z-index: 1;
+}
+
+.moyunteng-shell .workspace-deck,
+.moyunteng-shell .toolbar-panel,
+.moyunteng-shell .message-header,
+.moyunteng-shell .message-toolbar,
+.moyunteng-shell .ops-topbar,
+.moyunteng-shell .studio-toolbar,
+.moyunteng-shell .nurture-hero,
+.moyunteng-shell .stream-ops-shell,
+.moyunteng-shell .register-page .wizard-panel--single-page,
+.moyunteng-shell .resource-page .panel-card,
+.moyunteng-shell .analytics-page .panel-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: rgba(228, 228, 231, 0.9) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(250, 250, 252, 0.98)) !important;
+}
+
+.moyunteng-shell .workspace-deck::after,
+.moyunteng-shell .toolbar-panel::after,
+.moyunteng-shell .message-header::after,
+.moyunteng-shell .message-toolbar::after,
+.moyunteng-shell .ops-topbar::after,
+.moyunteng-shell .studio-toolbar::after,
+.moyunteng-shell .nurture-hero::after,
+.moyunteng-shell .stream-ops-shell::after,
+.moyunteng-shell .register-page .wizard-panel--single-page::after,
+.moyunteng-shell .resource-page .panel-card::after,
+.moyunteng-shell .analytics-page .panel-card::after {
+  content: '';
+  position: absolute;
+  top: -88px;
+  right: -52px;
+  width: 240px;
+  height: 240px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(var(--page-accent-rgb), 0.13) 0%, rgba(var(--page-accent-rgb), 0.05) 42%, transparent 76%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.moyunteng-shell .resource-page .workspace-deck,
+.moyunteng-shell .analytics-page .workspace-deck {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+  gap: 18px !important;
+  align-items: stretch;
+  padding: 26px !important;
+}
+
+.moyunteng-shell .resource-page .workspace-main,
+.moyunteng-shell .analytics-page .workspace-main {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.moyunteng-shell .resource-page .workspace-stat-grid,
+.moyunteng-shell .analytics-page .workspace-stat-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px !important;
+}
+
+.moyunteng-shell .resource-page .workspace-stat,
+.moyunteng-shell .analytics-page .workspace-stat,
+.moyunteng-shell .ops-summary-row .summary-pill,
+.moyunteng-shell .nurture-metrics .metric-tile,
+.moyunteng-shell .register-page .mini-stat-card,
+.moyunteng-shell .register-page .progress-stat-card,
+.moyunteng-shell .register-page .flow-card-item,
+.moyunteng-shell .register-page .insight-item,
+.moyunteng-shell .register-page .config-summary-item {
+  position: relative;
+  overflow: hidden;
+  min-height: 112px;
+  border-radius: 26px !important;
+  border: 1px solid var(--ref-border-soft) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 248, 250, 0.98)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78) !important;
+}
+
+.moyunteng-shell .resource-page .workspace-stat::before,
+.moyunteng-shell .analytics-page .workspace-stat::before,
+.moyunteng-shell .ops-summary-row .summary-pill::before,
+.moyunteng-shell .nurture-metrics .metric-tile::before,
+.moyunteng-shell .register-page .mini-stat-card::before,
+.moyunteng-shell .register-page .progress-stat-card::before,
+.moyunteng-shell .register-page .flow-card-item::before,
+.moyunteng-shell .register-page .insight-item::before,
+.moyunteng-shell .register-page .config-summary-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(135deg, rgba(var(--page-accent-rgb), 0.04), transparent 46%);
+  pointer-events: none;
+}
+
+.moyunteng-shell .resource-page .workspace-stat span,
+.moyunteng-shell .analytics-page .workspace-stat span,
+.moyunteng-shell .ops-summary-row .summary-pill span,
+.moyunteng-shell .nurture-metrics .metric-tile span,
+.moyunteng-shell .register-page .mini-stat-card span,
+.moyunteng-shell .register-page .progress-stat-card span {
+  color: var(--ref-text-mute) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.moyunteng-shell .resource-page .workspace-stat strong,
+.moyunteng-shell .analytics-page .workspace-stat strong,
+.moyunteng-shell .ops-summary-row .summary-pill strong,
+.moyunteng-shell .nurture-metrics .metric-tile strong,
+.moyunteng-shell .register-page .mini-stat-card strong,
+.moyunteng-shell .register-page .progress-stat-card strong {
+  font-size: clamp(28px, 2vw, 38px) !important;
+  letter-spacing: -0.05em;
+}
+
+.moyunteng-shell .resource-page .workspace-stat small,
+.moyunteng-shell .analytics-page .workspace-stat small,
+.moyunteng-shell .ops-summary-row .summary-pill small,
+.moyunteng-shell .nurture-metrics .metric-tile small,
+.moyunteng-shell .register-page .mini-stat-card small,
+.moyunteng-shell .register-page .progress-stat-card small {
+  color: var(--ref-text-soft) !important;
+}
+
+.moyunteng-shell .resource-page .panel-card .el-card__header,
+.moyunteng-shell .analytics-page .panel-card .el-card__header,
+.moyunteng-shell .register-page .wizard-panel--single-page .el-card__header {
+  padding: 18px 20px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(250, 250, 252, 0.96)) !important;
+}
+
+.moyunteng-shell .register-page .wizard-panel--single-page {
+  border-radius: 34px !important;
+}
+
+.moyunteng-shell .register-page .wizard-panel--single-page .el-card__body {
+  padding-top: 0 !important;
+}
+
+.moyunteng-shell .register-page .wizard-panel-header--streamlined {
+  align-items: flex-end !important;
+  gap: 18px !important;
+}
+
+.moyunteng-shell .register-page .register-command-bar {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--ref-border-soft);
+  border-radius: 24px;
+  background: rgba(var(--page-accent-rgb), 0.05);
+}
+
+.moyunteng-shell .register-page .single-page-stage {
+  min-height: 0;
+}
+
+.moyunteng-shell .register-page .stage-shell--embedded {
+  border-radius: 28px !important;
+}
+
+.moyunteng-shell .account-workbench-page .toolbar-panel {
+  padding: 24px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 255, 0.98)) !important;
+}
+
+.moyunteng-shell .account-workbench-page .summary-strip {
+  padding-top: 8px;
+  border-top: 1px solid var(--ref-border-soft);
+}
+
+.moyunteng-shell .account-workbench-page .selection-bar {
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.moyunteng-shell .account-workbench-page .selection-bar.is-active {
+  background: linear-gradient(135deg, #18181b, #27272a) !important;
+  border-color: #18181b !important;
+  box-shadow: var(--ref-shadow-strong) !important;
+}
+
+.moyunteng-shell .account-workbench-page .selection-bar.is-active strong,
+.moyunteng-shell .account-workbench-page .selection-bar.is-active p {
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .account-workbench-page .selection-bar.is-active p {
+  color: rgba(255, 255, 255, 0.68) !important;
+}
+
+.moyunteng-shell .account-workbench-page .selection-bar.is-active .el-button--default,
+.moyunteng-shell .account-workbench-page .selection-bar.is-active .el-button.is-plain {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .account-workbench-page .selection-bar.is-active .el-button--primary {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #18181b !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .message-header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 20px !important;
+  padding: 26px !important;
+}
+
+.moyunteng-shell .message-header__meta {
+  grid-column: 1 / -1;
+  padding-top: 6px;
+  border-top: 1px solid var(--ref-border-soft);
+}
+
+.moyunteng-shell .message-toolbar {
+  padding: 16px !important;
+}
+
+.moyunteng-shell .message-workspace {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .message-pane {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(249, 249, 251, 0.98)) !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 30px !important;
+  box-shadow: var(--ref-shadow) !important;
+}
+
+.moyunteng-shell .ops-shell {
+  padding-bottom: 18px;
+}
+
+.moyunteng-shell .ops-topbar {
+  align-items: end !important;
+  padding: 26px !important;
+  border: 1px solid rgba(228, 228, 231, 0.9) !important;
+  border-radius: 32px !important;
+  box-shadow: var(--ref-shadow) !important;
+}
+
+.moyunteng-shell .ops-summary-row {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px !important;
+}
+
+.moyunteng-shell .ops-summary-row .summary-pill--ink {
+  background: linear-gradient(135deg, #17171b, #26262c) !important;
+  border-color: #17171b !important;
+  box-shadow: var(--ref-shadow-strong) !important;
+}
+
+.moyunteng-shell .ops-summary-row .summary-pill--ink,
+.moyunteng-shell .ops-summary-row .summary-pill--ink span,
+.moyunteng-shell .ops-summary-row .summary-pill--ink strong,
+.moyunteng-shell .ops-summary-row .summary-pill--ink small {
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .content-studio-page {
+  gap: 16px !important;
+}
+
+.moyunteng-shell .content-studio-page .studio-toolbar {
+  padding: 18px 20px !important;
+  border-radius: 28px !important;
+}
+
+.moyunteng-shell .content-studio-page .studio-toolbar__meta span {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(228, 228, 231, 0.86);
+  border-radius: 999px;
+  background: rgba(var(--page-accent-rgb), 0.06);
+  color: var(--ref-text-soft) !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.moyunteng-shell .content-studio-page .studio-main,
+.moyunteng-shell .content-studio-page .studio-preview {
+  border-radius: 30px !important;
+}
+
+.moyunteng-shell .nurture-page .nurture-hero {
+  padding: 26px !important;
+  border: 1px solid rgba(228, 228, 231, 0.9) !important;
+  border-radius: 32px !important;
+  box-shadow: var(--ref-shadow) !important;
+}
+
+.moyunteng-shell .nurture-page .nurture-metrics {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px !important;
+}
+
+.moyunteng-shell .nurture-page .metric-tile--dark {
+  background: linear-gradient(135deg, #17171b, #26262c) !important;
+  border-color: #17171b !important;
+  box-shadow: var(--ref-shadow-strong) !important;
+}
+
+.moyunteng-shell .nurture-page .metric-tile--dark,
+.moyunteng-shell .nurture-page .metric-tile--dark span,
+.moyunteng-shell .nurture-page .metric-tile--dark strong,
+.moyunteng-shell .nurture-page .metric-tile--dark small {
+  color: #ffffff !important;
+}
+
+.moyunteng-shell .nurture-page .nurture-flow-strip {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.moyunteng-shell .nurture-page .flow-check {
+  min-height: 92px;
+  padding: 16px 18px;
+  border-radius: 24px;
+  border: 1px solid var(--ref-border);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(249, 250, 252, 0.98));
+  box-shadow: var(--ref-shadow-soft);
+}
+
+.moyunteng-shell .nurture-page .flow-check.complete {
+  border-color: rgba(16, 185, 129, 0.24);
+  background: linear-gradient(180deg, rgba(236, 253, 245, 0.98), rgba(248, 255, 252, 0.98));
+}
+
+.moyunteng-shell .streaming-page .stream-ops-shell,
+.moyunteng-shell .streaming-page .stream-wall-card {
+  border-radius: 32px !important;
+}
+
+.moyunteng-shell .workspace-stat,
+.moyunteng-shell .summary-pill,
+.moyunteng-shell .metric-tile,
+.moyunteng-shell .message-pane,
+.moyunteng-shell .ops-panel,
+.moyunteng-shell .panel-card,
+.moyunteng-shell .action-entry,
+.moyunteng-shell .flow-check,
+.moyunteng-shell .flow-card-item,
+.moyunteng-shell .insight-item,
+.moyunteng-shell .config-summary-item,
+.moyunteng-shell .mini-stat-card,
+.moyunteng-shell .progress-stat-card,
+.moyunteng-shell .workspace-stat-grid > *,
+.moyunteng-shell .workspace-chip,
+.moyunteng-shell .summary-chip,
+.moyunteng-shell .soft-chip,
+.moyunteng-shell .message-chip {
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.moyunteng-shell .workspace-stat:hover,
+.moyunteng-shell .summary-pill:hover,
+.moyunteng-shell .metric-tile:hover,
+.moyunteng-shell .message-pane:hover,
+.moyunteng-shell .ops-panel:hover,
+.moyunteng-shell .action-entry:hover,
+.moyunteng-shell .flow-check:hover,
+.moyunteng-shell .flow-card-item:hover,
+.moyunteng-shell .insight-item:hover,
+.moyunteng-shell .config-summary-item:hover,
+.moyunteng-shell .mini-stat-card:hover,
+.moyunteng-shell .progress-stat-card:hover {
+  transform: translateY(-1px);
+}
+
+@media (max-width: 1280px) {
+  .moyunteng-shell .resource-page .workspace-deck,
+  .moyunteng-shell .analytics-page .workspace-deck,
+  .moyunteng-shell .message-header {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .ops-summary-row,
+  .moyunteng-shell .nurture-page .nurture-metrics,
+  .moyunteng-shell .nurture-page .nurture-flow-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 980px) {
+  .moyunteng-shell .message-header,
+  .moyunteng-shell .ops-topbar,
+  .moyunteng-shell .content-studio-page .studio-toolbar {
+    grid-template-columns: 1fr !important;
+  }
+
+  .moyunteng-shell .message-header,
+  .moyunteng-shell .ops-topbar,
+  .moyunteng-shell .nurture-page .nurture-hero,
+  .moyunteng-shell .resource-page .workspace-deck,
+  .moyunteng-shell .analytics-page .workspace-deck {
+    padding: 18px !important;
+  }
+
+  .moyunteng-shell .resource-page .workspace-stat-grid,
+  .moyunteng-shell .analytics-page .workspace-stat-grid,
+  .moyunteng-shell .ops-summary-row,
+  .moyunteng-shell .nurture-page .nurture-metrics,
+  .moyunteng-shell .nurture-page .nurture-flow-strip {
+    grid-template-columns: 1fr !important;
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "name": "xhs-direct-live-7slots",
+  "total_jobs": 100,
+  "scheduler": {
+    "max_job_attempts": 2,
+    "retry_backoff_seconds": [
+      30,
+      120
+    ],
+    "slot_cooldown_seconds": 600,
+    "slot_cooldown_failure_threshold": 3,
+    "poll_interval_seconds": 1.0
+  },
+  "pipeline": {
+    "use_fresh_cloud": false,
+    "skip_cloud_safety_check": true,
+    "skip_switch_model_on_existing_device": false,
+    "registration_script": "optimized",
+    "sms_provider": "grizzly_sms",
+    "sms_country": "australia",
+    "sms_wait_retries": 2,
+    "sms_wait_timeout_seconds": 65,
+    "max_used_phones": 1,
+    "max_acquired_phones": 1,
+    "device_ready_timeout_seconds": 240,
+    "device_ready_check_interval_seconds": 5,
+    "reset_app_before_register": true,
+    "assign_proxy_before_register": true,
+    "proxy_provider": "canghaiip",
+    "proxy_protocol": "socks5",
+    "proxy_type": 2,
+    "proxy_target_country": [
+      "中国"
+    ],
+    "proxy_target_region": [
+      "上海市",
+      "江苏省",
+      "浙江省"
+    ],
+    "proxy_target_city": [],
+    "proxy_max_latency_seconds": 3.5,
+    "proxy_min_download_kbps": 12.0,
+    "allow_proxy_fallback_without_speedtest": false,
+    "captcha_solver": "openai",
+    "captcha_ai_prefer": true,
+    "jshook_command": "python3 /Users/qian/Downloads/魔云腾/jshook.py",
+    "captcha_ai_url": "http://127.0.0.1:18081/solve",
+    "captcha_ai_timeout_seconds": 20,
+    "non_interactive": true,
+    "switch_model_after_one_click_on_existing_device": true,
+    "local_model": "SM-S9260_v9",
+    "preclear_existing_device_before_prepare": true,
+    "one_click_new_device_before_register": true,
+    "reset_app_without_switch": true
+  },
+  "slot_bindings": [
+    {
+      "slot": 1,
+      "order_id": 1087598,
+      "name": "slot-01-live",
+      "device_name": "95879257931",
+      "device_ip": "192.168.2.125",
+      "api_port": 30001,
+      "adb_port": 30000,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 2,
+      "order_id": 1134191,
+      "name": "slot-02-live",
+      "device_name": "95875819282",
+      "device_ip": "192.168.2.125",
+      "api_port": 30101,
+      "adb_port": 30100,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 3,
+      "order_id": 1134192,
+      "name": "slot-03-live",
+      "device_name": "27705596206",
+      "device_ip": "192.168.2.125",
+      "api_port": 30201,
+      "adb_port": 30200,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 4,
+      "order_id": 1134193,
+      "name": "slot-04-live",
+      "device_name": "95875154866",
+      "device_ip": "192.168.2.125",
+      "api_port": 30301,
+      "adb_port": 30300,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 5,
+      "order_id": 1134194,
+      "name": "slot-05-live",
+      "device_name": "95875581203",
+      "device_ip": "192.168.2.125",
+      "api_port": 30401,
+      "adb_port": 30400,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 6,
+      "order_id": 1134195,
+      "name": "slot-06-live",
+      "device_name": "49366688154",
+      "device_ip": "192.168.2.125",
+      "api_port": 30501,
+      "adb_port": 30500,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 7,
+      "order_id": 1134196,
+      "name": "slot-07-live",
+      "device_name": "95876506123",
+      "device_ip": "192.168.2.125",
+      "api_port": 30601,
+      "adb_port": 30600,
+      "api_version": "v3",
+      "ensure_running": true
+    }
+  ]
+}
