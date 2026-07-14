@@ -1,0 +1,7 @@
+[submodule "mytxt-ui"]
+	path = mytxt-ui
+	url = https://github.com/qianmu1413-gif/mytxt.git
+
+[submodule "xiaohongshu-creator"]
+	path = xiaohongshu-creator
+	url = https://github.com/qianmu1413-gif/xiaohongshu-creator.git

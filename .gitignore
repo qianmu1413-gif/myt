@@ -108,6 +108,11 @@ moyunteng_api.txt
 supersdk.html
 v3_android_api.html
 xiaohongshu-creator-main/stream
+
+# Large local build inputs (GitHub rejects files over 100 MB)
+selfbuilt-myt-image/preload-apks/*.apk
+selfbuilt-myt-image/rootfs/usr/local/share/myt-preload/*.apk
+
 tmp_*.jpg
 tmp_*.jpeg
 tmp_*.png

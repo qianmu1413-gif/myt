@@ -67,9 +67,12 @@
 
 ### 安装步骤
 
-1. 克隆项目
+1. 克隆项目（包含两个前端子仓库）
 ```bash
+git clone --recurse-submodules https://github.com/qianmu1413-gif/myt.git 魔云腾
 cd 魔云腾
+# 已经普通 clone 的项目执行：
+git submodule update --init --recursive
 ```
 
 2. 配置环境变量
