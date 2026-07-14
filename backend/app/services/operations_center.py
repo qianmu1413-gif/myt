@@ -738,7 +738,9 @@ class OperationsCenterService:
 
         preferred_slots: Dict[Any, Slot] = {}
         for slot in slots:
-            key = int(slot.index_num) if getattr(slot, "index_num", None) is not None else (slot.slot_name or slot.id)
+            host_ip = str(getattr(slot, "host_ip", "") or "")
+            slot_key = int(slot.index_num) if getattr(slot, "index_num", None) is not None else (slot.slot_name or slot.id)
+            key = (host_ip, slot_key)
             current = preferred_slots.get(key)
             if current is None or OperationsCenterService._slot_runtime_rank(slot) > OperationsCenterService._slot_runtime_rank(current):
                 preferred_slots[key] = slot
@@ -747,6 +749,7 @@ class OperationsCenterService:
         for slot in sorted(
             preferred_slots.values(),
             key=lambda item: (
+                str(getattr(item, "host_ip", "") or ""),
                 int(getattr(item, "index_num", 0) or 0),
                 str(getattr(item, "slot_name", "") or ""),
                 int(getattr(item, "id", 0) or 0),
@@ -766,7 +769,7 @@ class OperationsCenterService:
                 has_proxy = OperationsCenterService._cloud_has_proxy(active_cloud, device)
                 is_temporary = OperationsCenterService._is_temporary_cloud_name(getattr(active_cloud, "cloud_name", None))
                 has_bound_account = bool(getattr(device, "current_account_id", None))
-                if bool(getattr(active_cloud, "is_running", False)) and (not has_proxy or (is_temporary and not has_bound_account)):
+                if bool(getattr(active_cloud, "is_running", False)):
                     rows.append(
                         SimpleNamespace(
                             id=f"slot-{slot.id}",
@@ -776,7 +779,7 @@ class OperationsCenterService:
                                 or getattr(slot, "slot_name", None)
                                 or f"坑位{getattr(slot, 'index_num', '--')}"
                             ),
-                            status="online" if has_proxy else "error",
+                            status="online",
                             group_name=(
                                 "运行坑位（临时云机未挂代理）"
                                 if is_temporary and not has_proxy
@@ -809,7 +812,6 @@ class OperationsCenterService:
                     status=(
                         "online"
                         if bool(getattr(active_cloud, "is_running", False))
-                        and OperationsCenterService._cloud_has_proxy(active_cloud, None)
                         else (
                             "error"
                             if bool(getattr(active_cloud, "is_running", False))

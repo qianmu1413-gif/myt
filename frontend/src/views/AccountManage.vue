@@ -111,14 +111,14 @@
           <template #default="{ row }">
             <div class="main-cell">
               <el-avatar :size="42" :src="row.avatar_url || ''">
-                {{ (row.display_name || row.nickname || '未').slice(0, 1) }}
+                {{ getAccountAvatarText(row) }}
               </el-avatar>
               <div class="main-body">
                 <div class="main-name">
-                  {{ row.display_name || row.nickname || '--' }}
+                  {{ getAccountPrimaryName(row) }}
                   <el-tag v-if="row.is_auto_created" size="small" type="warning" effect="plain">自动同步</el-tag>
                 </div>
-                <div class="main-meta">{{ row.xhs_user_id || '待补小红书号' }}</div>
+                <div class="main-meta">{{ getAccountSecondaryName(row) }}</div>
               </div>
             </div>
           </template>
@@ -266,24 +266,24 @@
       </template>
     </el-dialog>
 
-    <el-drawer v-model="detailVisible" size="460px" :title="currentAccount?.display_name || '账号详情'">
+    <el-drawer v-model="detailVisible" size="460px" :title="currentAccount ? getAccountPrimaryName(currentAccount) : '账号详情'">
       <template v-if="currentAccount">
         <div class="detail-stack">
           <div class="detail-profile">
             <el-avatar :size="68" :src="currentAccount.avatar_url || ''">
-              {{ (currentAccount.display_name || currentAccount.nickname || '未').slice(0, 1) }}
+              {{ getAccountAvatarText(currentAccount) }}
             </el-avatar>
             <div class="detail-profile-meta">
-              <div class="detail-profile-name">{{ currentAccount.display_name || currentAccount.nickname || '--' }}</div>
-              <div class="main-meta">{{ currentAccount.xhs_user_id || '--' }}</div>
+              <div class="detail-profile-name">{{ getAccountPrimaryName(currentAccount) }}</div>
+              <div class="main-meta">{{ getAccountSecondaryName(currentAccount) }}</div>
             </div>
           </div>
           <el-descriptions :column="1" border>
             <el-descriptions-item label="昵称">
-              {{ currentAccount.display_name || currentAccount.nickname || '--' }}
+              {{ getAccountPrimaryName(currentAccount) }}
             </el-descriptions-item>
             <el-descriptions-item label="小红书号">
-              {{ currentAccount.xhs_user_id || '--' }}
+              {{ getAccountSecondaryName(currentAccount) }}
             </el-descriptions-item>
             <el-descriptions-item label="账号状态">
               <el-tag :type="getAccountStatusMeta(currentAccount.status).type">
@@ -335,9 +335,11 @@ import { usePagination } from '../composables/usePagination'
 import {
   fetchAccountInventory,
   fetchDeviceInventory,
+  formatBusinessDisplayNameOrFallback,
   formatDateTime,
   getAccountStatusMeta,
   getRiskLevelMeta,
+  normalizeBusinessDisplayName,
   runAccountProfileSync
 } from '../data/controlCenter'
 
@@ -408,6 +410,15 @@ const filteredAccounts = computed(() => {
     return matchesKeyword && matchesStatus && matchesRisk
   })
 })
+
+const getAccountPrimaryName = (account) => formatBusinessDisplayNameOrFallback(
+  account?.display_name || account?.nickname || account?.phone || account?.xhs_user_id,
+  '未命名账号'
+)
+
+const getAccountSecondaryName = (account) => normalizeBusinessDisplayName(account?.xhs_user_id) || String(account?.xhs_user_id || '').trim() || '待补小红书号'
+
+const getAccountAvatarText = (account) => getAccountPrimaryName(account).slice(0, 1)
 const {
   currentPage: accountCurrentPage,
   pageSize: accountPageSize,
@@ -457,8 +468,8 @@ const handleProfileSync = async () => {
 const handleExport = () => {
   const headers = ['昵称', '小红书号', '注册手机号', '接码手机号', '绑定设备', 'IP', '状态', '风险等级']
   const rows = filteredAccounts.value.map((item) => [
-    item.display_name || item.nickname || '',
-    item.xhs_user_id || '',
+    getAccountPrimaryName(item),
+    getAccountSecondaryName(item),
     item.phone || '',
     item.sms_phone || '',
     item.bound_device_name || '',
@@ -566,7 +577,7 @@ const handleSubmit = async () => {
 
 const handleDelete = async (row) => {
   try {
-    await ElMessageBox.confirm(`确认删除账号「${row.display_name || row.nickname || row.phone}」吗？`, '删除账号', {
+    await ElMessageBox.confirm(`确认删除账号「${getAccountPrimaryName(row)}」吗？`, '删除账号', {
       type: 'warning'
     })
     await axios.delete(`/api/v1/accounts/${row.id}`)

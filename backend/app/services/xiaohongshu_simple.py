@@ -881,57 +881,14 @@ class XiaohongshuSimpleAutomation:
 
     async def daily_nurturing(self, level: str = "normal") -> Dict[str, Any]:
         """
-        每日养号任务
+        历史兼容方法。
 
-        Args:
-            level: 养号强度
-                - light: 轻度（10-15分钟）
-                - normal: 正常（20-30分钟）
-                - heavy: 重度（40-60分钟）
-
-        Returns:
-            养号统计
+        养号已统一到 BatchNurtureService -> xhs_nurture_runner.py -> xhs_nurture_flow.py。
         """
-        logger.info(f"开始每日养号任务，强度: {level}")
-
-        stats = {
-            "browse_count": 0,
-            "like_count": 0,
-        }
-
-        try:
-            # 启动APP
-            await self.start_app()
-
-            # 根据强度设置浏览时长
-            if level == "light":
-                duration = random.randint(10, 15)
-            elif level == "normal":
-                duration = random.randint(20, 30)
-            else:  # heavy
-                duration = random.randint(40, 60)
-
-            # 浏览首页
-            result = await self.browse_feed(duration_minutes=duration)
-            stats.update(result)
-
-            # 关闭APP
-            await self.stop_app()
-
-            logger.info(f"每日养号完成: {stats}")
-            return {
-                "success": True,
-                "level": level,
-                "stats": stats
-            }
-
-        except Exception as e:
-            logger.error(f"养号任务异常: {str(e)}")
-            return {
-                "success": False,
-                "error": str(e),
-                "stats": stats
-            }
+        raise RuntimeError(
+            "daily_nurturing 已废弃；请使用 xhs_nurture_flow.py、"
+            "xhs_nurture_scheduler.py 或 /api/v1/nurturing 统一入口。"
+        )
 
 
 XiaohongshuSimple = XiaohongshuSimpleAutomation

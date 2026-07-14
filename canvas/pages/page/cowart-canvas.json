@@ -1,0 +1,1887 @@
+{
+  "schema": {
+    "schemaVersion": 2,
+    "sequences": {
+      "com.tldraw.store": 5,
+      "com.tldraw.asset": 1,
+      "com.tldraw.camera": 1,
+      "com.tldraw.document": 2,
+      "com.tldraw.instance": 26,
+      "com.tldraw.instance_page_state": 5,
+      "com.tldraw.page": 1,
+      "com.tldraw.instance_presence": 6,
+      "com.tldraw.pointer": 1,
+      "com.tldraw.shape": 4,
+      "com.tldraw.user": 1,
+      "com.tldraw.asset.image": 6,
+      "com.tldraw.asset.video": 5,
+      "com.tldraw.asset.bookmark": 2,
+      "com.tldraw.shape.group": 0,
+      "com.tldraw.shape.text": 4,
+      "com.tldraw.shape.bookmark": 2,
+      "com.tldraw.shape.draw": 4,
+      "com.tldraw.shape.geo": 11,
+      "com.tldraw.shape.note": 12,
+      "com.tldraw.shape.line": 5,
+      "com.tldraw.shape.arrow": 8,
+      "com.tldraw.shape.highlight": 3,
+      "com.tldraw.shape.embed": 4,
+      "com.tldraw.shape.image": 5,
+      "com.tldraw.shape.video": 4,
+      "com.tldraw.shape.frame": 1,
+      "com.tldraw.binding.arrow": 1
+    }
+  },
+  "store": {
+    "asset:cowart-jinmao-letter-poster-redesign": {
+      "id": "asset:cowart-jinmao-letter-poster-redesign",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-jinmao-letter-poster-redesign.png",
+        "src": "/page-assets/page/cowart-jinmao-letter-poster-redesign.png",
+        "w": 1024,
+        "h": 1536,
+        "fileSize": 2644647,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:WSmbnbPqqnY-Bd-NL2Ecx": {
+      "x": 10274.516503636249,
+      "y": 1348.623272410734,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationArrow": true
+      },
+      "id": "shape:WSmbnbPqqnY-Bd-NL2Ecx",
+      "type": "arrow",
+      "props": {
+        "kind": "arc",
+        "elbowMidPoint": 0.5,
+        "dash": "draw",
+        "size": "m",
+        "fill": "none",
+        "color": "red",
+        "labelColor": "red",
+        "bend": 17.12667736715725,
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "end": {
+          "x": 73.55788598200343,
+          "y": -122.3065639252959
+        },
+        "arrowheadStart": "none",
+        "arrowheadEnd": "arrow",
+        "richText": {
+          "type": "doc",
+          "attrs": {
+            "dir": "auto"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "dir": "auto"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "文字去掉"
+                }
+              ]
+            }
+          ]
+        },
+        "labelPosition": 0,
+        "font": "draw",
+        "scale": 1
+      },
+      "parentId": "page:page",
+      "index": "aM73xgjV",
+      "typeName": "shape"
+    },
+    "shape:cowart-phoenix-red-hot-sale-redesign": {
+      "x": 9538.476150825587,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:cowart-jinmao-letter-poster-more-designed"
+      },
+      "id": "shape:cowart-phoenix-red-hot-sale-redesign",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-phoenix-red-hot-sale-redesign",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "凤凰归栖红色热销风毛笔字海报重设计"
+      },
+      "parentId": "page:page",
+      "index": "aK",
+      "typeName": "shape"
+    },
+    "shape:v1-hk-collage": {
+      "x": 1810.4761508255858,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:61btolnIQ6UFMmKcFf6xb"
+      },
+      "id": "shape:v1-hk-collage",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v1-hk-collage",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "眼镜配镜小红书封面 港风拼贴版"
+      },
+      "parentId": "page:page",
+      "index": "a6",
+      "typeName": "shape"
+    },
+    "asset:cowart-lake-mansion-xhs-premium-redesign": {
+      "id": "asset:cowart-lake-mansion-xhs-premium-redesign",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-lake-mansion-xhs-premium-redesign.png",
+        "src": "/page-assets/page/cowart-lake-mansion-xhs-premium-redesign.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2095865,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:v4-black-gold": {
+      "x": 3466.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v3-store-snapshot"
+      },
+      "id": "shape:v4-black-gold",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v4-black-gold",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "眼镜配镜小红书封面 黑金高级版"
+      },
+      "parentId": "page:page",
+      "index": "a9",
+      "typeName": "shape"
+    },
+    "asset:cowart-british-shorthair-spoil-plan": {
+      "id": "asset:cowart-british-shorthair-spoil-plan",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-british-shorthair-spoil-plan.png",
+        "src": "/page-assets/page/cowart-british-shorthair-spoil-plan.png",
+        "w": 1024,
+        "h": 1536,
+        "fileSize": 2270656,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:v2-minimal-white": {
+      "x": 2362.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v1-hk-collage"
+      },
+      "id": "shape:v2-minimal-white",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v2-minimal-white",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "眼镜配镜小红书封面 极简白底版"
+      },
+      "parentId": "page:page",
+      "index": "a7",
+      "typeName": "shape"
+    },
+    "shape:v1-close-collage": {
+      "x": 4570.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v5-blue-guide"
+      },
+      "id": "shape:v1-close-collage",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v1-close-collage",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "蔡司配镜封面 原图风格拼贴版"
+      },
+      "parentId": "page:page",
+      "index": "aB",
+      "typeName": "shape"
+    },
+    "asset:v2-zeiss-unboxing": {
+      "id": "asset:v2-zeiss-unboxing",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v2-zeiss-unboxing.png",
+        "src": "/page-assets/page/v2-zeiss-unboxing.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2114912,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:cowart-jinmao-letter-poster-more-designed": {
+      "id": "asset:cowart-jinmao-letter-poster-more-designed",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-jinmao-letter-poster-more-designed.png",
+        "src": "/page-assets/page/cowart-jinmao-letter-poster-more-designed.png",
+        "w": 941,
+        "h": 1672,
+        "fileSize": 2599332,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:v3-store-snapshot": {
+      "x": 2914.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v2-minimal-white"
+      },
+      "id": "shape:v3-store-snapshot",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v3-store-snapshot",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "眼镜配镜小红书封面 门店实拍版"
+      },
+      "parentId": "page:page",
+      "index": "a8",
+      "typeName": "shape"
+    },
+    "shape:cowart-eyewear-boutique-tray-style": {
+      "x": 552,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:cowart-xhs-blackgold-direct-text"
+      },
+      "id": "shape:cowart-eyewear-boutique-tray-style",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-eyewear-boutique-tray-style",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "眼镜店展示托盘风格小红书产品图"
+      },
+      "parentId": "page:page",
+      "index": "a2",
+      "typeName": "shape"
+    },
+    "user:WtwpgaJTnx-59jZWk_gvV": {
+      "name": "",
+      "color": "#11B3A3",
+      "imageUrl": "",
+      "meta": {},
+      "id": "user:WtwpgaJTnx-59jZWk_gvV",
+      "typeName": "user"
+    },
+    "asset:v3-shop-counter": {
+      "id": "asset:v3-shop-counter",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v3-shop-counter.png",
+        "src": "/page-assets/page/v3-shop-counter.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2309006,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-eyewear-annotation-edit-clean": {
+      "x": 1104,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:cowart-eyewear-boutique-tray-style",
+        "cowartAnnotationScreenshot": "codex-clipboard-d3a61e62-ab0f-41f6-812f-f52a7b84070a.png"
+      },
+      "id": "shape:cowart-eyewear-annotation-edit-clean",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-eyewear-annotation-edit-clean",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "根据 Cowart 批注修正后的眼镜店托盘产品图"
+      },
+      "parentId": "page:page",
+      "index": "a5",
+      "typeName": "shape"
+    },
+    "asset:v5-blue-guide": {
+      "id": "asset:v5-blue-guide",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v5-blue-guide.png",
+        "src": "/page-assets/page/v5-blue-guide.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 1637264,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:v4-courier-collage": {
+      "id": "asset:v4-courier-collage",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v4-courier-collage.png",
+        "src": "/page-assets/page/v4-courier-collage.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2574305,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-aria-sports-active-poster": {
+      "x": 7882.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:cowart-british-shorthair-spoil-plan"
+      },
+      "id": "shape:cowart-aria-sports-active-poster",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 640,
+        "assetId": "asset:cowart-aria-sports-active-poster",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "天生好动运动户外生活商业海报"
+      },
+      "parentId": "page:page",
+      "index": "aH",
+      "typeName": "shape"
+    },
+    "shape:s7wgy83vCABrKLhNs5MrY": {
+      "x": 10390.086626837456,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationArrow": true
+      },
+      "id": "shape:s7wgy83vCABrKLhNs5MrY",
+      "type": "arrow",
+      "props": {
+        "kind": "arc",
+        "elbowMidPoint": 0.5,
+        "dash": "draw",
+        "size": "m",
+        "fill": "none",
+        "color": "red",
+        "labelColor": "red",
+        "bend": 26.557269734005143,
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "end": {
+          "x": 10.767382442987582,
+          "y": 221.04849420329043
+        },
+        "arrowheadStart": "none",
+        "arrowheadEnd": "arrow",
+        "richText": {
+          "type": "doc",
+          "attrs": {
+            "dir": "auto"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "dir": "auto"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "小红书logo不协调"
+                }
+              ]
+            }
+          ]
+        },
+        "labelPosition": 0,
+        "font": "draw",
+        "scale": 1
+      },
+      "parentId": "page:page",
+      "index": "aNoctDBV",
+      "typeName": "shape"
+    },
+    "shape:v5-blue-zeiss-guide": {
+      "x": 6778.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v4-courier-collage"
+      },
+      "id": "shape:v5-blue-zeiss-guide",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v5-blue-zeiss-guide",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "蔡司配镜封面 蓝白攻略版"
+      },
+      "parentId": "page:page",
+      "index": "aF",
+      "typeName": "shape"
+    },
+    "shape:2gIRrJ2KWNbROQNQNTyQa": {
+      "x": 33.42145238083444,
+      "y": 620.243050695244,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationArrow": true
+      },
+      "id": "shape:2gIRrJ2KWNbROQNQNTyQa",
+      "type": "arrow",
+      "props": {
+        "kind": "arc",
+        "elbowMidPoint": 0.5,
+        "dash": "draw",
+        "size": "m",
+        "fill": "none",
+        "color": "red",
+        "labelColor": "red",
+        "bend": -16,
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "end": {
+          "x": 118.48715618372435,
+          "y": 25.06671430913832
+        },
+        "arrowheadStart": "none",
+        "arrowheadEnd": "arrow",
+        "richText": {
+          "type": "doc",
+          "attrs": {
+            "dir": "auto"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "dir": "auto"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "文字去掉"
+                }
+              ]
+            }
+          ]
+        },
+        "labelPosition": 0,
+        "font": "draw",
+        "scale": 1
+      },
+      "parentId": "page:page",
+      "index": "a19h51cV",
+      "typeName": "shape"
+    },
+    "shape:cowart-jinmao-letter-poster-redesign": {
+      "x": 8434.476150825587,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:cowart-aria-sports-active-poster"
+      },
+      "id": "shape:cowart-jinmao-letter-poster-redesign",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-jinmao-letter-poster-redesign",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "金茂第一封信璞树地产海报重新设计版"
+      },
+      "parentId": "page:page",
+      "index": "aI",
+      "typeName": "shape"
+    },
+    "shape:cowart-lake-mansion-xhs-premium-redesign": {
+      "x": 10167.184116370812,
+      "y": 549.4027955086106,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:cowart-phoenix-red-hot-sale-redesign"
+      },
+      "id": "shape:cowart-lake-mansion-xhs-premium-redesign",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-lake-mansion-xhs-premium-redesign",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "建发云湖玥小红书入驻高级版海报重设计"
+      },
+      "parentId": "page:page",
+      "index": "aL",
+      "typeName": "shape"
+    },
+    "asset:v1-hk-collage": {
+      "id": "asset:v1-hk-collage",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v1-hk-collage.png",
+        "src": "/page-assets/page/v1-hk-collage.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2506325,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:cowart-phoenix-red-hot-sale-redesign": {
+      "id": "asset:cowart-phoenix-red-hot-sale-redesign",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-phoenix-red-hot-sale-redesign.png",
+        "src": "/page-assets/page/cowart-phoenix-red-hot-sale-redesign.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2353987,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:v4-black-gold": {
+      "id": "asset:v4-black-gold",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v4-black-gold.png",
+        "src": "/page-assets/page/v4-black-gold.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 1897762,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:61btolnIQ6UFMmKcFf6xb": {
+      "x": 666.4761508255858,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationArrow": true
+      },
+      "id": "shape:61btolnIQ6UFMmKcFf6xb",
+      "type": "arrow",
+      "props": {
+        "kind": "arc",
+        "elbowMidPoint": 0.5,
+        "dash": "draw",
+        "size": "m",
+        "fill": "none",
+        "color": "red",
+        "labelColor": "red",
+        "bend": 33.43770968540067,
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "end": {
+          "x": -151.61365676290484,
+          "y": 233.79001971736943
+        },
+        "arrowheadStart": "none",
+        "arrowheadEnd": "arrow",
+        "richText": {
+          "type": "doc",
+          "attrs": {
+            "dir": "auto"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "dir": "auto"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "整体不协调"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "attrs": {
+                "dir": "auto"
+              }
+            }
+          ]
+        },
+        "labelPosition": 0,
+        "font": "draw",
+        "scale": 1
+      },
+      "parentId": "page:page",
+      "index": "a4sCWxJV",
+      "typeName": "shape"
+    },
+    "asset:v3-store-snapshot": {
+      "id": "asset:v3-store-snapshot",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v3-store-snapshot.png",
+        "src": "/page-assets/page/v3-store-snapshot.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2363094,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-british-shorthair-spoil-plan": {
+      "x": 7330.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v5-blue-zeiss-guide"
+      },
+      "id": "shape:cowart-british-shorthair-spoil-plan",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 768,
+        "assetId": "asset:cowart-british-shorthair-spoil-plan",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "英国短毛猫宠坏计划商业海报"
+      },
+      "parentId": "page:page",
+      "index": "aG",
+      "typeName": "shape"
+    },
+    "asset:v2-minimal-white": {
+      "id": "asset:v2-minimal-white",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v2-minimal-white.png",
+        "src": "/page-assets/page/v2-minimal-white.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 1613095,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:v1-close-collage": {
+      "id": "asset:v1-close-collage",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v1-close-collage.png",
+        "src": "/page-assets/page/v1-close-collage.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2376575,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:v2-zeiss-unboxing": {
+      "x": 5122.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v1-close-collage"
+      },
+      "id": "shape:v2-zeiss-unboxing",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v2-zeiss-unboxing",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "蔡司配镜封面 开箱桌面版"
+      },
+      "parentId": "page:page",
+      "index": "aC",
+      "typeName": "shape"
+    },
+    "shape:cowart-jinmao-letter-poster-more-designed": {
+      "x": 8986.476150825587,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:cowart-jinmao-letter-poster-redesign"
+      },
+      "id": "shape:cowart-jinmao-letter-poster-more-designed",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-jinmao-letter-poster-more-designed",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "金茂第一封信璞树地产海报更设计感版本"
+      },
+      "parentId": "page:page",
+      "index": "aJ",
+      "typeName": "shape"
+    },
+    "page:page": {
+      "meta": {},
+      "id": "page:page",
+      "name": "Page 1",
+      "index": "a1",
+      "typeName": "page"
+    },
+    "document:document": {
+      "gridSize": 10,
+      "name": "",
+      "meta": {},
+      "id": "document:document",
+      "typeName": "document"
+    },
+    "asset:cowart-eyewear-boutique-tray-style": {
+      "id": "asset:cowart-eyewear-boutique-tray-style",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-eyewear-boutique-tray-style.png",
+        "src": "/page-assets/page/cowart-eyewear-boutique-tray-style.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2336750,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:cowart-eyewear-annotation-edit-clean": {
+      "id": "asset:cowart-eyewear-annotation-edit-clean",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-eyewear-annotation-edit-clean.png",
+        "src": "/page-assets/page/cowart-eyewear-annotation-edit-clean.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2195147,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:v3-shop-counter": {
+      "x": 5674.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v2-zeiss-unboxing"
+      },
+      "id": "shape:v3-shop-counter",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v3-shop-counter",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "蔡司配镜封面 门店柜台版"
+      },
+      "parentId": "page:page",
+      "index": "aD",
+      "typeName": "shape"
+    },
+    "shape:v4-courier-collage": {
+      "x": 6226.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v3-shop-counter"
+      },
+      "id": "shape:v4-courier-collage",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v4-courier-collage",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "蔡司配镜封面 快递开箱拼贴版"
+      },
+      "parentId": "page:page",
+      "index": "aE",
+      "typeName": "shape"
+    },
+    "shape:x7TvOgVcHd9f8SnSYgfd1": {
+      "x": 637.1388239393002,
+      "y": 250.43870000222495,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationArrow": true
+      },
+      "id": "shape:x7TvOgVcHd9f8SnSYgfd1",
+      "type": "arrow",
+      "props": {
+        "kind": "arc",
+        "elbowMidPoint": 0.5,
+        "dash": "draw",
+        "size": "m",
+        "fill": "none",
+        "color": "red",
+        "labelColor": "red",
+        "bend": 30.25372762590148,
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "end": {
+          "x": -217.18239501450086,
+          "y": 128.03701188015236
+        },
+        "arrowheadStart": "none",
+        "arrowheadEnd": "arrow",
+        "richText": {
+          "type": "doc",
+          "attrs": {
+            "dir": "auto"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "dir": "auto"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "背景不真实"
+                }
+              ]
+            }
+          ]
+        },
+        "labelPosition": 0,
+        "font": "draw",
+        "scale": 1
+      },
+      "parentId": "page:page",
+      "index": "a3lc51IV",
+      "typeName": "shape"
+    },
+    "asset:v5-blue-zeiss-guide": {
+      "id": "asset:v5-blue-zeiss-guide",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "v5-blue-zeiss-guide.png",
+        "src": "/page-assets/page/v5-blue-zeiss-guide.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 1891850,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:v5-blue-guide": {
+      "x": 4018.476150825586,
+      "y": 590.7217176027937,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartAnnotationSourceShapeId": "shape:v4-black-gold"
+      },
+      "id": "shape:v5-blue-guide",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:v5-blue-guide",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "眼镜配镜小红书封面 蓝白科普版"
+      },
+      "parentId": "page:page",
+      "index": "aA",
+      "typeName": "shape"
+    },
+    "asset:cowart-aria-sports-active-poster": {
+      "id": "asset:cowart-aria-sports-active-poster",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-aria-sports-active-poster.png",
+        "src": "/page-assets/page/cowart-aria-sports-active-poster.png",
+        "w": 1003,
+        "h": 1568,
+        "fileSize": 2585466,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:cowart-lake-mansion-xhs-premium-fixed": {
+      "id": "asset:cowart-lake-mansion-xhs-premium-fixed",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-lake-mansion-xhs-premium-fixed.png",
+        "src": "/page-assets/page/cowart-lake-mansion-xhs-premium-fixed.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2084224,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-lake-mansion-xhs-premium-fixed": {
+      "x": 10719.184116370812,
+      "y": 549.4027955086106,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:cowart-lake-mansion-xhs-premium-redesign",
+        "cowartAnnotationScreenshot": "codex-clipboard-06b5c9aa-6f09-477b-bc18-83491a0b3f40.png"
+      },
+      "id": "shape:cowart-lake-mansion-xhs-premium-fixed",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-lake-mansion-xhs-premium-fixed",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "根据批注修正的小红书入驻高级版海报"
+      },
+      "parentId": "page:page",
+      "index": "aO",
+      "typeName": "shape"
+    },
+    "asset:cowart-eyewear-original-xhs-cover": {
+      "id": "asset:cowart-eyewear-original-xhs-cover",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-eyewear-original-xhs-cover.png",
+        "src": "/page-assets/page/cowart-eyewear-original-xhs-cover.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2249308,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-eyewear-original-xhs-cover": {
+      "x": 11544.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartStyleReference": "codex-clipboard-e51c8ae1-9df5-459a-80b2-dd32c8cf4b66.png",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:cowart-eyewear-original-xhs-cover",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-eyewear-original-xhs-cover",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "原创小红书眼镜细节双图封面"
+      },
+      "parentId": "page:page",
+      "index": "aP",
+      "typeName": "shape"
+    },
+    "asset:cowart-eyewear-realistic-xhs-cover": {
+      "id": "asset:cowart-eyewear-realistic-xhs-cover",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-eyewear-realistic-xhs-cover.png",
+        "src": "/page-assets/page/cowart-eyewear-realistic-xhs-cover.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2400394,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-eyewear-realistic-xhs-cover": {
+      "x": 12096.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartRealismRevision": true,
+        "cowartStyleReference": "codex-clipboard-e51c8ae1-9df5-459a-80b2-dd32c8cf4b66.png",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:cowart-eyewear-realistic-xhs-cover",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-eyewear-realistic-xhs-cover",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "更真实的小红书眼镜试戴双图封面"
+      },
+      "parentId": "page:page",
+      "index": "aQ",
+      "typeName": "shape"
+    },
+    "asset:cowart-origin-estate-innovative-redesign": {
+      "id": "asset:cowart-origin-estate-innovative-redesign",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-origin-estate-innovative-redesign.png",
+        "src": "/page-assets/page/cowart-origin-estate-innovative-redesign.png",
+        "w": 941,
+        "h": 1672,
+        "fileSize": 2330679,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-origin-estate-innovative-redesign": {
+      "x": 12648.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartStyleReference": "codex-clipboard-1f2b4cd7-aec9-435e-868a-3142a0aa721c.png",
+        "cowartDesignDirection": "innovative-oriental-real-estate-poster",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:cowart-origin-estate-innovative-redesign",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 910,
+        "assetId": "asset:cowart-origin-estate-innovative-redesign",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "推陈出新的东方园林地产海报设计"
+      },
+      "parentId": "page:page",
+      "index": "aR",
+      "typeName": "shape"
+    },
+    "asset:cowart-jianfa-song-garden-image-model-redesign": {
+      "id": "asset:cowart-jianfa-song-garden-image-model-redesign",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-jianfa-song-garden-image-model-redesign.png",
+        "src": "/page-assets/page/cowart-jianfa-song-garden-image-model-redesign.png",
+        "w": 1087,
+        "h": 1447,
+        "fileSize": 2459340,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-jianfa-song-garden-image-model-redesign": {
+      "x": 13200.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartUsedImageModel": true,
+        "cowartPreserveBuildingRequested": true,
+        "cowartStyleReference": "codex-clipboard-94f9159b-9127-4843-a539-64e527c00018.png",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:cowart-jianfa-song-garden-image-model-redesign",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:cowart-jianfa-song-garden-image-model-redesign",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "生图模型重设计的建发璟园宋风园林海报"
+      },
+      "parentId": "page:page",
+      "index": "aS",
+      "typeName": "shape"
+    },
+    "asset:cowart-real-estate-leads-premium-scrapbook": {
+      "id": "asset:cowart-real-estate-leads-premium-scrapbook",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-real-estate-leads-premium-scrapbook.png",
+        "src": "/page-assets/page/cowart-real-estate-leads-premium-scrapbook.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2565972,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-real-estate-leads-premium-scrapbook": {
+      "x": 13752.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartUsedImageModel": "gpt-image-2",
+        "cowartStyleDirection": "premium-xhs-scrapbook-real-estate-leads",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:cowart-real-estate-leads-premium-scrapbook",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 768,
+        "assetId": "asset:cowart-real-estate-leads-premium-scrapbook",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "高级小红书手账拼贴风房地产开发商获客封面"
+      },
+      "parentId": "page:page",
+      "index": "aT",
+      "typeName": "shape"
+    },
+    "asset:cowart-minimal-eyewear-logo": {
+      "id": "asset:cowart-minimal-eyewear-logo",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-minimal-eyewear-logo.png",
+        "src": "/page-assets/page/cowart-minimal-eyewear-logo.png",
+        "w": 1254,
+        "h": 1254,
+        "fileSize": 887494,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-minimal-eyewear-logo": {
+      "x": 14304.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartUsedImageModel": "gpt-image-2",
+        "cowartStyleDirection": "minimal-eyewear-logo",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:cowart-minimal-eyewear-logo",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 512,
+        "assetId": "asset:cowart-minimal-eyewear-logo",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "极简眼镜行业logo图形标识"
+      },
+      "parentId": "page:page",
+      "index": "aU",
+      "typeName": "shape"
+    },
+    "asset:cowart-new-mens-eyewear-design": {
+      "id": "asset:cowart-new-mens-eyewear-design",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "cowart-new-mens-eyewear-design.png",
+        "src": "/page-assets/page/cowart-new-mens-eyewear-design.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 1481884,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:cowart-new-mens-eyewear-design": {
+      "x": 14856.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartUsedImageModel": "gpt-image-2",
+        "cowartStyleReference": "codex-clipboard-0972f4f7-5c8d-4967-863e-788921562c68.png",
+        "cowartDesignDirection": "new-mens-optical-eyewear-concept",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:cowart-new-mens-eyewear-design",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 768,
+        "assetId": "asset:cowart-new-mens-eyewear-design",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "参考老钱风男士光学镜重新设计的新款眼镜"
+      },
+      "parentId": "page:page",
+      "index": "aV",
+      "typeName": "shape"
+    },
+    "asset:realistic-eyewear-tryon-new-face-bg": {
+      "id": "asset:realistic-eyewear-tryon-new-face-bg",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "realistic-eyewear-tryon-new-face-bg.png",
+        "src": "/page-assets/page/realistic-eyewear-tryon-new-face-bg.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2585946,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:realistic-eyewear-tryon-new-face-bg": {
+      "x": 15808.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "realistic-eyewear-tryon-new-face-bg",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:realistic-eyewear-tryon-new-face-bg",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:realistic-eyewear-tryon-new-face-bg",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "realistic eyewear try-on portrait with new face and background"
+      },
+      "parentId": "page:page",
+      "index": "aW",
+      "typeName": "shape"
+    },
+    "asset:realistic-frame-bg-replace-h0061": {
+      "id": "asset:realistic-frame-bg-replace-h0061",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "realistic-frame-bg-replace-h0061.png",
+        "src": "/page-assets/page/realistic-frame-bg-replace-h0061.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2263006,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:realistic-frame-bg-replace-h0061": {
+      "x": 16400.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "realistic-frame-bg-replace-h0061",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:realistic-frame-bg-replace-h0061",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:realistic-frame-bg-replace-h0061",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "realistic selfie with H0061 style glasses and new optical boutique background"
+      },
+      "parentId": "page:page",
+      "index": "aX",
+      "typeName": "shape"
+    },
+    "asset:realistic-frame-bg-replace-h0061-lifestyle-bg": {
+      "id": "asset:realistic-frame-bg-replace-h0061-lifestyle-bg",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "realistic-frame-bg-replace-h0061-lifestyle-bg.png",
+        "src": "/page-assets/page/realistic-frame-bg-replace-h0061-lifestyle-bg.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2374954,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:realistic-frame-bg-replace-h0061-lifestyle-bg": {
+      "x": 16992.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "realistic-frame-bg-replace-h0061-lifestyle-bg",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:realistic-frame-bg-replace-h0061"
+      },
+      "id": "shape:realistic-frame-bg-replace-h0061-lifestyle-bg",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:realistic-frame-bg-replace-h0061-lifestyle-bg",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "realistic selfie with H0061 style glasses and lifestyle background"
+      },
+      "parentId": "page:page",
+      "index": "aY",
+      "typeName": "shape"
+    },
+    "asset:xhs-real-estate-ppt-cover": {
+      "id": "asset:xhs-real-estate-ppt-cover",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "xhs-real-estate-ppt-cover.png",
+        "src": "/page-assets/page/xhs-real-estate-ppt-cover.png",
+        "w": 1672,
+        "h": 941,
+        "fileSize": 2047384,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:xhs-real-estate-ppt-cover": {
+      "x": 17760.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "xhs-real-estate-ppt-cover",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:xhs-real-estate-ppt-cover",
+      "type": "image",
+      "props": {
+        "w": 960,
+        "h": 540,
+        "assetId": "asset:xhs-real-estate-ppt-cover",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "小红书房地产PPT提报封面风格图"
+      },
+      "parentId": "page:page",
+      "index": "aZ",
+      "typeName": "shape"
+    },
+    "asset:xhs-real-estate-ppt-black-gold-reference": {
+      "id": "asset:xhs-real-estate-ppt-black-gold-reference",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "xhs-real-estate-ppt-black-gold-reference.png",
+        "src": "/page-assets/page/xhs-real-estate-ppt-black-gold-reference.png",
+        "w": 1672,
+        "h": 941,
+        "fileSize": 2314822,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:xhs-real-estate-ppt-black-gold-reference": {
+      "x": 18800.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "xhs-real-estate-ppt-black-gold-reference",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:xhs-real-estate-ppt-black-gold-reference",
+      "type": "image",
+      "props": {
+        "w": 960,
+        "h": 540,
+        "assetId": "asset:xhs-real-estate-ppt-black-gold-reference",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "黑金风格小红书地产获客PPT提报封面"
+      },
+      "parentId": "page:page",
+      "index": "aa",
+      "typeName": "shape"
+    },
+    "asset:xhs-thin-lens-zeiss-packaging-cover": {
+      "id": "asset:xhs-thin-lens-zeiss-packaging-cover",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "xhs-thin-lens-zeiss-packaging-cover.png",
+        "src": "/page-assets/page/xhs-thin-lens-zeiss-packaging-cover.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2004735,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:xhs-thin-lens-zeiss-packaging-cover": {
+      "x": 19952.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "xhs-thin-lens-zeiss-packaging-cover",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:xhs-thin-lens-zeiss-packaging-cover",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:xhs-thin-lens-zeiss-packaging-cover",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "小红书800度超薄镜片封面，蔡司包装袋背景"
+      },
+      "parentId": "page:page",
+      "index": "ab",
+      "typeName": "shape"
+    },
+    "asset:xhs-thin-lens-zeiss-two-premium-cover": {
+      "id": "asset:xhs-thin-lens-zeiss-two-premium-cover",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "xhs-thin-lens-zeiss-two-premium-cover.png",
+        "src": "/page-assets/page/xhs-thin-lens-zeiss-two-premium-cover.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2012538,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:xhs-thin-lens-zeiss-two-premium-cover": {
+      "x": 20544.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "xhs-thin-lens-zeiss-two-premium-cover",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:xhs-thin-lens-zeiss-packaging-cover"
+      },
+      "id": "shape:xhs-thin-lens-zeiss-two-premium-cover",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:xhs-thin-lens-zeiss-two-premium-cover",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "高级背景两份蔡司包装袋的800度超薄镜片封面"
+      },
+      "parentId": "page:page",
+      "index": "ac",
+      "typeName": "shape"
+    },
+    "asset:xhs-thin-lens-zeiss-two-clean-premium-cover": {
+      "id": "asset:xhs-thin-lens-zeiss-two-clean-premium-cover",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "xhs-thin-lens-zeiss-two-clean-premium-cover.png",
+        "src": "/page-assets/page/xhs-thin-lens-zeiss-two-clean-premium-cover.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2048312,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:xhs-thin-lens-zeiss-two-clean-premium-cover": {
+      "x": 21136.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "xhs-thin-lens-zeiss-two-clean-premium-cover",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:xhs-thin-lens-zeiss-two-premium-cover"
+      },
+      "id": "shape:xhs-thin-lens-zeiss-two-clean-premium-cover",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:xhs-thin-lens-zeiss-two-clean-premium-cover",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "干净高级背景两份蔡司包装袋800度超薄镜片封面"
+      },
+      "parentId": "page:page",
+      "index": "ad",
+      "typeName": "shape"
+    },
+    "asset:xhs-eyewear-canvas-tote-lifestyle": {
+      "id": "asset:xhs-eyewear-canvas-tote-lifestyle",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "xhs-eyewear-canvas-tote-lifestyle.png",
+        "src": "/page-assets/page/xhs-eyewear-canvas-tote-lifestyle.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2871785,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:xhs-eyewear-canvas-tote-lifestyle": {
+      "x": 21728.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "xhs-eyewear-canvas-tote-lifestyle",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:s7wgy83vCABrKLhNs5MrY"
+      },
+      "id": "shape:xhs-eyewear-canvas-tote-lifestyle",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:xhs-eyewear-canvas-tote-lifestyle",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "帆布包茶棕圆框眼镜生活方式图"
+      },
+      "parentId": "page:page",
+      "index": "ae",
+      "typeName": "shape"
+    },
+    "asset:xhs-eyewear-canvas-tote-ultralight-frame": {
+      "id": "asset:xhs-eyewear-canvas-tote-ultralight-frame",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "xhs-eyewear-canvas-tote-ultralight-frame.png",
+        "src": "/page-assets/page/xhs-eyewear-canvas-tote-ultralight-frame.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2788904,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:xhs-eyewear-canvas-tote-ultralight-frame": {
+      "x": 22320.854009280443,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "promptKind": "xhs-eyewear-canvas-tote-ultralight-frame",
+        "model": "gpt-image-2",
+        "cowartAnnotationSourceShapeId": "shape:xhs-eyewear-canvas-tote-lifestyle"
+      },
+      "id": "shape:xhs-eyewear-canvas-tote-ultralight-frame",
+      "type": "image",
+      "props": {
+        "w": 512,
+        "h": 683,
+        "assetId": "asset:xhs-eyewear-canvas-tote-ultralight-frame",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "帆布包超轻透明圆框眼镜生活图"
+      },
+      "parentId": "page:page",
+      "index": "af",
+      "typeName": "shape"
+    }
+  }
+}

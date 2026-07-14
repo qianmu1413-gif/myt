@@ -53,6 +53,22 @@ async def push_xhs_app_backup_snapshot(jobs: list[Dict[str, Any]]) -> None:
     await ws_manager.broadcast_to_room("backups", payload)
 
 
+async def push_xhs_app_restore_job_update(job_data: Dict[str, Any]) -> None:
+    payload = {
+        "type": "xhs_app_restore_job_update",
+        "data": job_data,
+    }
+    await ws_manager.broadcast_to_room("backups", payload)
+
+
+async def push_xhs_app_restore_snapshot(jobs: list[Dict[str, Any]]) -> None:
+    payload = {
+        "type": "xhs_app_restore_snapshot",
+        "data": jobs,
+    }
+    await ws_manager.broadcast_to_room("backups", payload)
+
+
 async def push_log_message(
     log_data: Dict[str, Any],
     device_id: Optional[int] = None,

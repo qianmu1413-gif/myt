@@ -1,0 +1,19 @@
+FROM local/redroid:a14-arm64-probe-20260711
+
+LABEL org.opencontainers.image.title="Moyunteng Android 14 data-only compatibility probe" \
+      org.opencontainers.image.description="Android 14 ARM64 M2 compatibility layer; Ethernet data-only; explicitly no RIL/GNSS/device mutation" \
+      com.moyunteng.build-class="compatibility-probe" \
+      com.moyunteng.network-profile="ethernet-data-only" \
+      com.moyunteng.ril="unsupported" \
+      com.moyunteng.xhs="not-installed"
+
+COPY build/myt-agent-dataonly /usr/local/bin/myt-agent-dataonly
+COPY build/myt-a14-dataonly-entrypoint /usr/local/bin/myt-a14-dataonly-entrypoint
+
+ENV MYT_AGENT_ADDR=0.0.0.0:9082 \
+    MYT_AGENT_TOKEN=""
+
+EXPOSE 5555 9082
+
+ENTRYPOINT ["/usr/local/bin/myt-a14-dataonly-entrypoint"]
+CMD ["qemu=1", "androidboot.hardware=redroid", "androidboot.redroid_net_ndns=2", "androidboot.redroid_net_dns1=223.5.5.5", "androidboot.redroid_net_dns2=119.29.29.29"]

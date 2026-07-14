@@ -16,6 +16,7 @@ class InboxRuntimeSummary(BaseModel):
     device_ip: Optional[str] = None
     device_port: Optional[int] = None
     is_running: bool = False
+    is_account_online: bool = False
     runtime_scope: str = "offline"
 
 
@@ -35,6 +36,8 @@ class InboxSeatResponse(BaseModel):
     avatar_local_path: Optional[str] = None
     account_state: str = "active"
     data_freshness: str = "offline"
+    is_online: bool = False
+    online_reason: Optional[str] = None
     profile_source: Optional[str] = None
     last_profile_source_at: Optional[datetime] = None
     latest_real_message_at: Optional[datetime] = None
@@ -72,6 +75,7 @@ class InboxSummary(BaseModel):
 class InboxWorkbenchResponse(BaseModel):
     summary: InboxSummary
     latest_sync: Optional[MessageSyncRunResponse] = None
+    auto_sync: dict[str, list[int]] = Field(default_factory=dict)
     seats: list[InboxSeatResponse] = Field(default_factory=list)
 
 
@@ -85,3 +89,11 @@ class InboxConversationMessagesResponse(BaseModel):
     seat: Optional[InboxSeatResponse] = None
     conversation: Optional[MessageConversationResponse] = None
     messages: list[MessageItemResponse] = Field(default_factory=list)
+
+
+class InboxConversationReadResponse(BaseModel):
+    success: bool = True
+    changed: bool = False
+    previous_unread_count: int = 0
+    seat: Optional[InboxSeatResponse] = None
+    conversation: Optional[MessageConversationResponse] = None

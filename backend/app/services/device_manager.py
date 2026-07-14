@@ -5,6 +5,7 @@ import asyncio
 import json
 import re
 from typing import List, Optional, Dict, Any
+from urllib.parse import urlparse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import or_, select, update
 from datetime import datetime, timedelta
@@ -21,6 +22,38 @@ from app.services.moyunteng_host_api import MoyuntengHostAPI
 class DeviceManager:
     """设备管理服务"""
     OFFICIAL_SYNC_DEVICE_ID_RE = re.compile(r"^[0-9a-f]{64}$")
+    PRIVATE_IP_RE = re.compile(r"^172\.(1[6-9]|2\d|3[0-1])\.")
+
+    @classmethod
+    def _is_private_like_ip(cls, value: Optional[str]) -> bool:
+        text = str(value or "").strip()
+        if not text:
+            return True
+        return (
+            text.startswith("10.")
+            or text.startswith("127.")
+            or text.startswith("192.168.")
+            or bool(cls.PRIVATE_IP_RE.match(text))
+        )
+
+    @staticmethod
+    def _host_ip_from_url(value: Any) -> str:
+        text = str(value or "").strip()
+        if not text:
+            return ""
+        try:
+            return str(urlparse(text).hostname or "").strip()
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _build_host_api_url(host_ip: Any) -> str:
+        text = str(host_ip or "").strip()
+        if not text:
+            return ""
+        if text.startswith(("http://", "https://")):
+            return text.rstrip("/")
+        return f"http://{text}:8000"
 
     @staticmethod
     def _map_official_status(value: Any) -> DeviceStatus:
@@ -518,6 +551,108 @@ class DeviceManager:
         )
         return endpoint.base_url, endpoint.host_ip, endpoint.timeout
 
+    @classmethod
+    async def _discover_official_sync_targets(cls, db: AsyncSession) -> list[tuple[str, str, int]]:
+        default_timeout = 20
+        targets: list[tuple[str, str, int]] = []
+
+        def add(host_api_url: Any = "", host_ip: Any = "", timeout: Optional[int] = None) -> None:
+            api_url = str(host_api_url or "").strip().rstrip("/")
+            ip = str(host_ip or "").strip()
+            if not ip and api_url:
+                ip = cls._host_ip_from_url(api_url)
+            if not api_url and ip:
+                api_url = cls._build_host_api_url(ip)
+            if not api_url:
+                return
+            if not ip:
+                ip = cls._host_ip_from_url(api_url)
+            if not ip or not cls._is_private_like_ip(ip):
+                return
+            key = (api_url, ip)
+            if any((existing_url, existing_ip) == key for existing_url, existing_ip, _ in targets):
+                return
+            targets.append((api_url, ip, int(timeout or default_timeout or 20)))
+
+        try:
+            default_url, default_host_ip, default_timeout = cls._resolve_host_api_config()
+            add(default_url, default_host_ip, default_timeout)
+        except RuntimeError as exc:
+            logger.debug("默认官方同步宿主未配置，继续从坑位配置发现宿主: {}", exc)
+
+        from app.models.cloud_instance import CloudInstance
+        from app.models.slot import Slot
+        from app.services.register_slot_binding_service import collect_register_slot_bindings
+
+        for binding in collect_register_slot_bindings():
+            if not isinstance(binding, dict):
+                continue
+            add(
+                binding.get("host_api_url"),
+                binding.get("host_ip") or binding.get("device_ip"),
+                default_timeout,
+            )
+
+        try:
+            for model in (Slot, CloudInstance, Device):
+                result = await db.execute(select(model))
+                for item in result.scalars().all():
+                    host_ip = str(
+                        getattr(item, "host_ip", None)
+                        or getattr(item, "ip_address", None)
+                        or ""
+                    ).strip()
+                    if host_ip and cls._is_private_like_ip(host_ip):
+                        add(cls._build_host_api_url(host_ip), host_ip, default_timeout)
+        except Exception as exc:
+            logger.debug("从数据库补充官方同步宿主失败，继续使用配置宿主: {}", exc)
+
+        return targets
+
+    @classmethod
+    def _host_api_config_for_device(
+        cls,
+        device: Device,
+        *,
+        fallback_host_api_url: Optional[str] = None,
+        fallback_host_ip: Optional[str] = None,
+        timeout: Optional[int] = None,
+    ) -> tuple[str, str, int]:
+        device_host_ip = str(getattr(device, "ip_address", "") or "").strip()
+        if device_host_ip and cls._is_private_like_ip(device_host_ip):
+            return cls._resolve_host_api_config(
+                host_api_url=cls._build_host_api_url(device_host_ip),
+                host_ip=device_host_ip,
+                timeout=timeout,
+            )
+        return cls._resolve_host_api_config(
+            host_api_url=fallback_host_api_url,
+            host_ip=fallback_host_ip,
+            timeout=timeout,
+        )
+
+    @classmethod
+    def _host_api_config_for_cloud_instance(
+        cls,
+        instance: Any,
+        *,
+        fallback_host_api_url: Optional[str] = None,
+        fallback_host_ip: Optional[str] = None,
+        timeout: Optional[int] = None,
+    ) -> tuple[str, str, int]:
+        instance_host_ip = str(getattr(instance, "host_ip", "") or "").strip()
+        if instance_host_ip and cls._is_private_like_ip(instance_host_ip):
+            return cls._resolve_host_api_config(
+                host_api_url=cls._build_host_api_url(instance_host_ip),
+                host_ip=instance_host_ip,
+                timeout=timeout,
+            )
+        return cls._resolve_host_api_config(
+            host_api_url=fallback_host_api_url,
+            host_ip=fallback_host_ip,
+            timeout=timeout,
+        )
+
     @staticmethod
     async def _get_related_instance_records(
         db: AsyncSession,
@@ -529,6 +664,9 @@ class DeviceManager:
         query = select(Device).where(Device.port == device.port)
         if device.api_version:
             query = query.where(Device.api_version == device.api_version)
+        host_ip = str(getattr(device, "ip_address", "") or "").strip()
+        if host_ip:
+            query = query.where(Device.ip_address == host_ip)
 
         result = await db.execute(query.order_by(Device.updated_at.desc(), Device.created_at.desc()))
         records = result.scalars().all()
@@ -668,9 +806,10 @@ class DeviceManager:
         if not device:
             raise ValueError(f"设备 {device_id} 不存在")
 
-        api_url, api_host_ip, api_timeout = cls._resolve_host_api_config(
-            host_api_url=host_api_url,
-            host_ip=host_ip,
+        api_url, api_host_ip, api_timeout = cls._host_api_config_for_device(
+            device,
+            fallback_host_api_url=host_api_url,
+            fallback_host_ip=host_ip,
             timeout=timeout,
         )
 
@@ -747,11 +886,86 @@ class DeviceManager:
         host_api_url: Optional[str] = None,
         host_ip: Optional[str] = None,
         timeout: Optional[int] = None,
+        sync_all_hosts: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """
         从官方 V3 主机 SDK API 同步云机到本地 devices 表。
         官方文档对应接口: GET /android（获取安卓云机列表）。
         """
+        if sync_all_hosts is None:
+            sync_all_hosts = not (host_api_url or host_ip)
+
+        if sync_all_hosts:
+            try:
+                targets = await DeviceManager._discover_official_sync_targets(db)
+            except RuntimeError:
+                targets = []
+            if not targets:
+                return {
+                    "success": False,
+                    "message": "未配置 MYT V3 主机 API 地址或主机 IP",
+                    "synced_count": 0,
+                    "created_count": 0,
+                    "updated_count": 0,
+                    "host_count": 0,
+                    "failed_host_count": 0,
+                    "host_errors": {},
+                }
+
+            totals = {
+                "synced_count": 0,
+                "created_count": 0,
+                "updated_count": 0,
+                "reconciled_count": 0,
+                "deduped_count": 0,
+                "running_count": 0,
+            }
+            host_results: list[Dict[str, Any]] = []
+            host_errors: Dict[str, str] = {}
+            device_ids: list[str] = []
+            success_count = 0
+            for target_url, target_host_ip, target_timeout in targets:
+                result = await DeviceManager.sync_devices_from_official(
+                    db,
+                    host_api_url=target_url,
+                    host_ip=target_host_ip,
+                    timeout=target_timeout,
+                    sync_all_hosts=False,
+                )
+                host_results.append(
+                    {
+                        "host_ip": target_host_ip,
+                        "host_api_url": target_url,
+                        "success": bool(result.get("success")),
+                        "message": result.get("message"),
+                        "synced_count": int(result.get("synced_count") or 0),
+                        "running_count": int(result.get("running_count") or 0),
+                    }
+                )
+                if result.get("success"):
+                    success_count += 1
+                    for key in totals:
+                        totals[key] += int(result.get(key) or 0)
+                    device_ids.extend(str(item) for item in result.get("device_ids") or [])
+                else:
+                    host_errors[target_host_ip] = str(result.get("message") or "同步失败")
+
+            failed_host_count = len(targets) - success_count
+            return {
+                "success": success_count > 0,
+                "message": (
+                    f"已同步 {success_count}/{len(targets)} 台宿主，"
+                    f"{totals['synced_count']} 个实例，运行中 {totals['running_count']} 台"
+                ),
+                **totals,
+                "host_count": len(targets),
+                "synced_host_count": success_count,
+                "failed_host_count": failed_host_count,
+                "host_errors": host_errors,
+                "host_results": host_results,
+                "device_ids": sorted(set(device_ids)),
+            }
+
         try:
             endpoint = resolve_host_api_config(
                 host_api_url=host_api_url,
@@ -887,8 +1101,26 @@ class DeviceManager:
         host_api_url: Optional[str] = None,
         host_ip: Optional[str] = None,
         timeout: Optional[int] = None,
+        db: Optional[AsyncSession] = None,
     ) -> List[Dict[str, Any]]:
         """获取主机接口当前正在运行的云机实例。"""
+        if db is not None and not (host_api_url or host_ip):
+            running_items: List[Dict[str, Any]] = []
+            targets = await cls._discover_official_sync_targets(db)
+            for target_url, target_host_ip, target_timeout in targets:
+                running_items.extend(
+                    await cls.list_running_official_instances(
+                        host_api_url=target_url,
+                        host_ip=target_host_ip,
+                        timeout=target_timeout,
+                        db=None,
+                    )
+                )
+            deduped: Dict[str, Dict[str, Any]] = {}
+            for item in running_items:
+                deduped[cls._official_instance_key(item)] = item
+            return list(deduped.values())
+
         try:
             api_url, api_host_ip, api_timeout = cls._resolve_host_api_config(
                 host_api_url=host_api_url,
@@ -940,6 +1172,30 @@ class DeviceManager:
         )
 
     @classmethod
+    async def _load_running_topology_devices(cls, db: AsyncSession) -> List[Device]:
+        """补充本地运行拓扑里的设备，避免官方设备行状态滞后时漏扫。"""
+        from app.models.cloud_instance import CloudInstance
+
+        result = await db.execute(
+            select(Device)
+            .join(CloudInstance, CloudInstance.local_device_id == Device.id)
+            .where(CloudInstance.is_running.is_(True))
+            .order_by(
+                CloudInstance.slot_id.asc(),
+                CloudInstance.updated_at.desc(),
+                Device.id.asc(),
+            )
+        )
+        devices: List[Device] = []
+        seen: set[int] = set()
+        for device in result.scalars().all():
+            if device.id is None or int(device.id) in seen:
+                continue
+            seen.add(int(device.id))
+            devices.append(device)
+        return devices
+
+    @classmethod
     async def resolve_active_runtime_devices(
         cls,
         db: AsyncSession,
@@ -955,19 +1211,38 @@ class DeviceManager:
         一个坑位可以有多台历史云机，但同一时刻只会运行一台。
         这里以主机接口的 running 云机为准，再反查本地 devices 表。
         """
+        topology_devices = await cls._load_running_topology_devices(db)
+        topology_device_ids = {
+            int(device.id)
+            for device in topology_devices
+            if getattr(device, "id", None) is not None
+        }
+        topology_endpoint_keys = {
+            cls._official_instance_key(
+                {
+                    "port": getattr(device, "port", None),
+                    "api_version": getattr(device, "api_version", None) or "v2",
+                    "device_id": getattr(device, "device_id", None),
+                }
+            )
+            for device in topology_devices
+        }
         running_items = await cls.list_running_official_instances(
             host_api_url=host_api_url,
             host_ip=host_ip,
             timeout=timeout,
+            db=db if not (host_api_url or host_ip) else None,
         )
         if not running_items:
-            return []
+            return topology_devices
 
         resolved_by_key: Dict[str, Device] = {}
         unresolved_items: List[Dict[str, Any]] = []
         for item in running_items:
-            resolved = await cls._resolve_running_official_item_to_device(db, item)
             key = cls._official_instance_key(item)
+            if key in topology_endpoint_keys:
+                continue
+            resolved = await cls._resolve_running_official_item_to_device(db, item)
             if resolved:
                 resolved_by_key[key] = resolved
             else:
@@ -985,9 +1260,21 @@ class DeviceManager:
                 if resolved:
                     resolved_by_key[cls._official_instance_key(item)] = resolved
 
+        resolved_device_ids = {
+            int(device.id)
+            for device in resolved_by_key.values()
+            if getattr(device, "id", None) is not None
+        }
+        for device in topology_devices:
+            if device.id is None or int(device.id) in resolved_device_ids:
+                continue
+            resolved_by_key[f"topology:{int(device.id)}"] = device
+            resolved_device_ids.add(int(device.id))
+
         resolved_devices = list(resolved_by_key.values())
         resolved_devices.sort(
             key=lambda device: (
+                1 if getattr(device, "id", None) is not None and int(device.id) in topology_device_ids else 0,
                 cls._device_status_rank(getattr(device, "status", None)),
                 getattr(device, "updated_at", None) or getattr(device, "created_at", None) or datetime.min,
             ),

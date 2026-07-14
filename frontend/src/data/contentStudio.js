@@ -25,6 +25,11 @@ export const importContentReferences = async (payload = {}) => {
   return response.data
 }
 
+export const harvestContentReferences = async (payload = {}) => {
+  const response = await axios.post('/api/v1/content-studio/references/harvest', payload)
+  return response.data
+}
+
 export const analyzeProjectReferenceImage = async (projectId, payload = {}) => {
   const formData = new FormData()
   if (payload.image) formData.append('image', payload.image)

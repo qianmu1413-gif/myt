@@ -1,0 +1,37 @@
+# MYT_V3_RUNTIME_ANDROID_INIT
+
+on early-init
+    mkdir /dev/myt-v3-runtime 0755 root root
+    setprop persist.myt.cpufreq_whole_tree 0
+    setprop persist.myt.phone_baseline 1
+    setprop persist.myt.mobile_data_baseline 1
+    setprop persist.myt.device_name_baseline 1
+    setprop persist.myt.ntp_direct_route 1
+    setprop persist.myt.runtime_identity_watch 1
+    setprop persist.myt.runtime_fix_supervise_passes 21600
+    setprop persist.myt.runtime_fix_supervise_interval 4
+    setprop persist.myt.xhs_push_port_guard 1
+    setprop persist.myt.xhs_component_baseline 1
+    setprop persist.myt.xhs_media_access_baseline 1
+    setprop persist.myt.xhs_context_access_baseline 1
+    setprop persist.myt.xhs_media_residue_cleanup 1
+
+on property:init.svc.zygote=running
+    setprop persist.myt.cpufreq_whole_tree 0
+    setprop persist.myt.mobile_data_baseline 1
+
+on property:init.svc.adbd=running
+    setprop persist.myt.cpufreq_whole_tree 0
+    setprop persist.myt.mobile_data_baseline 1
+
+on property:sys.boot_completed=1
+    setprop persist.myt.phone_baseline 1
+    setprop persist.myt.mobile_data_baseline 1
+    setprop persist.myt.device_name_baseline 1
+    setprop persist.myt.ntp_direct_route 1
+    setprop persist.myt.runtime_identity_watch 1
+    setprop persist.myt.xhs_push_port_guard 1
+    setprop persist.myt.xhs_component_baseline 1
+    setprop persist.myt.xhs_media_access_baseline 1
+    setprop persist.myt.xhs_context_access_baseline 1
+    setprop persist.myt.xhs_media_residue_cleanup 1

@@ -82,4 +82,6 @@ class XHSNotePublishService:
                     timeout_seconds=max(int(timeout_seconds), 30),
                 ),
             )
+            result["publish_success"] = bool(result.get("success"))
+            result["published_link"] = str(result.get("note_link") or "").strip() or None
             return result

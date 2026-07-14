@@ -148,6 +148,12 @@ class MoyuntengHostAPI:
             data = cls.extract_data(payload)
             if isinstance(data, list):
                 raw_items = list(data)
+            elif isinstance(data, dict):
+                for key in ("list", "items", "results", "msg"):
+                    value = data.get(key)
+                    if isinstance(value, list):
+                        raw_items = list(value)
+                        break
             else:
                 for key in ("list", "items", "results", "msg"):
                     value = payload.get(key)
@@ -183,6 +189,12 @@ class MoyuntengHostAPI:
     def is_success(payload: Any) -> bool:
         if not isinstance(payload, dict):
             return False
+
+        success = payload.get("success")
+        if success is False:
+            return False
+        if success is True:
+            return True
 
         code = payload.get("code")
         if code in {0, 200}:
@@ -277,6 +289,30 @@ class MoyuntengHostAPI:
     async def create_android_cloud(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """创建安卓云机。"""
         return await self._request_any("POST", "/android", json=config)
+
+    async def pull_android_image(
+        self,
+        image_url: str,
+        *,
+        timeout: int = 1800,
+    ) -> Dict[str, Any]:
+        """让 V3 宿主拉取 Docker 镜像。"""
+        image_url = str(image_url or "").strip()
+        if not image_url:
+            raise ValueError("image_url 不能为空")
+        return await self._request_any(
+            "POST",
+            "/android/pullImage",
+            json={"imageUrl": image_url},
+            timeout=float(timeout),
+        )
+
+    async def list_android_images(self, image_name: Optional[str] = None) -> Dict[str, Any]:
+        """查询 V3 宿主可见的安卓镜像。"""
+        params: Dict[str, Any] = {}
+        if image_name:
+            params["imageName"] = image_name
+        return await self._request_any("GET", "/android/image", params=params)
 
     async def list_import_backup_files(
         self,
@@ -507,6 +543,65 @@ class MoyuntengHostAPI:
             timeout=float(timeout),
         )
 
+    async def export_android_image(
+        self,
+        image_name: str,
+        *,
+        timeout: int = 1800,
+    ) -> Dict[str, Any]:
+        """导出宿主本地镜像为可下载文件。"""
+        image_name = str(image_name or "").strip()
+        if not image_name:
+            raise ValueError("image_name 不能为空")
+        return await self._request_any(
+            "POST",
+            "/android/image/export",
+            json={"imageName": image_name},
+            timeout=float(timeout),
+        )
+
+    async def download_android_image(
+        self,
+        filename: str,
+        destination: Path,
+        *,
+        timeout: tuple[int, int] = (30, 3600),
+    ) -> Dict[str, Any]:
+        """下载已导出的宿主镜像文件。"""
+        filename = str(filename or "").strip()
+        if not filename:
+            raise ValueError("filename 不能为空")
+
+        dest_path = Path(destination).expanduser().resolve()
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = dest_path.with_suffix(dest_path.suffix + ".partial")
+        if temp_path.exists():
+            temp_path.unlink()
+
+        url = f"{self.base_url}/android/image/download"
+
+        def _download() -> Any:
+            downloaded = 0
+            with self.session.get(url, params={"filename": filename}, stream=True, timeout=timeout) as response:
+                response.raise_for_status()
+                content_length = response.headers.get("content-length")
+                expected_size = int(content_length) if content_length and content_length.isdigit() else None
+                with temp_path.open("wb") as handle:
+                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        downloaded += len(chunk)
+            temp_path.replace(dest_path)
+            return {
+                "success": True,
+                "path": str(dest_path),
+                "expected_size": expected_size,
+                "downloaded_size": downloaded,
+            }
+
+        return await asyncio.to_thread(_download)
+
     async def download_backup(
         self,
         export_name: str,
@@ -599,6 +694,8 @@ class MoyuntengHostAPI:
         self,
         name: str,
         local_model: Optional[str] = None,
+        model_id: Optional[str] = None,
+        model_name: Optional[str] = None,
         model_static: Optional[str] = None,
         country_code: Optional[str] = None,
         latitude: Optional[float] = None,
@@ -606,6 +703,10 @@ class MoyuntengHostAPI:
     ) -> Dict[str, Any]:
         """切换云机机型。"""
         payload: Dict[str, Any] = {"name": name}
+        if model_id:
+            payload["modelId"] = str(model_id)
+        if model_name:
+            payload["modelName"] = str(model_name)
         if local_model:
             payload["localModel"] = local_model
         if model_static:
@@ -621,6 +722,15 @@ class MoyuntengHostAPI:
     async def list_local_phone_models(self) -> Dict[str, Any]:
         """获取本地机型列表。"""
         return await self._request_any("GET", "/phoneModel")
+
+    async def list_online_phone_models(self) -> Dict[str, Any]:
+        """获取线上机型列表。
+
+        v3 主机的 `/android/phoneModel` 返回线上机型（含 modelId / 安卓大版本）。
+        当新宿主本地机型库缺少固定流程机型时，可用 modelId 直接切换；
+        主机会自动拉取/缓存该机型，后续 `/phoneModel` 也会出现对应本地包。
+        """
+        return await self._request_any("GET", "/android/phoneModel")
 
     async def get_recommended_local_model(self, brand: str = "samsung") -> Optional[Dict[str, Any]]:
         """按品牌推荐本地主机里可用的最新机型。"""

@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""
+复用已验证的小红书注册流水线。
+
+支持两种模式：
+1. 直接对现有已纳管设备执行注册
+2. 从指定母本复制新云机后，再在新云机上执行注册
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+
+
+ROOT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT_DIR / "backend"))
+
+from app.database import AsyncSessionLocal  # noqa: E402
+from app.services.device_manager import DeviceManager  # noqa: E402
+from app.services.xhs_registration_pipeline import XHSRegistrationPipeline  # noqa: E402
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="小红书注册流水线（实时监控版）")
+
+    parser.add_argument("--fresh-cloud", action="store_true", help="先复制母本，再在新云机上注册")
+    parser.add_argument("--device-id", type=int, default=None, help="直接使用后台 devices 表里的设备 ID")
+    parser.add_argument("--device-ip", default=None, help="直接指定设备主机 IP")
+    parser.add_argument("--api-port", type=int, default=None, help="直接指定设备 API 端口")
+    parser.add_argument("--adb-port", type=int, default=None, help="直接指定设备 ADB 端口")
+    parser.add_argument("--device-name", default=None, help="直接指定设备名称")
+    parser.add_argument("--api-version", default="v3", choices=["v2", "v3"], help="设备 API 版本")
+
+    parser.add_argument("--template-cloud-name", default=None, help="母本云机名称，默认优先使用已验证成功的小红书母本")
+    parser.add_argument("--target-index", type=int, default=None, help="新云机坑位")
+    parser.add_argument("--cloud-name", default=None, help="新云机固定名称")
+    parser.add_argument("--cloud-name-prefix", default="xhs-reg", help="新云机命名前缀")
+    parser.add_argument("--index-scan-start", type=int, default=1, help="自动找空坑位的起始编号")
+    parser.add_argument("--index-scan-end", type=int, default=4, help="自动找空坑位的结束编号")
+
+    parser.add_argument("--registration-script", default="generic", choices=["generic", "samsung"], help="复用的注册脚本")
+    parser.add_argument("--sms-provider", default=None, choices=["grizzly_sms", "fivesim"], help="接码平台")
+    parser.add_argument("--proxy-protocol", default="http", choices=["http", "https", "socks5"], help="快代理协议")
+    parser.add_argument("--proxy-type", type=int, default=2, help="魔云腾代理类型参数")
+    parser.add_argument("--proxy-endpoint", default=None, help="手动指定代理 endpoint，格式支持 host:port 或 http://user:pass@host:port")
+    parser.add_argument("--proxy-username", default=None, help="手动代理用户名")
+    parser.add_argument("--proxy-password", default=None, help="手动代理密码")
+    parser.add_argument("--skip-proxy", action="store_true", help="跳过注册前切换 IP")
+    parser.add_argument("--max-proxy-switches", type=int, default=3, help="代理测速不达标时，最多再切换几次")
+    parser.add_argument("--proxy-max-latency-seconds", type=float, default=3.5, help="代理首包最大延迟阈值（秒）")
+    parser.add_argument("--proxy-min-download-kbps", type=float, default=12.0, help="代理最小下载速度阈值（KB/s）")
+    parser.add_argument("--proxy-test-timeout-seconds", type=float, default=12.0, help="代理测速超时时间（秒）")
+    parser.add_argument("--device-ready-timeout-seconds", type=int, default=180, help="等待新云机 API/ADB 就绪的超时时间（秒）")
+    parser.add_argument("--device-ready-check-interval-seconds", type=float, default=5.0, help="轮询云机健康状态的间隔（秒）")
+    parser.add_argument("--device-restart-attempts", type=int, default=None, help="云机未就绪时自动重启恢复次数，默认 fresh cloud 为 1 次")
+    parser.add_argument("--skip-reset-app", action="store_true", help="跳过注册前清理小红书数据")
+    parser.add_argument("--prepare-only", action="store_true", help="只准备云机，不执行真实注册")
+    parser.add_argument("--interactive", action="store_true", help="允许脚本遇到图片验证码后等待人工处理")
+    parser.add_argument("--sms-api-key", default=None, help="本次运行临时使用的接码 API Key")
+    parser.add_argument("--grizzlysms-api-key", default=None, help="本次运行临时使用的接码 API Key")
+    parser.add_argument("--concurrent", type=int, default=1, help="预留参数，和批量服务配置保持一致")
+    parser.add_argument("--retry-times", type=int, default=1, help="预留参数，和批量服务配置保持一致")
+    parser.add_argument("--log-file", default=None, help="自定义 JSONL 日志路径")
+
+    antiban_group = parser.add_mutually_exclusive_group()
+    antiban_group.add_argument("--run-antiban", action="store_true", help="强制执行完整三星环境初始化（会修改非小红书数据）")
+    antiban_group.add_argument("--skip-antiban", action="store_true", help="强制只做小红书初始化，不执行完整三星环境初始化")
+
+    return parser
+
+
+def build_config(args: argparse.Namespace) -> dict:
+    config = {
+        "use_fresh_cloud": args.fresh_cloud or (not args.device_id and not args.device_ip),
+        "template_cloud_name": args.template_cloud_name,
+        "target_index": args.target_index,
+        "cloud_name": args.cloud_name,
+        "cloud_name_prefix": args.cloud_name_prefix,
+        "index_scan_start": args.index_scan_start,
+        "index_scan_end": args.index_scan_end,
+        "registration_script": args.registration_script,
+        "sms_provider": args.sms_provider,
+        "assign_proxy_before_register": not args.skip_proxy,
+        "max_proxy_switches": args.max_proxy_switches,
+        "proxy_max_latency_seconds": args.proxy_max_latency_seconds,
+        "proxy_min_download_kbps": args.proxy_min_download_kbps,
+        "proxy_test_timeout_seconds": args.proxy_test_timeout_seconds,
+        "device_ready_timeout_seconds": args.device_ready_timeout_seconds,
+        "device_ready_check_interval_seconds": args.device_ready_check_interval_seconds,
+        "reset_app_before_register": not args.skip_reset_app,
+        "prepare_only": args.prepare_only,
+        "non_interactive": not args.interactive,
+        "proxy_protocol": args.proxy_protocol,
+        "proxy_type": args.proxy_type,
+        "proxy_endpoint": args.proxy_endpoint,
+        "proxy_username": args.proxy_username,
+        "proxy_password": args.proxy_password,
+        "concurrent": args.concurrent,
+        "retry_times": args.retry_times,
+    }
+    if args.sms_api_key:
+        config["sms_api_key"] = args.sms_api_key
+    if args.device_restart_attempts is not None:
+        config["device_restart_attempts"] = args.device_restart_attempts
+    if args.grizzlysms_api_key:
+        config["grizzlysms_api_key"] = args.grizzlysms_api_key
+    if args.log_file:
+        config["log_file_path"] = args.log_file
+    if args.run_antiban:
+        config["run_antiban"] = True
+    elif args.skip_antiban:
+        config["run_antiban"] = False
+    return config
+
+
+async def print_event(event: dict) -> None:
+    timestamp = datetime.now().strftime("%H:%M:%S")
+    event_type = event.get("type")
+    level = str(event.get("level") or "info").upper()
+    message = str(event.get("message") or "").strip()
+
+    if event_type == "stage":
+        progress = int(event.get("progress") or 0)
+        print(f"[{timestamp}] [STAGE {progress:>3}%] {message}", flush=True)
+    elif event_type == "log":
+        print(f"[{timestamp}] [{level:<7}] {message}", flush=True)
+
+
+async def run_with_managed_device(args: argparse.Namespace, config: dict) -> dict:
+    async with AsyncSessionLocal() as db:
+        device = await DeviceManager.get_device(db, args.device_id)
+        if not device:
+            raise RuntimeError(f"未找到设备 ID: {args.device_id}")
+
+        pipeline = XHSRegistrationPipeline(db=db, event_callback=print_event)
+        return await pipeline.run(config=config, device=device)
+
+
+async def run_with_direct_target(args: argparse.Namespace, config: dict) -> dict:
+    direct_device = None
+    if args.device_ip and args.api_port:
+        direct_device = {
+            "device_name": args.device_name or f"direct-{args.device_ip}-{args.api_port}",
+            "ip_address": args.device_ip,
+            "port": args.api_port,
+            "adb_port": args.adb_port,
+            "api_version": args.api_version,
+            "v3_bridged_mode": args.api_version == "v3" and args.api_port == 9082,
+        }
+
+    pipeline = XHSRegistrationPipeline(event_callback=print_event)
+    return await pipeline.run(config=config, device=direct_device)
+
+
+async def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    config = build_config(args)
+
+    if args.device_id and args.fresh_cloud:
+        print("提示: 同时传了 --device-id 和 --fresh-cloud，本次会优先走 fresh cloud 流程。", flush=True)
+
+    if not config["use_fresh_cloud"] and not args.device_id and not (args.device_ip and args.api_port):
+        parser.error("现有设备模式下需要提供 --device-id 或 --device-ip + --api-port")
+
+    if args.device_id and not config["use_fresh_cloud"]:
+        result = await run_with_managed_device(args, config)
+    else:
+        result = await run_with_direct_target(args, config)
+
+    print("\n=== 最终结果 ===", flush=True)
+    print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+    return 0 if result.get("success") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

@@ -18,6 +18,7 @@ from app.models.message_center import XHSConversation
 from app.models.slot import Slot
 from app.services.account_manager import AccountManager
 from app.services.moyunteng_endpoint_resolver import resolve_device_host
+from app.services.slot_runtime_service import SlotRuntimeService
 
 
 class AccountOverviewService:
@@ -62,6 +63,25 @@ class AccountOverviewService:
         slot_index = ((value - 30001) // 100) + 1
         return slot_index if slot_index > 0 else None
 
+    @staticmethod
+    def _positive_int(value: Any) -> Optional[int]:
+        try:
+            normalized = int(value)
+        except (TypeError, ValueError):
+            return None
+        return normalized if normalized > 0 else None
+
+    @classmethod
+    def _slot_global_index(cls, slot: Optional[Slot], local_index: Any = None) -> Optional[int]:
+        if slot is None:
+            return cls._positive_int(local_index)
+        local_value = cls._positive_int(local_index) or cls._positive_int(getattr(slot, "index_num", None))
+        return SlotRuntimeService.resolve_global_slot_index(
+            getattr(slot, "host_ip", None),
+            local_value,
+            fallback=local_value,
+        )
+
     @classmethod
     def _build_bound_device_fallback_context(
         cls,
@@ -70,11 +90,13 @@ class AccountOverviewService:
         slot: Optional[Slot],
     ) -> dict[str, Any]:
         device_port = getattr(device, "port", None)
-        inferred_slot_index = getattr(slot, "index_num", None) or cls._infer_slot_index_from_device_port(device_port)
+        local_index = cls._positive_int(getattr(slot, "index_num", None)) or cls._infer_slot_index_from_device_port(device_port)
+        slot_index = cls._slot_global_index(slot, local_index)
         return {
             "slot_id": getattr(slot, "id", None),
-            "slot_name": getattr(slot, "slot_name", None) or (f"坑位{inferred_slot_index}" if inferred_slot_index else None),
-            "slot_index": inferred_slot_index,
+            "slot_name": getattr(slot, "slot_name", None) or (f"坑位{slot_index}" if slot_index else None),
+            "slot_index": slot_index,
+            "local_index": local_index,
             "cloud_instance_id": getattr(cloud, "id", None),
             "cloud_name": getattr(cloud, "cloud_name", None),
             "device_id": getattr(device, "id", None),
@@ -424,6 +446,7 @@ class AccountOverviewService:
                     "current_slot_id": cls._pick_first_present(running_primary.get("current_slot_id"), primary.get("current_slot_id")),
                     "current_slot_name": cls._pick_first_present(running_primary.get("current_slot_name"), primary.get("current_slot_name")),
                     "current_slot_index": cls._pick_first_present(running_primary.get("current_slot_index"), primary.get("current_slot_index")),
+                    "current_local_index": cls._pick_first_present(running_primary.get("current_local_index"), primary.get("current_local_index")),
                     "current_cloud_instance_id": cls._pick_first_present(
                         running_primary.get("current_cloud_instance_id"),
                         primary.get("current_cloud_instance_id"),
@@ -475,10 +498,13 @@ class AccountOverviewService:
         metadata = binding.metadata_json if isinstance(binding.metadata_json, dict) else {}
         is_current = bool(getattr(binding, "is_current", False))
         device_port = getattr(device, "port", None)
+        local_index = cls._positive_int(getattr(slot, "index_num", None))
+        slot_index = cls._slot_global_index(slot, local_index)
         return {
             "slot_id": binding.slot_id,
             "slot_name": getattr(slot, "slot_name", None),
-            "slot_index": getattr(slot, "index_num", None),
+            "slot_index": slot_index,
+            "local_index": local_index,
             "cloud_instance_id": binding.cloud_instance_id,
             "cloud_name": getattr(cloud, "cloud_name", None),
             "device_id": getattr(device, "id", None),
@@ -541,7 +567,6 @@ class AccountOverviewService:
             query = query.limit(int(limit))
 
         accounts = (await db.execute(query)).scalars().all()
-        await AccountManager.reconcile_visible_account_avatars(db, accounts)
         if not accounts:
             return {
                 "summary": {
@@ -794,6 +819,8 @@ class AccountOverviewService:
                 "tags": account.get("tags") or [],
                 "remark": account.get("remark") or "",
                 "is_running": is_running,
+                "register_date": account.get("register_date"),
+                "created_at": account.get("created_at"),
                 "profile_synced_at": account.get("profile_synced_at"),
                 "last_profile_source_at": account.get("last_profile_source_at"),
                 "last_login": account.get("last_login"),
@@ -813,9 +840,16 @@ class AccountOverviewService:
                 ),
                 "current_slot_name": current_slot_name,
                 "current_slot_index": (
-                    (current_runtime or {}).get("slot_index")
+                    account.get("current_slot_index")
+                    or (current_runtime or {}).get("slot_index")
                     or (primary_runtime or {}).get("slot_index")
                     or fallback_device_context.get("slot_index")
+                ),
+                "current_local_index": (
+                    account.get("current_local_index")
+                    or (current_runtime or {}).get("local_index")
+                    or (primary_runtime or {}).get("local_index")
+                    or fallback_device_context.get("local_index")
                 ),
                 "current_cloud_instance_id": (
                     account.get("current_cloud_instance_id")
@@ -875,3 +909,124 @@ class AccountOverviewService:
         summary = cls._build_summary(items)
 
         return {"summary": summary, "accounts": items}
+
+    @classmethod
+    async def get_basic_overview(
+        cls,
+        db: AsyncSession,
+        *,
+        search: Optional[str] = None,
+        running_only: bool = False,
+        limit: int = 300,
+        include_hidden_accounts: bool = False,
+    ) -> dict[str, Any]:
+        query = select(Account)
+        if not include_hidden_accounts:
+            query = query.where(AccountManager.user_visible_account_condition())
+        search_text = cls._clean_text(search)
+        if search_text:
+            keyword = f"%{search_text}%"
+            query = query.where(
+                or_(
+                    Account.phone.ilike(keyword),
+                    Account.nickname.ilike(keyword),
+                    Account.display_name.ilike(keyword),
+                    Account.xhs_user_id.ilike(keyword),
+                    Account.current_ip.ilike(keyword),
+                    Account.proxy_region.ilike(keyword),
+                )
+            )
+
+        freshness_rank = case(
+            (Account.data_freshness == "realtime", 2),
+            (Account.data_freshness == "cached", 1),
+            else_=0,
+        )
+        query = query.order_by(
+            freshness_rank.desc(),
+            Account.unread_message_count.desc(),
+            Account.last_message_at.is_(None),
+            Account.last_message_at.desc(),
+            Account.last_login.is_(None),
+            Account.last_login.desc(),
+            Account.updated_at.desc(),
+            Account.created_at.desc(),
+        )
+        if limit and int(limit) > 0:
+            query = query.limit(int(limit))
+
+        accounts = (await db.execute(query)).scalars().all()
+        account_ids = [int(account.id) for account in accounts if account.id is not None]
+        observation_avatars = await cls._load_observation_avatar_fallbacks(db, account_ids)
+        items: list[dict[str, Any]] = []
+        for account in accounts:
+            item = AccountManager._serialize_account(account)
+            account_id = int(item.get("id") or 0)
+            if not item.get("avatar_url") and not item.get("avatar_local_path"):
+                fallback_avatar = observation_avatars.get(account_id)
+                if fallback_avatar:
+                    item["avatar_url"], item["avatar_local_path"] = fallback_avatar
+            current_name = (
+                cls._clean_text(item.get("display_name"))
+                or cls._clean_text(item.get("nickname"))
+                or cls._clean_text(item.get("xhs_user_id"))
+                or cls._clean_text(item.get("phone"))
+                or f"账号 {account_id}"
+            )
+            item.update(
+                {
+                    "current_name": current_name,
+                    "is_running": False,
+                    "name_history": [],
+                    "ip_history": [],
+                    "runtime_history_count": 0,
+                    "runtime_history_preview": [],
+                }
+            )
+            items.append(item)
+
+        if not include_hidden_accounts:
+            items = AccountManager.filter_user_visible_accounts(items)
+        if running_only:
+            items = [item for item in items if item["is_running"]]
+
+        return {"summary": cls._build_summary(items), "accounts": items}
+
+    @classmethod
+    async def _load_observation_avatar_fallbacks(
+        cls,
+        db: AsyncSession,
+        account_ids: list[int],
+    ) -> dict[int, tuple[Optional[str], Optional[str]]]:
+        if not account_ids:
+            return {}
+
+        rows = (
+            await db.execute(
+                select(AccountProfileObservation)
+                .where(
+                    AccountProfileObservation.account_id.in_(account_ids),
+                    or_(
+                        AccountProfileObservation.avatar_url.is_not(None),
+                        AccountProfileObservation.avatar_local_path.is_not(None),
+                    ),
+                )
+                .order_by(
+                    AccountProfileObservation.account_id,
+                    AccountProfileObservation.observed_at.desc(),
+                    AccountProfileObservation.id.desc(),
+                )
+            )
+        ).scalars().all()
+
+        avatars: dict[int, tuple[Optional[str], Optional[str]]] = {}
+        for row in rows:
+            if row.account_id is None or int(row.account_id) in avatars:
+                continue
+            avatar_url, avatar_local_path = AccountManager._normalize_avatar_fields(
+                row.avatar_url,
+                row.avatar_local_path,
+            )
+            if avatar_url or avatar_local_path:
+                avatars[int(row.account_id)] = (avatar_url, avatar_local_path)
+        return avatars

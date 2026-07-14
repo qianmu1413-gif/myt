@@ -5,12 +5,14 @@ import contextlib
 import hashlib
 import ipaddress
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import time
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +23,13 @@ import requests
 from loguru import logger
 
 from app.config import get_settings
+from app.services.benfuip_api import (
+    BenFuIPAPIError,
+    BenFuIPConfigError,
+    build_benfuip_client_from_settings,
+    resolve_benfu_cityid,
+    resolve_benfu_cityids_by_region,
+)
 from app.services.canghaiip_api import build_canghaiip_client_from_settings
 from app.services.moyunteng_host_api import MoyuntengHostAPI
 from app.services.proxy_order_lease_service import ProxyOrderLeaseService
@@ -41,10 +50,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUTPUT_ROOT = PROJECT_ROOT / "run-logs" / "xhs-app-backups"
 XHS_PACKAGE = "com.xingin.xhs"
 REMOTE_WORK_ROOT = "/sdcard/Download/moyunteng_xhs_app_backups"
+DEFAULT_ADB_SERVER_PORT = "5038"
 APP_STATE_BACKUP_PROFILE = "state"
 DEFAULT_BACKUP_PROFILE = APP_STATE_BACKUP_PROFILE
 DEFAULT_INCLUDE_EXTERNAL = False
 DEDICATED_REGISTER_BACKUP_CLOUD_PREFIX = "xhs-regbackup-slot"
+DEDICATED_REGISTER_RESTORE_CLOUD_PREFIXES = (
+    DEDICATED_REGISTER_BACKUP_CLOUD_PREFIX,
+    "xhs-reg-device",
+)
+DEVICE_FINGERPRINT_SNAPSHOT_REMOTE_PATHS = (
+    "/data/local/tmp/moyunteng_last_device_fingerprint.json",
+    "/sdcard/Download/moyunteng_last_device_fingerprint.json",
+    "/storage/emulated/0/Download/moyunteng_last_device_fingerprint.json",
+)
 PRIVATE_ROOT_CANDIDATES = (
     "/data/data/com.xingin.xhs",
     "/data/user/0/com.xingin.xhs",
@@ -81,6 +100,20 @@ CORE_WEBVIEW_STATE_DIR_SUFFIXES = (
 )
 CORE_STATE_EXTRA_DIR_SUFFIXES = (
     "files/login",
+)
+VOLATILE_STATE_FILE_SUFFIXES = (
+    ".xml.bak",
+    ".bak",
+    "-journal",
+    "-wal",
+    "-shm",
+)
+VOLATILE_STATE_FILE_NAMES = {
+    "sp_cold_start.xml",
+    "sp_cold_start.xml.bak",
+}
+VOLATILE_STATE_FILE_PREFIXES = (
+    "robuster_",
 )
 DEVICE_PROP_DESCRIPTIONS = (
     "ro.product.manufacturer",
@@ -128,6 +161,10 @@ STRICT_CLONE_OPTIONAL_SUMMARY_FIELDS = (
     "latitude",
     "longitude",
     "phone_number",
+)
+TARGET_RUNTIME_REBIND_OVERLAY_FIELDS = (
+    "operator_code",
+    "operator_name",
 )
 STRICT_CLONE_REQUIRED_PERMISSION_NAMES = (
     "android.permission.POST_NOTIFICATIONS",
@@ -234,9 +271,16 @@ class CloudRuntime:
 
 
 class XHSAppBackupRestoreService:
+    _RESTORE_PROXY_ASSIGN_LOCKS: dict[str, threading.Lock] = {}
+    _RESTORE_PROXY_ASSIGN_LOCKS_GUARD = threading.Lock()
+
     @staticmethod
     def _is_dedicated_register_backup_cloud(cloud_name: str) -> bool:
-        return str(cloud_name or "").strip().lower().startswith(DEDICATED_REGISTER_BACKUP_CLOUD_PREFIX)
+        normalized = str(cloud_name or "").strip().lower()
+        return any(
+            normalized.startswith(prefix)
+            for prefix in DEDICATED_REGISTER_RESTORE_CLOUD_PREFIXES
+        )
 
     LOW_CONFIDENCE_OWNER_NAME_RE = re.compile(r"^[0-9A-F]{6,16}$")
 
@@ -248,6 +292,8 @@ class XHSAppBackupRestoreService:
 
     @classmethod
     def _prefer_fast_post_restore_validation(cls, runtime: CloudRuntime) -> bool:
+        if cls._is_dedicated_register_backup_cloud(getattr(runtime, "cloud_name", "")):
+            return True
         host = str(getattr(runtime, "host_ip", "") or "").strip()
         if not host:
             return False
@@ -322,10 +368,12 @@ class XHSAppBackupRestoreService:
         *,
         timeout_seconds: int = 120,
         interval_seconds: float = 3.0,
+        stable_successes_required: int = 1,
     ) -> CloudRuntime:
         deadline = time.time() + max(int(timeout_seconds or 0), 15)
         latest_runtime = runtime
         last_error = ""
+        stable_successes = 0
         while time.time() < deadline:
             try:
                 latest_runtime = cls.resolve_cloud_runtime(runtime.host_api_url, runtime.cloud_name)
@@ -335,16 +383,115 @@ class XHSAppBackupRestoreService:
                 )
                 try:
                     cls._shell(client, "echo ready")
-                    return latest_runtime
+                    stable_successes += 1
+                    if stable_successes >= max(int(stable_successes_required or 1), 1):
+                        return latest_runtime
                 finally:
                     with contextlib.suppress(Exception):
                         client.close()
             except Exception as exc:  # noqa: BLE001
                 last_error = str(exc)
-                time.sleep(max(float(interval_seconds or 0.0), 1.0))
+                stable_successes = 0
+            time.sleep(max(float(interval_seconds or 0.0), 1.0))
         raise RuntimeError(
             f"设备接口长时间未就绪：{runtime.cloud_name} "
             f"({runtime.host_ip}:{runtime.api_port})；最后错误：{last_error or 'unknown'}"
+        )
+
+    @classmethod
+    def _refresh_client_after_runtime_changes(
+        cls,
+        runtime: CloudRuntime,
+        client: Any,
+        *,
+        timeout_seconds: int,
+        wait_timeout_seconds: int = 90,
+    ) -> tuple[CloudRuntime, Any, dict[str, Any]]:
+        try:
+            cls._shell(client, "echo ready")
+            return runtime, client, {"refreshed": False, "reason": "current_client_ready"}
+        except Exception as exc:  # noqa: BLE001
+            first_error = str(exc)
+
+        with contextlib.suppress(Exception):
+            client.close()
+        refreshed_runtime = cls._wait_runtime_command_ready(
+            runtime,
+            timeout_seconds=wait_timeout_seconds,
+            interval_seconds=2.0,
+            stable_successes_required=2,
+        )
+        refreshed_client = cls._client(refreshed_runtime, timeout_seconds=timeout_seconds)
+        return refreshed_runtime, refreshed_client, {
+            "refreshed": True,
+            "reason": "runtime_changed_or_restarted",
+            "first_error": first_error,
+            "host_ip": refreshed_runtime.host_ip,
+            "api_port": refreshed_runtime.api_port,
+            "adb_port": refreshed_runtime.adb_port,
+            "api_version": refreshed_runtime.api_version,
+        }
+
+    @staticmethod
+    def _adb_environment() -> dict[str, str]:
+        env = os.environ.copy()
+        env.setdefault("ADB_SERVER_PORT", DEFAULT_ADB_SERVER_PORT)
+        return env
+
+    @classmethod
+    def _wait_adb_endpoint_ready(
+        cls,
+        adb_bin: str,
+        adb_endpoint: str,
+        *,
+        timeout_seconds: float = 90.0,
+        interval_seconds: float = 2.0,
+    ) -> dict[str, Any]:
+        deadline = time.time() + max(float(timeout_seconds or 0.0), 5.0)
+        env = cls._adb_environment()
+        last_output = ""
+        attempts = 0
+        while time.time() < deadline:
+            attempts += 1
+            connect = subprocess.run(
+                [adb_bin, "connect", adb_endpoint],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=12,
+                env=env,
+            )
+            state = subprocess.run(
+                [adb_bin, "-s", adb_endpoint, "get-state"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=12,
+                env=env,
+            )
+            last_output = " | ".join(
+                item.strip()
+                for item in (
+                    connect.stdout,
+                    connect.stderr,
+                    state.stdout,
+                    state.stderr,
+                )
+                if item and item.strip()
+            )
+            if state.returncode == 0 and str(state.stdout or "").strip() == "device":
+                return {
+                    "ready": True,
+                    "attempts": attempts,
+                    "adb_endpoint": adb_endpoint,
+                    "connect_output": (connect.stdout + connect.stderr).strip(),
+                    "state_output": (state.stdout + state.stderr).strip(),
+                    "adb_server_port": env.get("ADB_SERVER_PORT"),
+                }
+            time.sleep(max(float(interval_seconds or 0.0), 0.5))
+        raise RuntimeError(
+            f"ADB 长时间未就绪: {adb_endpoint}; "
+            f"最后输出: {last_output or 'empty'}"
         )
 
     @staticmethod
@@ -535,6 +682,92 @@ class XHSAppBackupRestoreService:
         return None
 
     @classmethod
+    def _remote_file_infos_by_path(
+        cls,
+        client: Any,
+        remote_paths: list[str],
+        *,
+        chunk_size: int = 50,
+    ) -> dict[str, RemoteFileInfo]:
+        paths = [
+            str(path or "").strip()
+            for path in (remote_paths or [])
+            if str(path or "").strip()
+        ]
+        if not paths:
+            return {}
+
+        resolved: dict[str, RemoteFileInfo] = {}
+        for start in range(0, len(paths), max(int(chunk_size or 1), 1)):
+            chunk = paths[start : start + max(int(chunk_size or 1), 1)]
+            stat_commands = [
+                f"if [ -e {cls._quote(path)} ]; then stat -c '%n|%s|%Y' {cls._quote(path)} 2>/dev/null || true; fi"
+                for path in chunk
+            ]
+            try:
+                output = cls._shell(client, "; ".join(stat_commands))
+            except Exception:
+                output = ""
+            for file_info in cls._parse_remote_file_infos(output):
+                resolved[file_info.remote_path] = file_info
+        return resolved
+
+    @classmethod
+    def _is_volatile_state_path(cls, remote_path: str) -> bool:
+        normalized = cls._normalize_archive_entry(remote_path).lower()
+        name = Path(normalized).name
+        if name in VOLATILE_STATE_FILE_NAMES:
+            return True
+        if any(name.startswith(prefix) for prefix in VOLATILE_STATE_FILE_PREFIXES):
+            return True
+        return any(name.endswith(suffix) for suffix in VOLATILE_STATE_FILE_SUFFIXES)
+
+    @classmethod
+    def _refresh_backup_plan_before_archive(cls, client: Any, plan: dict[str, Any]) -> dict[str, Any]:
+        if str((plan or {}).get("profile") or "").lower() == "full":
+            return dict(plan or {})
+
+        refreshed = dict(plan or {})
+        selected_files: list[RemoteFileInfo] = []
+        skipped_volatile_paths: list[str] = []
+        missing_required_paths: list[str] = []
+
+        original_files = list((plan or {}).get("selected_files") or [])
+        latest_infos = cls._remote_file_infos_by_path(
+            client,
+            [str(getattr(file_info, "remote_path", "") or "").strip() for file_info in original_files],
+        )
+        for file_info in original_files:
+            remote_path = str(getattr(file_info, "remote_path", "") or "").strip()
+            latest_info = latest_infos.get(remote_path)
+            if latest_info:
+                selected_files.append(latest_info)
+                continue
+            if cls._is_volatile_state_path(remote_path):
+                skipped_volatile_paths.append(remote_path)
+            else:
+                missing_required_paths.append(remote_path)
+
+        if missing_required_paths:
+            raise RuntimeError(
+                "备份前关键账号文件已缺失: "
+                + ", ".join(missing_required_paths[:8])
+                + (" ..." if len(missing_required_paths) > 8 else "")
+            )
+        if not selected_files:
+            raise RuntimeError("备份前未剩余可归档的小红书账号文件")
+
+        refreshed["selected_files"] = cls._dedupe_file_infos(selected_files)
+        refreshed["selected_remote_paths"] = [item.remote_path for item in refreshed["selected_files"]]
+        refreshed["selected_file_count"] = len(refreshed["selected_files"])
+        raw_size_bytes = sum(max(int(item.size or 0), 0) for item in refreshed["selected_files"])
+        refreshed["raw_size_bytes"] = raw_size_bytes
+        refreshed["private_size_bytes"] = raw_size_bytes
+        if skipped_volatile_paths:
+            refreshed["skipped_volatile_paths"] = skipped_volatile_paths
+        return refreshed
+
+    @classmethod
     def _resolve_uploaded_remote_path(
         cls,
         client: Any,
@@ -628,6 +861,42 @@ class XHSAppBackupRestoreService:
             if text and re.fullmatch(r"\d{8,20}", text):
                 return text
         return None
+
+    @staticmethod
+    def _valid_numeric_identity(value: Any, pattern: str) -> Optional[str]:
+        text = str(value or "").strip()
+        if text and re.fullmatch(pattern, text):
+            return text
+        return None
+
+    @classmethod
+    def _load_persisted_device_fingerprint_snapshot(cls, client: Any) -> dict[str, Any]:
+        """Read the last official cmd=7 fingerprint payload saved by registration."""
+        for remote_path in DEVICE_FINGERPRINT_SNAPSHOT_REMOTE_PATHS:
+            try:
+                output = cls._shell(
+                    client,
+                    f"if [ -s {cls._quote(remote_path)} ]; then cat {cls._quote(remote_path)}; fi",
+                )
+            except Exception:
+                continue
+            text = str(output or "").strip()
+            if not text:
+                continue
+            json_start = text.find("{")
+            json_end = text.rfind("}")
+            if json_start < 0 or json_end < json_start:
+                continue
+            try:
+                payload = json.loads(text[json_start : json_end + 1])
+            except Exception:
+                continue
+            if not isinstance(payload, dict):
+                continue
+            if isinstance(payload.get("fingerprint"), dict) or isinstance(payload.get("summary"), dict):
+                payload["_remote_path"] = remote_path
+                return payload
+        return {}
 
     @classmethod
     def _extract_snapshot_owner_red_id(cls, snapshot_payload: dict[str, Any]) -> Optional[str]:
@@ -942,23 +1211,27 @@ class XHSAppBackupRestoreService:
             return None
         return cls._shell_value(client, f"getprop {cls._quote(prop_name)}")
 
+    @staticmethod
+    def _clear_system_property_cache(client: Any) -> None:
+        for attr in ("_xhs_getprop_cache", "_xhs_getprop_cache_ready"):
+            try:
+                delattr(client, attr)
+            except Exception:
+                pass
+
     @classmethod
     def _screen_metrics(cls, client: Any) -> dict[str, Optional[str]]:
         try:
-            wm_size = cls._shell(client, "wm size 2>/dev/null || true")
+            output = cls._shell(client, "wm size 2>/dev/null || true; wm density 2>/dev/null || true")
         except Exception:
-            wm_size = ""
-        try:
-            wm_density = cls._shell(client, "wm density 2>/dev/null || true")
-        except Exception:
-            wm_density = ""
+            output = ""
         return {
             "wm_size": cls._extract_patterns_from_text(
-                wm_size,
+                output,
                 [r"Physical size:\s*([0-9]+x[0-9]+)", r"Override size:\s*([0-9]+x[0-9]+)"],
             ),
             "wm_density": cls._extract_patterns_from_text(
-                wm_density,
+                output,
                 [r"Physical density:\s*([0-9]+)", r"Override density:\s*([0-9]+)"],
             ),
         }
@@ -966,14 +1239,13 @@ class XHSAppBackupRestoreService:
     @classmethod
     def _capture_webview_profile(cls, client: Any) -> dict[str, Optional[str]]:
         try:
-            cmd_output = cls._shell(client, "cmd webviewupdate getCurrentWebViewPackage 2>/dev/null || true")
+            combined = cls._shell(
+                client,
+                "cmd webviewupdate getCurrentWebViewPackage 2>/dev/null || true; "
+                "dumpsys webviewupdate 2>/dev/null || true",
+            )
         except Exception:
-            cmd_output = ""
-        try:
-            dumpsys_output = cls._shell(client, "dumpsys webviewupdate 2>/dev/null || true")
-        except Exception:
-            dumpsys_output = ""
-        combined = "\n".join(part for part in (str(cmd_output or ""), str(dumpsys_output or "")) if str(part or "").strip())
+            combined = ""
         package_name = cls._extract_patterns_from_text(
             combined,
             [
@@ -1073,17 +1345,24 @@ class XHSAppBackupRestoreService:
         source_values: Optional[dict[str, Any]],
         target_values: Optional[dict[str, Any]],
         fields: tuple[str, ...],
+        target_missing_skippable_fields: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         source = dict(source_values or {})
         target = dict(target_values or {})
         mismatches: dict[str, Any] = {}
         matched_fields: list[str] = []
         skipped_fields: list[str] = []
+        target_missing_fields: list[str] = []
+        target_missing_skippable = set(target_missing_skippable_fields or ())
         for field in fields:
             source_value = cls._clean_scalar(source.get(field))
             target_value = cls._clean_scalar(target.get(field))
             if not source_value:
                 skipped_fields.append(field)
+                continue
+            if not target_value and field in target_missing_skippable:
+                skipped_fields.append(field)
+                target_missing_fields.append(field)
                 continue
             if source_value == target_value:
                 matched_fields.append(field)
@@ -1093,8 +1372,51 @@ class XHSAppBackupRestoreService:
             "matched_fields": matched_fields,
             "mismatches": mismatches,
             "skipped_fields": skipped_fields,
+            "target_missing_fields": target_missing_fields,
             "source": source,
             "target": target,
+        }
+
+    @classmethod
+    def _strict_compare_has_target_missing_mismatches(cls, compare: dict[str, Any]) -> bool:
+        for mismatches in (compare.get("blocking_mismatches") or {}).values():
+            if isinstance(mismatches, dict):
+                for item in mismatches.values():
+                    if isinstance(item, dict) and cls._clean_scalar(item.get("source")) and not cls._clean_scalar(item.get("target")):
+                        return True
+            elif isinstance(mismatches, list) and mismatches:
+                return True
+        return False
+
+    @classmethod
+    def _refresh_strict_clone_target_profiles(
+        cls,
+        *,
+        runtime: CloudRuntime,
+        client: Any,
+    ) -> dict[str, Any]:
+        with contextlib.suppress(Exception):
+            cls._clear_system_property_cache(client)
+        time.sleep(2)
+        refreshed_runtime = runtime
+        with contextlib.suppress(Exception):
+            refreshed_runtime = cls._wait_runtime_command_ready(
+                runtime,
+                timeout_seconds=30,
+                interval_seconds=1.0,
+                stable_successes_required=1,
+            )
+        refreshed_client = client
+        with contextlib.suppress(Exception):
+            cls._clear_system_property_cache(refreshed_client)
+        return {
+            "runtime": refreshed_runtime,
+            "client": refreshed_client,
+            "environment": cls._capture_environment_profile(refreshed_client, refreshed_runtime),
+            "overlay": cls._capture_explicit_device_overlay(refreshed_client),
+            "permissions": cls._capture_runtime_permission_state(refreshed_client),
+            "proxy": cls._capture_live_proxy_profile(refreshed_client),
+            "package": cls._capture_package_profile(refreshed_client),
         }
 
     @classmethod
@@ -1262,6 +1584,10 @@ class XHSAppBackupRestoreService:
         source_manifest: Optional[dict[str, Any]],
         runtime: CloudRuntime,
         client: Any,
+        target_environment_profile: Optional[dict[str, Any]] = None,
+        target_package_profile: Optional[dict[str, Any]] = None,
+        target_runtime_permission_state: Optional[dict[str, Any]] = None,
+        target_live_proxy_profile: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         manifest = dict(source_manifest or {})
         refreshed_runtime = runtime
@@ -1276,75 +1602,110 @@ class XHSAppBackupRestoreService:
         source_proxy = dict(manifest.get("live_proxy_profile") or {})
         source_package = dict(manifest.get("package_profile") or {})
 
-        target_env = cls._capture_environment_profile(client, refreshed_runtime)
+        target_env = dict(target_environment_profile or {}) or cls._capture_environment_profile(client, refreshed_runtime)
         target_host = cls._build_myt_device_profile(refreshed_runtime)
         target_overlay = cls._capture_explicit_device_overlay(client)
-        target_permissions = cls._capture_runtime_permission_state(client)
-        target_proxy = cls._capture_live_proxy_profile(client)
-        target_package = cls._capture_package_profile(client)
-
-        env_compare = cls._compare_named_scalar_fields(source_env, target_env, STRICT_CLONE_REQUIRED_ENV_FIELDS)
-        host_compare = cls._compare_named_scalar_fields(source_host, target_host, STRICT_CLONE_REQUIRED_HOST_FIELDS)
-        overlay_compare = cls._compare_named_scalar_fields(
-            source_overlay_summary,
-            dict(target_overlay.get("summary") or {}),
-            STRICT_CLONE_REQUIRED_SUMMARY_FIELDS + STRICT_CLONE_OPTIONAL_SUMMARY_FIELDS,
+        target_permissions = (
+            dict(target_runtime_permission_state or {})
+            or cls._capture_runtime_permission_state(client)
         )
-        permission_compare = cls._compare_permission_states(source_permissions, target_permissions)
-        proxy_compare = cls._compare_proxy_profiles(source_proxy, target_proxy)
-        package_compare = cls._compare_package_profiles(source_package, target_package)
+        target_proxy = dict(target_live_proxy_profile or {}) or cls._capture_live_proxy_profile(client)
+        target_package = dict(target_package_profile or {}) or cls._capture_package_profile(client)
 
-        blocking_mismatches = {
-            "environment": env_compare.get("mismatches") or {},
-            "host_profile": host_compare.get("mismatches") or {},
-            "device_overlay": {
+        refreshed_profiles: Optional[dict[str, Any]] = None
+        for attempt in range(2):
+            env_compare = cls._compare_named_scalar_fields(
+                source_env,
+                target_env,
+                STRICT_CLONE_REQUIRED_ENV_FIELDS,
+                target_missing_skippable_fields=("wm_size", "wm_density"),
+            )
+            host_compare = cls._compare_named_scalar_fields(source_host, target_host, STRICT_CLONE_REQUIRED_HOST_FIELDS)
+            overlay_compare = cls._compare_named_scalar_fields(
+                source_overlay_summary,
+                dict(target_overlay.get("summary") or {}),
+                STRICT_CLONE_REQUIRED_SUMMARY_FIELDS + STRICT_CLONE_OPTIONAL_SUMMARY_FIELDS,
+            )
+            permission_compare = cls._compare_permission_states(source_permissions, target_permissions)
+            proxy_compare = cls._compare_proxy_profiles(source_proxy, target_proxy)
+            package_compare = cls._compare_package_profiles(source_package, target_package)
+
+            blocking_mismatches = {
+                "environment": env_compare.get("mismatches") or {},
+                "host_profile": host_compare.get("mismatches") or {},
+                "device_overlay": {
+                    key: value
+                    for key, value in (overlay_compare.get("mismatches") or {}).items()
+                    if key in STRICT_CLONE_REQUIRED_SUMMARY_FIELDS
+                },
+                "permissions_missing": permission_compare.get("missing_on_target") or [],
+                "proxy": {
+                    **(proxy_compare.get("mismatches") or {}),
+                    **({"ready": proxy_compare.get("ready_mismatch")} if proxy_compare.get("ready_mismatch") else {}),
+                },
+                "package": package_compare.get("mismatches") or {},
+            }
+            blocking_mismatches = {
+                key: value for key, value in blocking_mismatches.items() if value not in ({}, [], None)
+            }
+
+            warnings = {}
+            optional_overlay_mismatches = {
                 key: value
                 for key, value in (overlay_compare.get("mismatches") or {}).items()
-                if key in STRICT_CLONE_REQUIRED_SUMMARY_FIELDS
-            },
-            "permissions_missing": permission_compare.get("missing_on_target") or [],
-            "proxy": {
-                **(proxy_compare.get("mismatches") or {}),
-                **({"ready": proxy_compare.get("ready_mismatch")} if proxy_compare.get("ready_mismatch") else {}),
-            },
-            "package": package_compare.get("mismatches") or {},
-        }
-        blocking_mismatches = {
-            key: value for key, value in blocking_mismatches.items() if value not in ({}, [], None)
-        }
+                if key in STRICT_CLONE_OPTIONAL_SUMMARY_FIELDS
+            }
+            if optional_overlay_mismatches:
+                warnings["optional_device_overlay"] = optional_overlay_mismatches
+            extra_permissions = permission_compare.get("extra_on_target") or []
+            if extra_permissions:
+                warnings["permissions_extra_on_target"] = extra_permissions
+            skipped_overlay_fields = overlay_compare.get("skipped_fields") or []
+            if skipped_overlay_fields:
+                warnings["overlay_unverified_fields"] = skipped_overlay_fields
+            skipped_environment_fields = env_compare.get("target_missing_fields") or []
+            if skipped_environment_fields:
+                warnings["environment_unverified_fields"] = skipped_environment_fields
+            if refreshed_profiles:
+                warnings["target_profiles_recaptured"] = {
+                    "reason": "target_missing_fields",
+                    "runtime_refreshed": refreshed_profiles.get("runtime") is not runtime,
+                }
 
-        warnings = {}
-        optional_overlay_mismatches = {
-            key: value
-            for key, value in (overlay_compare.get("mismatches") or {}).items()
-            if key in STRICT_CLONE_OPTIONAL_SUMMARY_FIELDS
-        }
-        if optional_overlay_mismatches:
-            warnings["optional_device_overlay"] = optional_overlay_mismatches
-        extra_permissions = permission_compare.get("extra_on_target") or []
-        if extra_permissions:
-            warnings["permissions_extra_on_target"] = extra_permissions
-        skipped_overlay_fields = overlay_compare.get("skipped_fields") or []
-        if skipped_overlay_fields:
-            warnings["overlay_unverified_fields"] = skipped_overlay_fields
+            result = {
+                "exact_match": not blocking_mismatches,
+                "blocking_mismatches": blocking_mismatches,
+                "warnings": warnings,
+                "environment_compare": env_compare,
+                "host_profile_compare": host_compare,
+                "device_overlay_compare": overlay_compare,
+                "permission_compare": permission_compare,
+                "proxy_compare": proxy_compare,
+                "package_compare": package_compare,
+                "target_environment_profile": target_env,
+                "target_host_profile": target_host,
+                "target_device_overlay": target_overlay,
+                "target_runtime_permission_state": target_permissions,
+                "target_live_proxy_profile": target_proxy,
+                "target_package_profile": target_package,
+            }
+            if attempt > 0 or not cls._strict_compare_has_target_missing_mismatches(result):
+                return result
 
-        return {
-            "exact_match": not blocking_mismatches,
-            "blocking_mismatches": blocking_mismatches,
-            "warnings": warnings,
-            "environment_compare": env_compare,
-            "host_profile_compare": host_compare,
-            "device_overlay_compare": overlay_compare,
-            "permission_compare": permission_compare,
-            "proxy_compare": proxy_compare,
-            "package_compare": package_compare,
-            "target_environment_profile": target_env,
-            "target_host_profile": target_host,
-            "target_device_overlay": target_overlay,
-            "target_runtime_permission_state": target_permissions,
-            "target_live_proxy_profile": target_proxy,
-            "target_package_profile": target_package,
-        }
+            refreshed_profiles = cls._refresh_strict_clone_target_profiles(
+                runtime=refreshed_runtime,
+                client=client,
+            )
+            refreshed_runtime = refreshed_profiles["runtime"]
+            client = refreshed_profiles["client"]
+            target_env = refreshed_profiles["environment"]
+            target_host = cls._build_myt_device_profile(refreshed_runtime)
+            target_overlay = refreshed_profiles["overlay"]
+            target_permissions = refreshed_profiles["permissions"]
+            target_proxy = refreshed_profiles["proxy"]
+            target_package = refreshed_profiles["package"]
+
+        return result
 
     @classmethod
     def _snapshot_has_confident_owner_profile(cls, snapshot_payload: Optional[dict[str, Any]]) -> bool:
@@ -1488,8 +1849,12 @@ class XHSAppBackupRestoreService:
         snapshot: Optional[dict[str, Any]] = None,
         launch_if_needed: bool = True,
         settle_seconds: float = 4.0,
+        package_running_before: Optional[bool] = None,
     ) -> dict[str, Any]:
-        package_running_before = cls._is_package_running(client)
+        if package_running_before is None:
+            package_running_before = cls._is_package_running(client)
+        else:
+            package_running_before = bool(package_running_before)
         started_for_validation = False
         if launch_if_needed and not package_running_before:
             try:
@@ -1533,27 +1898,70 @@ class XHSAppBackupRestoreService:
         return normalized
 
     @classmethod
+    def _parse_remote_file_infos(cls, output: Any) -> list[RemoteFileInfo]:
+        files: list[RemoteFileInfo] = []
+        for line in str(output or "").splitlines():
+            cleaned = line.strip()
+            if not cleaned or "|" not in cleaned:
+                continue
+            try:
+                remote_path, size, mtime = cleaned.split("|", 2)
+                path = remote_path.strip()
+                if not path:
+                    continue
+                files.append(
+                    RemoteFileInfo(
+                        remote_path=path,
+                        size=int(str(size).strip() or "0"),
+                        mtime=int(str(mtime).strip() or "0"),
+                    )
+                )
+            except Exception:
+                continue
+        return files
+
+    @classmethod
+    def _list_remote_files_with_stats_no_exists(cls, client: Any, directories: list[str]) -> list[RemoteFileInfo]:
+        dirs = [
+            str(directory or "").strip().rstrip("/")
+            for directory in (directories or [])
+            if str(directory or "").strip()
+        ]
+        if not dirs:
+            return []
+        commands = [
+            f"find {cls._quote(directory)} -maxdepth 1 -type f -exec stat -c '%n|%s|%Y' {{}} \\; 2>/dev/null || true"
+            for directory in dirs
+        ]
+        try:
+            output = cls._shell(client, "; ".join(commands))
+        except Exception:
+            return []
+        return cls._parse_remote_file_infos(output)
+
+    @classmethod
     def _collect_app_state_private_file_infos(cls, client: Any, private_root: Optional[str]) -> list[RemoteFileInfo]:
         if not private_root:
             return []
 
-        selected: list[RemoteFileInfo] = []
-        for relative_dir in ("shared_prefs", "files/mmkv", "databases"):
-            remote_dir = f"{private_root.rstrip('/')}/{relative_dir}"
-            selected.extend(XHSReadonlyScanService.list_remote_files_with_stats(client, remote_dir))
-
-        for suffix in CORE_STATE_EXTRA_DIR_SUFFIXES:
-            remote_dir = f"{private_root.rstrip('/')}/{suffix}"
-            selected.extend(XHSReadonlyScanService.list_remote_files_with_stats(client, remote_dir))
-
-        for suffix in CORE_WEBVIEW_STATE_DIR_SUFFIXES:
-            remote_dir = f"{private_root.rstrip('/')}/{suffix}"
-            selected.extend(XHSReadonlyScanService.list_remote_files_with_stats(client, remote_dir))
-
-        for suffix in CORE_WEBVIEW_STATE_FILE_SUFFIXES:
-            cookie_info = cls._remote_file_info(client, f"{private_root.rstrip('/')}/{suffix}")
-            if cookie_info:
-                selected.append(cookie_info)
+        root = private_root.rstrip("/")
+        scan_dirs = [
+            f"{root}/{relative_dir}"
+            for relative_dir in (
+                "shared_prefs",
+                "files/mmkv",
+                "databases",
+                *CORE_STATE_EXTRA_DIR_SUFFIXES,
+                *CORE_WEBVIEW_STATE_DIR_SUFFIXES,
+            )
+        ]
+        selected = cls._list_remote_files_with_stats_no_exists(client, scan_dirs)
+        selected.extend(
+            cls._remote_file_infos_by_path(
+                client,
+                [f"{root}/{suffix}" for suffix in CORE_WEBVIEW_STATE_FILE_SUFFIXES],
+            ).values()
+        )
 
         return cls._dedupe_file_infos(selected)
 
@@ -1737,7 +2145,13 @@ class XHSAppBackupRestoreService:
         }
 
     @classmethod
-    def _capture_package_profile(cls, client: Any, package: str = XHS_PACKAGE) -> dict[str, Any]:
+    def _capture_package_profile(
+        cls,
+        client: Any,
+        package: str = XHS_PACKAGE,
+        *,
+        package_dump: Optional[str] = None,
+    ) -> dict[str, Any]:
         apk_path = cls._resolve_package_apk_path(client, package)
         profile = {
             "package": package,
@@ -1748,11 +2162,12 @@ class XHSAppBackupRestoreService:
         if not apk_path:
             return profile
 
-        try:
-            output = cls._shell(client, f"dumpsys package {cls._quote(package)} 2>/dev/null || true")
-        except Exception:
-            return profile
-        text = str(output or "")
+        if package_dump is None:
+            try:
+                package_dump = cls._shell(client, f"dumpsys package {cls._quote(package)} 2>/dev/null || true")
+            except Exception:
+                return profile
+        text = str(package_dump or "")
         patterns = {
             "version_name": r"^\s*versionName=(.+?)\s*$",
             "version_code": r"^\s*versionCode=([^\s]+)",
@@ -1789,24 +2204,31 @@ class XHSAppBackupRestoreService:
         }
 
     @classmethod
-    def _capture_runtime_permission_state(cls, client: Any, package: str = XHS_PACKAGE) -> dict[str, Any]:
-        try:
-            output = cls._shell(client, f"dumpsys package {cls._quote(package)} 2>/dev/null || true")
-        except Exception as exc:  # noqa: BLE001
-            return {
-                "captured_at": datetime.now().isoformat(timespec="seconds"),
-                "package": package,
-                "supported": False,
-                "granted_permissions": [],
-                "denied_permissions": [],
-                "error": str(exc),
-            }
+    def _capture_runtime_permission_state(
+        cls,
+        client: Any,
+        package: str = XHS_PACKAGE,
+        *,
+        package_dump: Optional[str] = None,
+    ) -> dict[str, Any]:
+        if package_dump is None:
+            try:
+                package_dump = cls._shell(client, f"dumpsys package {cls._quote(package)} 2>/dev/null || true")
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "captured_at": datetime.now().isoformat(timespec="seconds"),
+                    "package": package,
+                    "supported": False,
+                    "granted_permissions": [],
+                    "denied_permissions": [],
+                    "error": str(exc),
+                }
 
         granted: list[str] = []
         denied: list[str] = []
         in_runtime_section = False
         parsed_any = False
-        for raw_line in str(output or "").splitlines():
+        for raw_line in str(package_dump or "").splitlines():
             line = str(raw_line or "")
             if re.match(r"^\s*runtime permissions:\s*$", line, flags=re.IGNORECASE):
                 in_runtime_section = True
@@ -2122,21 +2544,25 @@ class XHSAppBackupRestoreService:
         }
         wifi_mac = cls._shell_extract(
             client,
-            ["getprop net.wifi.mac", "cat /sys/class/net/wlan0/address", "dumpsys wifi"],
+            ["getprop net.wifi.mac", "cat /sys/class/net/wlan0/address"],
             [r"\b([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\b"],
             fallback_to_last_line=False,
+        ) or cls._extract_patterns_from_text(
+            wifi_dump,
+            [r"\b([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\b"],
         )
         wifi_ssid = cls._shell_extract(
             client,
-            ["getprop wifi.ssid", "dumpsys wifi"],
+            ["getprop wifi.ssid"],
             [r'SSID[:=]\s*"?([^"\n]+)"?'],
             fallback_to_last_line=False,
+        ) or cls._extract_patterns_from_text(
+            wifi_dump,
+            [r'SSID[:=]\s*"?([^"\n]+)"?'],
         )
-        wifi_bssid = cls._shell_extract(
-            client,
-            ["dumpsys wifi"],
+        wifi_bssid = cls._extract_patterns_from_text(
+            wifi_dump,
             [r"BSSID[:=]\s*([0-9a-fA-F:]{17})"],
-            fallback_to_last_line=False,
         )
         if wifi_mac:
             prop_values["net.wifi.mac"] = wifi_mac
@@ -2150,14 +2576,18 @@ class XHSAppBackupRestoreService:
                 "getprop ril.gsm.imei",
                 "getprop ro.ril.oem.imei",
                 "getprop gsm.imei",
-                "dumpsys iphonesubinfo",
-                "dumpsys phone",
             ],
             [
                 r"(?:IMEI|Imei|Device ID|DeviceId)[^0-9]*([0-9]{14,17})",
                 r"\b(\d{14,17})\b",
             ],
             fallback_to_last_line=False,
+        ) or cls._extract_patterns_from_text(
+            phone_dump,
+            [
+                r"(?:IMEI|Imei|Device ID|DeviceId)[^0-9]*([0-9]{14,17})",
+                r"\b(\d{14,17})\b",
+            ],
         )
         if not imei:
             for command in (
@@ -2177,14 +2607,18 @@ class XHSAppBackupRestoreService:
             [
                 "getprop sim.imsi",
                 "getprop ril.imsi",
-                "dumpsys iphonesubinfo",
-                "dumpsys phone",
             ],
             [
                 r"(?:IMSI|Subscriber ID|SubscriberId)[^0-9]*([0-9]{14,16})",
                 r"\b(\d{14,16})\b",
             ],
             fallback_to_last_line=False,
+        ) or cls._extract_patterns_from_text(
+            phone_dump,
+            [
+                r"(?:IMSI|Subscriber ID|SubscriberId)[^0-9]*([0-9]{14,16})",
+                r"\b(\d{14,16})\b",
+            ],
         ) or cls._clean_scalar(prop_values.get("sim.imsi"))
         if not imsi:
             imsi = cls._clean_scalar((telephony_siminfo or {}).get("imsi"))
@@ -2207,13 +2641,18 @@ class XHSAppBackupRestoreService:
                 "getprop vendor.ril.iccid.sim1",
                 "getprop persist.radio.iccid",
                 "getprop gsm.sim.serial",
-                "dumpsys iphonesubinfo",
             ],
             [
                 r"(?:ICCID|Icc Serial)[^0-9]*(89\d{15,22})",
                 r"\b(89\d{15,22})\b",
             ],
             fallback_to_last_line=False,
+        ) or cls._extract_patterns_from_text(
+            phone_dump,
+            [
+                r"(?:ICCID|Icc Serial)[^0-9]*(89\d{15,22})",
+                r"\b(89\d{15,22})\b",
+            ],
         )
         if not iccid:
             iccid = cls._clean_scalar((telephony_siminfo or {}).get("icc_id") or (telephony_siminfo or {}).get("card_id"))
@@ -2237,22 +2676,60 @@ class XHSAppBackupRestoreService:
                 "getprop gsm.sim.phone-number",
                 "getprop persist.radio.msisdn",
                 "getprop ril.msisdn",
-                "dumpsys iphonesubinfo",
-                "dumpsys phone",
             ],
             [
                 r"(?:MSISDN|Line1 Number|line1Number|phone number)[^0-9]*(1\d{10})",
                 r"\b(1\d{10})\b",
             ],
             fallback_to_last_line=False,
+        ) or cls._extract_patterns_from_text(
+            phone_dump,
+            [
+                r"(?:MSISDN|Line1 Number|line1Number|phone number)[^0-9]*(1\d{10})",
+                r"\b(1\d{10})\b",
+            ],
         )
         if not phone_number:
             raw_number = cls._clean_scalar((telephony_siminfo or {}).get("number"))
             if raw_number:
                 phone_number = re.sub(r"^\+?86", "", raw_number)
 
+        persisted_fingerprint_snapshot = cls._load_persisted_device_fingerprint_snapshot(client)
+        persisted_fingerprint = dict((persisted_fingerprint_snapshot or {}).get("fingerprint") or {})
+        persisted_summary = dict((persisted_fingerprint_snapshot or {}).get("summary") or {})
+        persisted_used_fields: list[str] = []
+
+        persisted_imei = cls._valid_numeric_identity(
+            persisted_summary.get("imei") or persisted_fingerprint.get("imei"),
+            r"\d{14,17}",
+        )
+        if not cls._valid_numeric_identity(imei, r"\d{14,17}") and persisted_imei:
+            imei = persisted_imei
+            persisted_used_fields.append("imei")
+        persisted_imsi = cls._valid_numeric_identity(
+            persisted_summary.get("imsi") or persisted_fingerprint.get("imsi"),
+            r"\d{14,16}",
+        )
+        if not cls._valid_numeric_identity(imsi, r"\d{14,16}") and persisted_imsi:
+            imsi = persisted_imsi
+            persisted_used_fields.append("imsi")
+        persisted_iccid = cls._valid_numeric_identity(
+            persisted_summary.get("iccid") or persisted_fingerprint.get("iccid"),
+            r"89\d{15,22}",
+        )
+        if not cls._valid_numeric_identity(iccid, r"89\d{15,22}") and persisted_iccid:
+            iccid = persisted_iccid
+            persisted_used_fields.append("iccid")
+        if not phone_number:
+            phone_number = cls._clean_scalar(
+                persisted_summary.get("phone_number") or persisted_fingerprint.get("phonenumber")
+            )
+
         operator_numeric = cls._clean_scalar(
             prop_values.get("gsm.sim.operator.numeric") or prop_values.get("gsm.operator.numeric")
+        )
+        operator_numeric = operator_numeric or cls._clean_scalar(
+            persisted_summary.get("operator_code") or persisted_fingerprint.get("opercode")
         )
         if not operator_numeric:
             mcc_string = cls._clean_scalar((telephony_siminfo or {}).get("mcc_string"))
@@ -2261,6 +2738,9 @@ class XHSAppBackupRestoreService:
                 operator_numeric = f"{mcc_string}{mnc_string}"
         operator_alpha = cls._clean_scalar(
             prop_values.get("gsm.sim.operator.alpha") or prop_values.get("gsm.operator.alpha")
+        )
+        operator_alpha = operator_alpha or cls._clean_scalar(
+            persisted_summary.get("operator_name") or persisted_fingerprint.get("opername")
         )
         if not operator_alpha:
             operator_alpha = cls._clean_scalar((telephony_siminfo or {}).get("carrier_name"))
@@ -2282,21 +2762,32 @@ class XHSAppBackupRestoreService:
             or None
         )
         timezone = cls._clean_scalar(prop_values.get("persist.sys.timezone"))
+        timezone = timezone or cls._clean_scalar(persisted_summary.get("timezone") or persisted_fingerprint.get("timezone"))
+        language = cls._clean_scalar(language) or cls._clean_scalar(
+            persisted_summary.get("language") or persisted_fingerprint.get("language")
+        )
+        country = cls._clean_scalar(country) or cls._clean_scalar(
+            persisted_summary.get("country") or persisted_fingerprint.get("country")
+        )
         lac = (
             cls._extract_patterns_from_text(telephony_dump, [r"\bmLac=(\d+)\b", r"\blac[:= ]+(\d+)\b"])
             or cls._extract_patterns_from_text(phone_dump, [r"\bmLac=(\d+)\b", r"\blac[:= ]+(\d+)\b"])
+            or cls._clean_scalar(persisted_fingerprint.get("lac"))
         )
         cid = (
             cls._extract_patterns_from_text(telephony_dump, [r"\bmCid=(\d+)\b", r"\bcid[:= ]+(\d+)\b"])
             or cls._extract_patterns_from_text(phone_dump, [r"\bmCid=(\d+)\b", r"\bcid[:= ]+(\d+)\b"])
+            or cls._clean_scalar(persisted_fingerprint.get("cid"))
         )
         lat = (
             cls._extract_patterns_from_text(location_dump, [r"\blat(?:itude)?[:= ]+(-?\d+(?:\.\d+)?)\b"])
             or cls._extract_patterns_from_text(phone_dump, [r"\blat(?:itude)?[:= ]+(-?\d+(?:\.\d+)?)\b"])
+            or cls._clean_scalar(persisted_fingerprint.get("lat"))
         )
         lon = (
             cls._extract_patterns_from_text(location_dump, [r"\blon(?:gitude)?[:= ]+(-?\d+(?:\.\d+)?)\b"])
             or cls._extract_patterns_from_text(phone_dump, [r"\blon(?:gitude)?[:= ]+(-?\d+(?:\.\d+)?)\b"])
+            or cls._clean_scalar(persisted_fingerprint.get("lon"))
         )
 
         fingerprint_fields = {
@@ -2371,6 +2862,13 @@ class XHSAppBackupRestoreService:
             "fingerprint": fingerprint,
             "device_props": device_props,
             "summary": summary,
+            "persisted_fingerprint_snapshot": {
+                "used": bool(persisted_used_fields),
+                "used_fields": persisted_used_fields,
+                "remote_path": (persisted_fingerprint_snapshot or {}).get("_remote_path"),
+                "captured_at": (persisted_fingerprint_snapshot or {}).get("captured_at"),
+                "source": (persisted_fingerprint_snapshot or {}).get("source"),
+            },
         }
 
     @classmethod
@@ -2416,7 +2914,7 @@ class XHSAppBackupRestoreService:
                 setter = getattr(client, "set_language_and_country", None)
                 if callable(setter):
                     try:
-                        locale_result = setter(language, country)
+                        locale_result = setter(language, country, float(lat), float(lon))
                         cls._validate_action_payload(locale_result, "回放语言/地区")
                         results["language_and_country"] = locale_result
                         results["applied"] = True
@@ -2433,7 +2931,7 @@ class XHSAppBackupRestoreService:
                 setter = getattr(client, "set_location", None)
                 if callable(setter):
                     try:
-                        location_result = setter(float(lat), float(lon))
+                        location_result = setter(float(lat), float(lon), language or "zh", country or "CN")
                         cls._validate_action_payload(location_result, "回放地理位置")
                         results["location"] = location_result
                         results["applied"] = True
@@ -2463,6 +2961,46 @@ class XHSAppBackupRestoreService:
                             results["applied"] = True
                     except Exception as exc:  # noqa: BLE001
                         results["android_id_shell_fallback_error"] = str(exc)
+
+            requested_timezone = cls._clean_scalar(
+                summary.get("timezone") or (fingerprint or {}).get("timezone")
+            )
+            if requested_timezone:
+                try:
+                    current_timezone = cls._read_system_property(client, "persist.sys.timezone")
+                except Exception as exc:  # noqa: BLE001
+                    current_timezone = None
+                    results["timezone_read_error"] = str(exc)
+                if cls._clean_scalar(current_timezone) == requested_timezone:
+                    results["timezone_shell_fallback"] = {
+                        "requested": requested_timezone,
+                        "verified": cls._clean_scalar(current_timezone),
+                        "matched": True,
+                        "changed": False,
+                    }
+                else:
+                    try:
+                        for timezone_command in (
+                            f"setprop persist.sys.timezone {cls._quote(requested_timezone)} >/dev/null 2>&1 || true",
+                            f"settings put global time_zone {cls._quote(requested_timezone)} >/dev/null 2>&1 || true",
+                            f"service call alarm 3 s16 {cls._quote(requested_timezone)} >/dev/null 2>&1 || true",
+                        ):
+                            cls._shell(client, timezone_command)
+                        time.sleep(0.2)
+                        cls._clear_system_property_cache(client)
+                        verified_timezone = cls._read_system_property(client, "persist.sys.timezone")
+                        matched = cls._clean_scalar(verified_timezone) == requested_timezone
+                        results["timezone_shell_fallback"] = {
+                            "requested": requested_timezone,
+                            "previous": cls._clean_scalar(current_timezone),
+                            "verified": cls._clean_scalar(verified_timezone),
+                            "matched": matched,
+                            "changed": True,
+                        }
+                        if matched:
+                            results["applied"] = True
+                    except Exception as exc:  # noqa: BLE001
+                        results["timezone_shell_fallback_error"] = str(exc)
 
             requested_operator_code = cls._clean_scalar(summary.get("operator_code"))
             requested_operator_name = cls._clean_scalar(summary.get("operator_name"))
@@ -2507,6 +3045,7 @@ class XHSAppBackupRestoreService:
                             client,
                             f"setprop {cls._quote(prop_name)} {cls._quote(requested_value)} >/dev/null 2>&1 || true",
                         )
+                        cls._clear_system_property_cache(client)
                         verified_value = cls._shell_value(client, f"getprop {cls._quote(prop_name)}")
                         matched = cls._clean_scalar(verified_value) == requested_value
                         operator_prop_results.append(
@@ -2669,8 +3208,36 @@ class XHSAppBackupRestoreService:
         return text.strip()
 
     @staticmethod
+    def _normalize_geo_targets(value: Any) -> list[str]:
+        if value in (None, ""):
+            return []
+        if isinstance(value, (list, tuple, set)):
+            raw_items = value
+        else:
+            raw_items = re.split(r"[,，;；、\s]+", str(value))
+        result: list[str] = []
+        for item in raw_items:
+            text = str(item or "").strip()
+            if text and text not in result:
+                result.append(text)
+        return result
+
+    @staticmethod
+    def _extract_provider_proxy_city_label(value: Any) -> str:
+        text = str(value or "").strip()
+        if not text:
+            return ""
+        text = re.sub(r"^[A-Za-z]+", "", text)
+        text = re.sub(r"(电信拨号|联通拨号|移动拨号|天翼云.*|BGP.*|机房.*)$", "", text)
+        text = re.sub(r"[一二三四五六七八九十]+区$", "", text)
+        return text.strip(" -_()（）[]【】")
+
+    @staticmethod
     def _infer_provider_proxy_city(item: Optional[dict[str, Any]]) -> str:
         data = dict(item or {})
+        provider_city_label = str(data.get("provider_city_label") or "").strip()
+        if provider_city_label:
+            return provider_city_label
         node_title = str(
             data.get("provider_city")
             or data.get("node_title")
@@ -2682,7 +3249,7 @@ class XHSAppBackupRestoreService:
             if sep in node_title:
                 node_title = node_title.split(sep, 1)[0]
                 break
-        return node_title.strip()
+        return XHSAppBackupRestoreService._extract_provider_proxy_city_label(node_title) or node_title.strip()
 
     @classmethod
     def _resolve_proxy_location_labels(cls, item: Optional[dict[str, Any]]) -> dict[str, Any]:
@@ -2696,9 +3263,9 @@ class XHSAppBackupRestoreService:
             or ""
         ).strip()
         provider_city_raw = (
-            str(data.get("provider_city") or "").strip()
-            or cls._infer_provider_proxy_city(data)
+            cls._infer_provider_proxy_city(data)
             or cls._infer_provider_proxy_city(raw)
+            or str(data.get("provider_city") or "").strip()
         )
         geo_region_raw = str(
             data.get("regionName")
@@ -2875,7 +3442,12 @@ class XHSAppBackupRestoreService:
             or ""
         )
         effective_city_raw = (
-            checkpoint_labels.get("display_city_raw")
+            checkpoint_labels.get("geo_city_raw")
+            or proxy_labels.get("geo_city_raw")
+            or geo_labels.get("geo_city_raw")
+            or checkpoint_labels.get("provider_city_raw")
+            or proxy_labels.get("provider_city_raw")
+            or checkpoint_labels.get("display_city_raw")
             or proxy_labels.get("display_city_raw")
             or geo_labels.get("display_city_raw")
             or ""
@@ -2933,7 +3505,7 @@ class XHSAppBackupRestoreService:
         timeout_seconds: float = 8.0,
     ) -> dict[str, Any]:
         profile = dict(proxy or {})
-        ip = str(profile.get("ip") or "").strip()
+        ip = str(profile.get("endpoint_host") or profile.get("ip") or "").strip()
         port = int(profile.get("port") or 0) if str(profile.get("port") or "").strip() else 0
         if not ip or port <= 0:
             return {
@@ -2989,6 +3561,274 @@ class XHSAppBackupRestoreService:
         return result
 
     @classmethod
+    def _resolve_target_order_proxy_override(
+        cls,
+        target_binding: Optional[dict[str, Any]],
+        *,
+        client: Any,
+        runtime: Optional[CloudRuntime] = None,
+        target_regions: Optional[list[str]] = None,
+        target_cities: Optional[list[str]] = None,
+        require_live_exchange: bool = False,
+        unavailable_proxy: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        binding = dict(target_binding or {})
+        try:
+            order_id = int(binding.get("order_id") or 0)
+        except Exception:
+            order_id = 0
+        if order_id <= 0:
+            return {
+                "status": "failed",
+                "reason": "missing_target_proxy_order",
+                "target_binding": binding or None,
+            }
+
+        usages: list[dict[str, Any]] = []
+        try:
+            usages = cls._load_running_proxy_usages_for_runtime(runtime)
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "status": "failed",
+                "reason": "running_proxy_guard_failed",
+                "target_binding": binding or None,
+                "error": str(exc),
+            }
+
+        settings = get_settings()
+        benfu_result = cls._resolve_target_benfu_proxy_override(
+            order_id,
+            binding=binding,
+            usages=usages,
+            client=client,
+            settings=settings,
+            target_regions=target_regions,
+            target_cities=target_cities,
+            require_live_exchange=require_live_exchange,
+            unavailable_proxy=unavailable_proxy,
+        )
+        if benfu_result.get("status") == "success":
+            return benfu_result
+
+        canghai_result = cls._resolve_target_canghai_proxy_override(
+            order_id,
+            binding=binding,
+            usages=usages,
+            client=client,
+            settings=settings,
+        )
+        if canghai_result.get("status") == "success":
+            return canghai_result
+
+        return {
+            "status": "failed",
+            "reason": "target_order_proxy_unavailable",
+            "target_binding": binding or None,
+            "attempts": {
+                "benfuip": benfu_result,
+                "canghaiip": canghai_result,
+            },
+        }
+
+    @classmethod
+    def _load_running_proxy_usages_for_runtime(
+        cls,
+        runtime: Optional[CloudRuntime],
+    ) -> list[dict[str, Any]]:
+        host_api = None
+        try:
+            host_api_url = str(getattr(runtime, "host_api_url", "") or "").strip()
+            if host_api_url:
+                host_api = MoyuntengHostAPI(base_url=host_api_url, timeout=20)
+            return XHSSlotProxyBindingService.load_running_proxy_usages_sync(host_api=host_api)
+        finally:
+            if host_api is not None:
+                with contextlib.suppress(Exception):
+                    host_api.session.close()
+
+    @classmethod
+    def _resolve_target_benfu_proxy_override(
+        cls,
+        order_id: int,
+        *,
+        binding: dict[str, Any],
+        usages: list[dict[str, Any]],
+        client: Any,
+        settings: Any,
+        target_regions: Optional[list[str]] = None,
+        target_cities: Optional[list[str]] = None,
+        require_live_exchange: bool = False,
+        unavailable_proxy: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        benfu_client = None
+        target_regions = cls._normalize_geo_targets(target_regions)
+        target_cities = cls._normalize_geo_targets(target_cities)
+        unavailable_ip = str((unavailable_proxy or {}).get("ip") or "").strip()
+        exchange_meta: dict[str, Any] = {
+            "requested": bool(require_live_exchange),
+            "target_regions": target_regions,
+            "target_cities": target_cities,
+            "previous_proxy_ip": None,
+            "change_cityid": 0,
+        }
+        try:
+            benfu_client = build_benfuip_client_from_settings(settings, {"benfuip_proxy_type": "socks5"})
+            line = benfu_client.get_line(str(order_id), pt="socks5")
+            previous_proxy_ip = str(line.get("outip") or "").strip()
+            exchange_meta["previous_proxy_ip"] = previous_proxy_ip or None
+            candidate = benfu_client.line_to_proxy_candidate(line, pt="socks5")
+            if require_live_exchange:
+                change_cityid = 0
+                resolved_cityid = resolve_benfu_cityid(
+                    target_cities=target_cities,
+                    target_regions=target_regions,
+                    candidates=[candidate],
+                )
+                if resolved_cityid:
+                    change_cityid = int(resolved_cityid)
+                elif target_regions and not target_cities:
+                    region_cityids = resolve_benfu_cityids_by_region(target_regions)
+                    if region_cityids:
+                        change_cityid = int(region_cityids[0])
+                exchange_meta["change_cityid"] = change_cityid
+                exchange_result = benfu_client.change_city(str(order_id), cityid=change_cityid)
+                exchange_meta["result"] = exchange_result
+                line = benfu_client.get_line(str(order_id), pt="socks5")
+                candidate = benfu_client.line_to_proxy_candidate(line, pt="socks5")
+                exchange_meta["new_proxy_ip"] = str(line.get("outip") or candidate.get("ip") or "").strip() or None
+                if unavailable_ip and exchange_meta.get("new_proxy_ip") == unavailable_ip:
+                    exchange_meta["warning"] = "changed_line_still_matches_unavailable_proxy_ip"
+        except (BenFuIPConfigError, BenFuIPAPIError, RuntimeError, Exception) as exc:  # noqa: BLE001
+            return {
+                "status": "failed",
+                "reason": "benfuip_line_unavailable",
+                "target_binding": binding or None,
+                "error": str(exc),
+                "exchange": exchange_meta,
+            }
+        finally:
+            if benfu_client is not None:
+                with contextlib.suppress(Exception):
+                    benfu_client.close()
+
+        selected_proxy = {
+            "ip": str(candidate.get("endpoint_host") or candidate.get("ip") or "").strip(),
+            "port": int(candidate.get("port") or 0),
+            "username": str(candidate.get("username") or "").strip(),
+            "password": str(candidate.get("password") or "").strip(),
+            "type": 2,
+            "scheme": str(candidate.get("protocol") or "socks5").strip().lower() or "socks5",
+            "order_id": order_id,
+            "provider": "benfuip",
+            "public_ip": str(candidate.get("ip") or "").strip() or None,
+            "endpoint_host": str(candidate.get("endpoint_host") or candidate.get("ip") or "").strip() or None,
+            "ipid": str(candidate.get("ipid") or order_id).strip(),
+            "cityid": str(candidate.get("cityid") or "").strip() or None,
+            "provider_city": str(candidate.get("provider_city") or "").strip() or None,
+            "provider_region": str(candidate.get("provider_region") or "").strip() or None,
+        }
+        conflicts = XHSSlotProxyBindingService.filter_foreign_running_proxy_usages(
+            selected_proxy,
+            usages,
+            current_cloud_name=binding.get("device_name") or binding.get("cloud_name"),
+            current_slot_index=binding.get("slot"),
+        )
+        if conflicts:
+            return {
+                "status": "failed",
+                "reason": "target_order_still_used_by_foreign_running_cloud",
+                "target_binding": binding or None,
+                "running_usages": conflicts,
+                "message": XHSSlotProxyBindingService.describe_running_proxy_usages(conflicts),
+                "exchange": exchange_meta,
+            }
+        probe = cls._evaluate_proxy_candidate(client, selected_proxy)
+        if not probe.get("available"):
+            return {
+                "status": "failed",
+                "reason": "benfuip_target_proxy_unavailable",
+                "target_binding": binding or None,
+                "selected_proxy": selected_proxy,
+                "availability": probe,
+                "exchange": exchange_meta,
+            }
+        return {
+            "status": "success",
+            "provider": "benfuip",
+            "target_binding": binding or None,
+            "selected_proxy": selected_proxy,
+            "selected_proxy_availability": probe,
+            "exchange": exchange_meta,
+        }
+
+    @classmethod
+    def _resolve_target_canghai_proxy_override(
+        cls,
+        order_id: int,
+        *,
+        binding: dict[str, Any],
+        usages: list[dict[str, Any]],
+        client: Any,
+        settings: Any,
+    ) -> dict[str, Any]:
+        canghai_client = None
+        try:
+            canghai_client = build_canghaiip_client_from_settings(settings)
+            exchange_cid = int(getattr(settings, "CANGHAIIP_DEFAULT_CID", 30) or 30)
+            current_proxy = canghai_client.get_current_child_proxy(order_id, cid=exchange_cid)
+            if not current_proxy:
+                return {
+                    "status": "failed",
+                    "reason": "canghaiip_current_child_proxy_missing",
+                    "target_binding": binding or None,
+                }
+            selected_proxy = dict(current_proxy)
+            selected_proxy.setdefault("order_id", order_id)
+            selected_proxy.setdefault("type", 2)
+            selected_proxy.setdefault("scheme", selected_proxy.get("protocol") or "socks5")
+            conflicts = XHSSlotProxyBindingService.filter_foreign_running_proxy_usages(
+                selected_proxy,
+                usages,
+                current_cloud_name=binding.get("device_name") or binding.get("cloud_name"),
+                current_slot_index=binding.get("slot"),
+            )
+            if conflicts:
+                return {
+                    "status": "failed",
+                    "reason": "target_order_still_used_by_foreign_running_cloud",
+                    "target_binding": binding or None,
+                    "running_usages": conflicts,
+                    "message": XHSSlotProxyBindingService.describe_running_proxy_usages(conflicts),
+                }
+            probe = cls._evaluate_proxy_candidate(client, selected_proxy)
+            if not probe.get("available"):
+                return {
+                    "status": "failed",
+                    "reason": "canghaiip_target_proxy_unavailable",
+                    "target_binding": binding or None,
+                    "selected_proxy": selected_proxy,
+                    "availability": probe,
+                }
+            return {
+                "status": "success",
+                "provider": "canghaiip",
+                "target_binding": binding or None,
+                "selected_proxy": selected_proxy,
+                "selected_proxy_availability": probe,
+            }
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "status": "failed",
+                "reason": "canghaiip_target_proxy_error",
+                "target_binding": binding or None,
+                "error": str(exc),
+            }
+        finally:
+            if canghai_client is not None:
+                with contextlib.suppress(Exception):
+                    canghai_client.close()
+
+    @classmethod
     def _probe_proxy_endpoint_with_retries(
         cls,
         proxy: Optional[dict[str, Any]],
@@ -3027,7 +3867,7 @@ class XHSAppBackupRestoreService:
         timeout_seconds: float = 18.0,
     ) -> dict[str, Any]:
         profile = dict(proxy or {})
-        ip = str(profile.get('ip') or '').strip()
+        ip = str(profile.get('endpoint_host') or profile.get('ip') or '').strip()
         port = int(profile.get('port') or 0) if str(profile.get('port') or '').strip() else 0
         if not ip or port <= 0:
             return {'available': False, 'reason': 'missing_proxy_endpoint'}
@@ -3057,12 +3897,14 @@ class XHSAppBackupRestoreService:
     ) -> dict[str, Any]:
         endpoint_probe = cls._probe_proxy_endpoint_with_retries(proxy)
         runtime_probe = cls._probe_proxy_via_runtime(client, proxy)
-        available = bool(runtime_probe.get('available') or endpoint_probe.get('available'))
+        # MYT "ready" only proves the local proxy service accepted the config.
+        # It does not prove the upstream SOCKS account can reach Xiaohongshu.
+        available = bool(endpoint_probe.get('available'))
         return {
             'available': available,
             'endpoint_probe': endpoint_probe,
             'runtime_probe': runtime_probe,
-            'accepted_by': 'runtime_probe' if runtime_probe.get('available') else ('endpoint_probe' if endpoint_probe.get('available') else None),
+            'accepted_by': 'endpoint_probe' if available else None,
         }
 
     @classmethod
@@ -3087,6 +3929,7 @@ class XHSAppBackupRestoreService:
         if runtime is None:
             return None
         cloud_item = dict(getattr(runtime, "cloud_item", {}) or {})
+        runtime_order_id = str(cloud_item.get("s5User") or "").strip()
         slot_index = cloud_item.get("indexNum")
         if slot_index in (None, ""):
             slot_index = (dict(getattr(runtime, "device_payload", {}) or {})).get("target_index")
@@ -3097,10 +3940,288 @@ class XHSAppBackupRestoreService:
         if slot_index_int is None or slot_index_int <= 0:
             return None
         try:
-            binding = XHSSlotProxyBindingService.resolve_slot_order_id_from_local_artifacts(slot_index_int)
+            from app.services.register_slot_binding_service import collect_register_slot_bindings
+
+            binding = next(
+                (
+                    item
+                    for item in collect_register_slot_bindings()
+                    if int(item.get("slot") or 0) == int(slot_index_int)
+                ),
+                None,
+            )
         except Exception:
-            return None
-        return dict(binding or {}) if binding else None
+            binding = None
+        if binding:
+            result = dict(binding)
+            result["device_name"] = getattr(runtime, "cloud_name", "") or cloud_item.get("name") or result.get("device_name")
+            result["cloud_name"] = getattr(runtime, "cloud_name", "") or cloud_item.get("name") or result.get("cloud_name")
+            result["source"] = "active_slot_binding"
+            if runtime_order_id.isdigit():
+                result["runtime_proxy"] = {
+                    "ip": str(cloud_item.get("s5IP") or "").strip(),
+                    "port": str(cloud_item.get("s5Port") or "").strip(),
+                    "username": runtime_order_id,
+                    "type": str(cloud_item.get("s5Type") or "").strip(),
+                }
+                result["runtime_order_id"] = int(runtime_order_id)
+            return result
+        if runtime_order_id.isdigit():
+            try:
+                if XHSSlotProxyBindingService.is_retired_benfu_order_id(int(runtime_order_id)):
+                    return None
+            except Exception:
+                return None
+            return {
+                "slot": slot_index_int,
+                "order_id": int(runtime_order_id),
+                "device_name": getattr(runtime, "cloud_name", "") or cloud_item.get("name"),
+                "cloud_name": getattr(runtime, "cloud_name", "") or cloud_item.get("name"),
+                "source": "runtime_cloud_inventory",
+                "runtime_proxy": {
+                    "ip": str(cloud_item.get("s5IP") or "").strip(),
+                    "port": str(cloud_item.get("s5Port") or "").strip(),
+                    "username": runtime_order_id,
+                    "type": str(cloud_item.get("s5Type") or "").strip(),
+                },
+            }
+        return None
+
+    @classmethod
+    def _get_restore_proxy_assign_lock(cls, order_id: int) -> threading.Lock:
+        key = str(int(order_id))
+        with cls._RESTORE_PROXY_ASSIGN_LOCKS_GUARD:
+            lock = cls._RESTORE_PROXY_ASSIGN_LOCKS.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                cls._RESTORE_PROXY_ASSIGN_LOCKS[key] = lock
+            return lock
+
+    @classmethod
+    def _build_registration_proxy_target(cls, runtime: CloudRuntime) -> dict[str, Any]:
+        cloud_item = dict(getattr(runtime, "cloud_item", {}) or {})
+        slot = cloud_item.get("indexNum") or (dict(getattr(runtime, "device_payload", {}) or {})).get("target_index")
+        try:
+            slot_int = int(slot)
+        except Exception:
+            slot_int = None
+        target: dict[str, Any] = {
+            "device_name": runtime.cloud_name,
+            "cloud_name": runtime.cloud_name,
+            "host_ip": runtime.host_ip,
+            "api_port": int(runtime.api_port),
+            "adb_port": int(runtime.adb_port) if runtime.adb_port not in (None, "") else None,
+            "api_version": runtime.api_version or "v3",
+            "v3_bridged_mode": bool(runtime.v3_bridged_mode),
+            "host_api_url": runtime.host_api_url,
+            "cloud": {"name": runtime.cloud_name},
+        }
+        if slot_int is not None and slot_int > 0:
+            target["slot"] = slot_int
+            target["slot_index"] = slot_int
+            target["target_index"] = slot_int
+            target["cloud"]["indexNum"] = slot_int
+        return target
+
+    @classmethod
+    def _load_registration_proxy_config(cls) -> dict[str, Any]:
+        config_path = PROJECT_ROOT / "configs" / "xhs_register_backup_standard.json"
+        try:
+            payload = json.loads(config_path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        return dict((payload or {}).get("pipeline") or {})
+
+    @classmethod
+    def _build_registration_proxy_config_for_restore(
+        cls,
+        runtime: CloudRuntime,
+        target_binding: dict[str, Any],
+        *,
+        target_regions: list[str],
+        target_cities: list[str],
+        unavailable_proxy: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        order_id = str(target_binding.get("order_id") or "").strip()
+        slot = target_binding.get("slot")
+        min_download = float(
+            os.environ.get("XHS_RESTORE_PROXY_MIN_DOWNLOAD_KBPS")
+            or os.environ.get("XHS_PROXY_MIN_DOWNLOAD_KBPS")
+            or 100.0
+        )
+        allow_speedtest_fallback_raw = str(
+            os.environ.get("XHS_RESTORE_ALLOW_PROXY_FALLBACK_WITHOUT_SPEEDTEST", "false")
+        ).strip().lower()
+        allow_speedtest_fallback = allow_speedtest_fallback_raw not in {"0", "false", "no", "off"}
+        config = cls._load_registration_proxy_config()
+        exclude_proxy_ips = {
+            str(item).strip()
+            for item in config.get("exclude_proxy_ips", [])
+            if str(item).strip()
+        }
+        unavailable_ip = str((unavailable_proxy or {}).get("ip") or "").strip()
+        if unavailable_ip:
+            exclude_proxy_ips.add(unavailable_ip)
+        runtime_proxy = dict(target_binding.get("runtime_proxy") or {})
+        runtime_proxy_ip = str(runtime_proxy.get("ip") or "").strip()
+        if runtime_proxy_ip:
+            exclude_proxy_ips.add(runtime_proxy_ip)
+        require_region_match = bool(config.get("restore_proxy_require_region_match", False))
+        exchange_target_regions = list(target_regions or []) if require_region_match else []
+        exchange_target_cities = list(target_cities or []) if require_region_match else []
+        config.update(
+            {
+                "assign_proxy_before_register": True,
+                "proxy_provider": "benfuip",
+                "benfuip_proxy_type": str(config.get("benfuip_proxy_type") or "socks5").strip().lower(),
+                "benfuip_ipids": [order_id] if order_id else [],
+                "benfuip_live_exchange": True,
+                "require_new_proxy_ip": bool(unavailable_ip or runtime_proxy_ip),
+                "proxy_target_country": ["中国"],
+                "proxy_target_region": exchange_target_regions,
+                "proxy_target_city": exchange_target_cities,
+                "restore_reference_target_region": list(target_regions or []),
+                "restore_reference_target_city": list(target_cities or []),
+                "proxy_min_download_kbps": min_download,
+                "proxy_relaxed_min_download_kbps": min_download,
+                "allow_proxy_fallback_without_speedtest": allow_speedtest_fallback,
+                "proxy_auto_exchange_on_speedtest_failure": True,
+                "proxy_reuse_live_exchange_on_speedtest_failure": allow_speedtest_fallback,
+                "require_proxy_region_match": bool(
+                    require_region_match and (exchange_target_regions or exchange_target_cities)
+                ),
+                "proxy_region_match_source": "geo_preferred",
+                "allow_benfuip_geo_region_match": True,
+                "proxy_provider_geo_conflict_penalty": False,
+                "proxy_prefer_city_match": bool(exchange_target_cities),
+                "proxy_city_fallback_to_region": True,
+                "require_location_sync": False,
+                "verify_cloud_proxy_binding_after_apply": True,
+                "cloud_name": runtime.cloud_name,
+                "_current_cloud_name": runtime.cloud_name,
+                "host_api_url": runtime.host_api_url,
+                "restore_proxy_assignment": True,
+                "resume_enabled": False,
+                "log_file_path": str(
+                    PROJECT_ROOT
+                    / "run-logs"
+                    / "restore-nurture-test"
+                    / f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{sanitize_label(runtime.cloud_name, default='cloud')}_restore_proxy_assign.jsonl"
+                ),
+            }
+        )
+        try:
+            slot_int = int(slot)
+        except Exception:
+            slot_int = None
+        if slot_int is not None and slot_int > 0:
+            config["target_index"] = slot_int
+            config["_current_slot_index"] = slot_int
+        if exclude_proxy_ips:
+            config["exclude_proxy_ips"] = sorted(exclude_proxy_ips)
+        return config
+
+    @classmethod
+    def _assign_restore_proxy_with_registration_flow(
+        cls,
+        runtime: Optional[CloudRuntime],
+        target_binding: dict[str, Any],
+        *,
+        target_regions: Optional[list[str]] = None,
+        target_cities: Optional[list[str]] = None,
+        unavailable_proxy: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        if runtime is None:
+            return {"status": "skipped", "reason": "missing_runtime"}
+        try:
+            order_id = int(target_binding.get("order_id") or 0)
+        except Exception:
+            order_id = 0
+        if order_id <= 0:
+            return {"status": "skipped", "reason": "missing_target_proxy_order"}
+
+        async def _run() -> dict[str, Any]:
+            from app.services.xhs_registration_pipeline import XHSRegistrationPipeline
+
+            logs: list[dict[str, Any]] = []
+
+            async def event_callback(event: dict[str, Any]) -> None:
+                safe_event = {
+                    key: value
+                    for key, value in dict(event or {}).items()
+                    if key in {"type", "level", "message", "progress"}
+                }
+                if safe_event:
+                    logs.append(safe_event)
+
+            pipeline = XHSRegistrationPipeline(db=None, event_callback=event_callback)
+            try:
+                target = cls._build_registration_proxy_target(runtime)
+                config = cls._build_registration_proxy_config_for_restore(
+                    runtime,
+                    target_binding,
+                    target_regions=cls._normalize_geo_targets(target_regions),
+                    target_cities=cls._normalize_geo_targets(target_cities),
+                    unavailable_proxy=unavailable_proxy,
+                )
+                log_file_path = str(config.get("log_file_path") or "").strip()
+                if log_file_path:
+                    pipeline._log_file_path = Path(log_file_path)
+                if runtime.host_api_url.rstrip("/") != str(pipeline.host_api.base_url).rstrip("/"):
+                    await pipeline.host_api.close()
+                    pipeline.host_api = MoyuntengHostAPI(
+                        runtime.host_api_url,
+                        timeout=int(pipeline.host_api_config.timeout),
+                    )
+                started = time.perf_counter()
+                selected = await pipeline._assign_proxy_if_needed(target, config)
+                selected_proxy = {
+                    "ip": str(selected.get("endpoint_host") or selected.get("ip") or "").strip(),
+                    "port": int(selected.get("port") or 0),
+                    "username": str(selected.get("username") or "").strip(),
+                    "password": str(selected.get("password") or "").strip(),
+                    "type": 2,
+                    "scheme": str(selected.get("protocol") or selected.get("scheme") or "socks5").strip().lower() or "socks5",
+                    "order_id": order_id,
+                    "provider": "benfuip",
+                    "public_ip": str(selected.get("ip") or "").strip() or None,
+                    "endpoint_host": str(selected.get("endpoint_host") or selected.get("ip") or "").strip() or None,
+                    "ipid": str(selected.get("ipid") or selected.get("username") or order_id).strip(),
+                    "cityid": str(selected.get("cityid") or selected.get("exchange_cityid") or "").strip() or None,
+                    "provider_city": str(selected.get("provider_city_label") or selected.get("provider_city") or "").strip() or None,
+                    "provider_region": str(selected.get("provider_region") or selected.get("area_name") or "").strip() or None,
+                    "best_latency_seconds": selected.get("best_latency_seconds"),
+                    "best_download_kbps": selected.get("best_download_kbps"),
+                    "preferred_speed_ok": selected.get("preferred_speed_ok"),
+                    "line_health": selected.get("line_health"),
+                }
+                return {
+                    "status": "success",
+                    "provider": "benfuip",
+                    "flow": "xhs_registration_pipeline._assign_proxy_if_needed",
+                    "target_binding": dict(target_binding or {}),
+                    "selected_proxy": selected_proxy,
+                    "duration_seconds": round(time.perf_counter() - started, 3),
+                    "logs": logs[-80:],
+                    "log_file": str(pipeline._log_file_path) if pipeline._log_file_path else None,
+                }
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "status": "failed",
+                    "provider": "benfuip",
+                    "flow": "xhs_registration_pipeline._assign_proxy_if_needed",
+                    "target_binding": dict(target_binding or {}),
+                    "error": str(exc),
+                    "logs": logs[-80:],
+                    "log_file": str(pipeline._log_file_path) if pipeline._log_file_path else None,
+                }
+            finally:
+                with contextlib.suppress(Exception):
+                    await pipeline.host_api.close()
+
+        lock = cls._get_restore_proxy_assign_lock(order_id)
+        with lock:
+            return asyncio.run(_run())
 
     @classmethod
     def _build_same_city_proxy_override(
@@ -3108,6 +4229,7 @@ class XHSAppBackupRestoreService:
         manifest: Optional[dict[str, Any]],
         *,
         client: Any,
+        runtime: Optional[CloudRuntime] = None,
         unavailable_proxy: Optional[dict[str, Any]],
         exchange_binding: Optional[dict[str, Any]] = None,
         location_binding: Optional[dict[str, Any]] = None,
@@ -3158,10 +4280,12 @@ class XHSAppBackupRestoreService:
                     current_proxy = canghai_client.get_current_child_proxy(order_id, cid=exchange_cid)
                     guarded_proxy = dict(current_proxy or proxy)
                     guarded_proxy.setdefault('order_id', order_id)
-                    usages = XHSSlotProxyBindingService.load_running_proxy_usages_sync()
+                    usages = cls._load_running_proxy_usages_for_runtime(runtime)
                     conflicts = XHSSlotProxyBindingService.filter_foreign_running_proxy_usages(
                         guarded_proxy,
                         usages,
+                        current_cloud_name=binding.get("device_name") or binding.get("cloud_name"),
+                        current_slot_index=binding.get("slot"),
                     )
                 except Exception as exc:  # noqa: BLE001
                     return {
@@ -3282,6 +4406,9 @@ class XHSAppBackupRestoreService:
         runtime: Optional[CloudRuntime],
         client: Any,
         explicit_proxy_override: Optional[dict[str, Any]] = None,
+        proxy_target_regions: Optional[list[str]] = None,
+        proxy_target_cities: Optional[list[str]] = None,
+        trust_explicit_proxy_override: bool = False,
     ) -> dict[str, Any]:
         source_manifest = dict(manifest or {})
         explicit = dict(explicit_proxy_override or {})
@@ -3290,20 +4417,59 @@ class XHSAppBackupRestoreService:
         live_proxy_profile = dict(source_manifest.get("live_proxy_profile") or {})
         live_proxy = dict(live_proxy_profile.get("proxy") or {})
         host_proxy = dict((source_manifest.get("myt_device_profile") or {}).get("proxy") or {})
-        candidate = explicit if explicit.get("ip") and explicit.get("port") else live_proxy if live_proxy.get("ip") and live_proxy.get("port") else host_proxy
+        explicit_has_proxy = bool(explicit.get("ip") and explicit.get("port"))
+        candidate = explicit if explicit_has_proxy else live_proxy if live_proxy.get("ip") and live_proxy.get("port") else host_proxy
         source_order_id = int(source_binding.get("order_id") or 0) if source_binding else 0
         target_order_id = int(target_binding.get("order_id") or 0) if target_binding else 0
         source_slot = int(source_binding.get("slot") or 0) if source_binding and source_binding.get("slot") not in (None, "") else 0
         target_slot = int(target_binding.get("slot") or 0) if target_binding and target_binding.get("slot") not in (None, "") else 0
+        source_location = (
+            cls._resolve_source_proxy_location(source_manifest, candidate, binding=source_binding)
+            if candidate
+            else {}
+        )
+        explicit_target_regions = cls._normalize_geo_targets(proxy_target_regions)
+        explicit_target_cities = cls._normalize_geo_targets(proxy_target_cities)
+        target_regions = list(explicit_target_regions)
+        target_cities = list(explicit_target_cities)
+        if not target_regions and source_location.get("effective_region_raw"):
+            target_regions = [str(source_location.get("effective_region_raw") or "").strip()]
+        if not target_cities and source_location.get("effective_city_raw"):
+            target_cities = [str(source_location.get("effective_city_raw") or "").strip()]
+        source_provider_city = str(
+            ((source_location.get("checkpoint_labels") or {}).get("provider_city_raw") if isinstance(source_location.get("checkpoint_labels"), dict) else "")
+            or ((source_location.get("proxy_labels") or {}).get("provider_city_raw") if isinstance(source_location.get("proxy_labels"), dict) else "")
+            or ""
+        ).strip()
+        source_provider_city_norm = cls._normalize_geo_label(source_provider_city)
+        resolved_target_cities: list[str] = []
+        for city in target_cities:
+            city_text = str(city or "").strip()
+            if not city_text:
+                continue
+            city_norm = cls._normalize_geo_label(city_text)
+            if (
+                source_provider_city
+                and city_norm
+                and source_provider_city_norm
+                and city_norm != source_provider_city_norm
+            ):
+                continue
+            resolved_target_cities.append(city_text)
+        target_cities = resolved_target_cities
         rebind_to_target_slot = (
-            not explicit.get("ip")
-            and not explicit.get("port")
-            and target_order_id > 0
+            target_order_id > 0
             and (
                 source_order_id <= 0
                 or source_order_id != target_order_id
                 or (source_slot > 0 and target_slot > 0 and source_slot != target_slot)
             )
+        )
+        explicit_username = str(explicit.get("username") or "").strip()
+        explicit_matches_target_order = bool(
+            explicit_has_proxy
+            and target_order_id > 0
+            and explicit_username == str(target_order_id)
         )
         plan = {
             "selected_proxy": None,
@@ -3313,23 +4479,224 @@ class XHSAppBackupRestoreService:
             "fallback": None,
             "source_binding": source_binding or None,
             "target_binding": target_binding or None,
+            "source_geo": source_location or None,
+            "proxy_target_regions": target_regions,
+            "proxy_target_cities": target_cities,
+            "explicit_proxy_target_regions": explicit_target_regions,
+            "explicit_proxy_target_cities": explicit_target_cities,
             "rebind_to_target_slot": rebind_to_target_slot,
+            "explicit_proxy_ignored_for_target_rebind": bool(explicit_has_proxy and rebind_to_target_slot),
+            "explicit_proxy_matches_target_order": explicit_matches_target_order,
+            "trust_explicit_proxy_override": bool(trust_explicit_proxy_override),
         }
+        if explicit_has_proxy and trust_explicit_proxy_override:
+            probe = cls._evaluate_proxy_candidate(client, explicit)
+            plan["original_proxy_check"] = probe
+            if probe.get("available"):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": explicit,
+                    "selected_source": "trusted_explicit_proxy_override",
+                    "rebind_to_target_slot": False,
+                    "explicit_proxy_ignored_for_target_rebind": False,
+                })
+                return plan
+            replacement_binding = target_binding or source_binding
+            if replacement_binding and (target_regions or target_cities):
+                registration_override = cls._assign_restore_proxy_with_registration_flow(
+                    runtime,
+                    replacement_binding,
+                    target_regions=target_regions,
+                    target_cities=target_cities,
+                    unavailable_proxy=explicit,
+                )
+                plan["target_registration_proxy_assignment"] = registration_override
+                if registration_override.get("status") == "success" and isinstance(
+                    registration_override.get("selected_proxy"),
+                    dict,
+                ):
+                    plan.update({
+                        "status": "success",
+                        "selected_proxy": dict(registration_override.get("selected_proxy") or {}),
+                        "selected_source": "target_order_registration_proxy_flow",
+                        "rebind_to_target_slot": False,
+                        "explicit_proxy_ignored_for_target_rebind": False,
+                    })
+                    return plan
+            plan.update({
+                "status": "failed",
+                "reason": "trusted_explicit_proxy_override_unavailable",
+            })
+            return plan
+        if explicit_has_proxy and not explicit_target_cities:
+            explicit_username_matches_source = bool(
+                source_order_id > 0 and explicit_username == str(source_order_id)
+            )
+            if explicit_username_matches_source:
+                probe = cls._evaluate_proxy_candidate(client, explicit)
+                plan["original_proxy_check"] = probe
+                if probe.get("available"):
+                    plan.update({
+                        "status": "success",
+                        "selected_proxy": explicit,
+                        "selected_source": "explicit_source_order_same_region_proxy",
+                        "rebind_to_target_slot": False,
+                        "explicit_proxy_ignored_for_target_rebind": False,
+                    })
+                    return plan
+                plan.update({
+                    "status": "failed",
+                    "reason": "explicit_source_order_same_region_proxy_unavailable",
+                })
+                return plan
+        if explicit_matches_target_order:
+            probe = cls._evaluate_proxy_candidate(client, explicit)
+            plan["original_proxy_check"] = probe
+            if probe.get("available"):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": explicit,
+                    "selected_source": "explicit_target_order_proxy_locked",
+                    "rebind_to_target_slot": False,
+                    "explicit_proxy_ignored_for_target_rebind": False,
+                })
+                return plan
+            plan.update({
+                "status": "failed",
+                "reason": "explicit_target_order_proxy_unavailable",
+            })
+            return plan
+        if rebind_to_target_slot:
+            registration_override = cls._assign_restore_proxy_with_registration_flow(
+                runtime,
+                target_binding,
+                target_regions=target_regions,
+                target_cities=target_cities,
+                unavailable_proxy=candidate,
+            )
+            plan["target_registration_proxy_assignment"] = registration_override
+            if registration_override.get("status") == "success" and isinstance(registration_override.get("selected_proxy"), dict):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": dict(registration_override.get("selected_proxy") or {}),
+                    "selected_source": "target_slot_registration_proxy_flow",
+                })
+                return plan
+            target_override = cls._resolve_target_order_proxy_override(
+                target_binding,
+                client=client,
+                runtime=runtime,
+                target_regions=target_regions,
+                target_cities=target_cities,
+                require_live_exchange=bool(target_regions or target_cities),
+                unavailable_proxy=candidate,
+            )
+            plan["target_order_override"] = target_override
+            if target_override.get("status") == "success" and isinstance(target_override.get("selected_proxy"), dict):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": dict(target_override.get("selected_proxy") or {}),
+                    "selected_source": "target_slot_order_proxy",
+                })
+                return plan
+            plan.update({
+                "status": "failed",
+                "reason": "target_slot_order_proxy_unavailable",
+            })
+            return plan
+        if target_order_id > 0 and (explicit_target_regions or explicit_target_cities):
+            registration_override = cls._assign_restore_proxy_with_registration_flow(
+                runtime,
+                target_binding or source_binding,
+                target_regions=target_regions,
+                target_cities=target_cities,
+                unavailable_proxy=candidate,
+            )
+            plan["target_registration_proxy_assignment"] = registration_override
+            if registration_override.get("status") == "success" and isinstance(registration_override.get("selected_proxy"), dict):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": dict(registration_override.get("selected_proxy") or {}),
+                    "selected_source": "target_order_registration_proxy_flow",
+                })
+                return plan
+            target_override = cls._resolve_target_order_proxy_override(
+                target_binding or source_binding,
+                client=client,
+                runtime=runtime,
+                target_regions=target_regions,
+                target_cities=target_cities,
+                require_live_exchange=True,
+                unavailable_proxy=candidate,
+            )
+            plan["target_order_override"] = target_override
+            if target_override.get("status") == "success" and isinstance(target_override.get("selected_proxy"), dict):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": dict(target_override.get("selected_proxy") or {}),
+                    "selected_source": "target_order_live_exchange",
+                })
+                return plan
+            plan.update({
+                "status": "failed",
+                "reason": "target_order_live_exchange_unavailable",
+            })
+            return plan
         if not candidate:
             plan.update({"status": "skipped", "reason": "missing_source_proxy"})
             return plan
         probe = cls._evaluate_proxy_candidate(client, candidate)
         plan["original_proxy_check"] = probe
-        if probe.get("available") and not rebind_to_target_slot:
+        if probe.get("available"):
             plan.update({
                 "status": "success",
                 "selected_proxy": candidate,
-                "selected_source": "original_proxy",
+                "selected_source": (
+                    "explicit_proxy_override"
+                    if explicit.get("ip") and explicit.get("port")
+                    else "original_proxy_target_runtime_ready"
+                    if rebind_to_target_slot
+                    else "original_proxy"
+                ),
             })
             return plan
+        if target_order_id > 0:
+            registration_override = cls._assign_restore_proxy_with_registration_flow(
+                runtime,
+                target_binding or source_binding,
+                target_regions=target_regions,
+                target_cities=target_cities,
+                unavailable_proxy=candidate,
+            )
+            plan["target_registration_proxy_assignment"] = registration_override
+            if registration_override.get("status") == "success" and isinstance(registration_override.get("selected_proxy"), dict):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": dict(registration_override.get("selected_proxy") or {}),
+                    "selected_source": "target_order_registration_proxy_flow",
+                })
+                return plan
+            target_override = cls._resolve_target_order_proxy_override(
+                target_binding or source_binding,
+                client=client,
+                runtime=runtime,
+                target_regions=target_regions,
+                target_cities=target_cities,
+                require_live_exchange=True,
+                unavailable_proxy=candidate,
+            )
+            plan["target_order_override"] = target_override
+            if target_override.get("status") == "success" and isinstance(target_override.get("selected_proxy"), dict):
+                plan.update({
+                    "status": "success",
+                    "selected_proxy": dict(target_override.get("selected_proxy") or {}),
+                    "selected_source": "target_order_live_exchange",
+                })
+                return plan
         fallback = cls._build_same_city_proxy_override(
             source_manifest,
             client=client,
+            runtime=runtime,
             unavailable_proxy=candidate,
             exchange_binding=target_binding if rebind_to_target_slot else None,
             location_binding=source_binding,
@@ -3360,17 +4727,36 @@ class XHSAppBackupRestoreService:
         selected_source = str(plan.get("selected_source") or "").strip().lower()
         if selected_source == "source_proxy":
             return compare
-        if fallback.get("status") != "success" and selected_source not in {"same_city_fallback", "same_region_fallback"}:
+        if selected_source in {"explicit_proxy_override", "trusted_explicit_proxy_override"}:
+            match_scope = "explicit"
+        elif selected_source == "explicit_target_order_proxy_locked":
+            match_scope = selected_source
+        elif selected_source == "explicit_source_order_same_region_proxy":
+            match_scope = "region"
+        elif selected_source in {
+            "target_slot_order_proxy",
+            "target_order_live_exchange",
+            "target_slot_registration_proxy_flow",
+            "target_order_registration_proxy_flow",
+        }:
+            match_scope = selected_source
+        elif fallback.get("status") != "success" and selected_source not in {
+                    "same_city_fallback",
+                    "same_region_fallback",
+                    "target_slot_same_city_fallback",
+                    "explicit_source_order_same_region_proxy",
+                }:
             return compare
-        match_scope = str(fallback.get("selected_proxy_match_scope") or "").strip().lower()
-        if match_scope not in {"city", "region"}:
-            match_scope = "city" if "city" in selected_source else "region" if "region" in selected_source else "fallback"
+        else:
+            match_scope = str(fallback.get("selected_proxy_match_scope") or "").strip().lower()
+            if match_scope not in {"city", "region", "target_slot_order"}:
+                match_scope = "city" if "city" in selected_source else "region" if "region" in selected_source else "fallback"
         blocking = dict(compare.get("blocking_mismatches") or {})
         if not blocking.get("proxy"):
             return compare
         warnings = dict(compare.get("warnings") or {})
         warnings["proxy_fallback"] = {
-            "summary": "原代理不可用，已自动切到当前可用的同城/同省代理；已放宽 strict clone 中的代理精确匹配。",
+            "summary": "恢复时使用了明确指定的新出口；已放宽 strict clone 中的代理精确匹配。",
             "match_scope": match_scope,
             "selected_source": selected_source or "fallback",
             "source_geo": fallback.get("source_geo") or {},
@@ -3381,6 +4767,85 @@ class XHSAppBackupRestoreService:
         compare["warnings"] = warnings
         compare["exact_match"] = not bool(blocking)
         return compare
+
+    @classmethod
+    def _relax_strict_compare_for_target_runtime_rebind(
+        cls,
+        strict_compare: Optional[dict[str, Any]],
+        proxy_restore_plan: Optional[dict[str, Any]],
+        overlay_apply: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        compare = dict(strict_compare or {})
+        plan = dict(proxy_restore_plan or {})
+        selected_source = str(plan.get("selected_source") or "").strip().lower()
+        if not (
+            plan.get("rebind_to_target_slot")
+            or selected_source in {
+                "target_slot_order_proxy",
+                "target_order_live_exchange",
+                "target_slot_same_city_fallback",
+                "target_slot_registration_proxy_flow",
+                "target_order_registration_proxy_flow",
+                "explicit_proxy_override",
+            }
+        ):
+            return compare
+
+        blocking = dict(compare.get("blocking_mismatches") or {})
+        overlay_blocking = dict(blocking.get("device_overlay") or {})
+        relaxed_overlay = {
+            field: overlay_blocking.pop(field)
+            for field in TARGET_RUNTIME_REBIND_OVERLAY_FIELDS
+            if field in overlay_blocking
+        }
+        if not relaxed_overlay:
+            return compare
+
+        if overlay_blocking:
+            blocking["device_overlay"] = overlay_blocking
+        else:
+            blocking.pop("device_overlay", None)
+
+        warnings = dict(compare.get("warnings") or {})
+        warnings["target_runtime_rebind_overlay"] = {
+            "summary": "恢复时已切到目标坑位/目标订单运行信息，运营商字段按目标运行环境记录，不再要求和来源备份完全一致。",
+            "relaxed_fields": relaxed_overlay,
+            "selected_proxy_source": selected_source or None,
+            "overlay_apply": dict(overlay_apply or {}),
+        }
+        compare["blocking_mismatches"] = blocking
+        compare["warnings"] = warnings
+        compare["exact_match"] = not bool(blocking)
+        return compare
+
+    @classmethod
+    def _apply_final_strict_clone_overlay(
+        cls,
+        runtime: CloudRuntime,
+        local_manifest: dict[str, Any],
+        *,
+        client: Any,
+        enabled: bool,
+    ) -> dict[str, Any]:
+        if not enabled:
+            return {"skipped": True, "reason": "strict_clone_disabled"}
+        if not dict((local_manifest or {}).get("device_overlay") or {}):
+            return {"skipped": True, "reason": "missing_device_overlay"}
+
+        result = cls._apply_manifest_device_info(
+            runtime,
+            local_manifest,
+            client=client,
+            apply_native_device_info=False,
+            apply_explicit_overlay=True,
+            apply_host_model=False,
+            apply_proxy=False,
+            allow_v3_overlay_without_native_payload=True,
+        )
+        result["phase"] = "final_strict_clone_overlay"
+        with contextlib.suppress(Exception):
+            cls._shell(client, "sync >/dev/null 2>&1 || true")
+        return result
 
     @classmethod
     def _extract_device_info_backup_payload(cls, result: Any) -> str:
@@ -3536,6 +5001,7 @@ class XHSAppBackupRestoreService:
             if model_path and apply_model:
                 try:
                     resolved_model = model_path
+                    online_model: dict[str, Any] = {}
                     try:
                         local_models = asyncio.run(host_api.list_local_phone_models())
                         local_model_items = host_api.extract_items(local_models)
@@ -3558,6 +5024,31 @@ class XHSAppBackupRestoreService:
                     except Exception as exc:  # noqa: BLE001
                         results["resolve_model_error"] = str(exc)
 
+                    normalized_requested_base = model_path.upper().split("_", 1)[0]
+                    if resolved_model == model_path:
+                        try:
+                            online_models = asyncio.run(host_api.list_online_phone_models())
+                            online_model_items = host_api.extract_items(online_models)
+                            online_candidates = [
+                                item
+                                for item in online_model_items
+                                if str(item.get("name") or "").strip().upper() == normalized_requested_base
+                            ]
+                            if online_candidates:
+                                online_candidates = sorted(
+                                    online_candidates,
+                                    key=lambda item: int(item.get("currentVersion") or item.get("version") or 0),
+                                    reverse=True,
+                                )
+                                online_model = dict(online_candidates[0])
+                                results["resolved_online_model"] = {
+                                    "id": str(online_model.get("id") or "").strip(),
+                                    "name": str(online_model.get("name") or "").strip(),
+                                    "currentVersion": str(online_model.get("currentVersion") or "").strip(),
+                                }
+                        except Exception as exc:  # noqa: BLE001
+                            results["resolve_online_model_error"] = str(exc)
+
                     current_model_path = str((runtime.cloud_item or {}).get("modelPath") or "").strip()
                     normalized_current_model = current_model_path.upper().split("_", 1)[0]
                     normalized_requested_model = model_path.upper().split("_", 1)[0]
@@ -3571,7 +5062,18 @@ class XHSAppBackupRestoreService:
                             "current_model_path": current_model_path,
                         }
                     else:
-                        model_result = asyncio.run(host_api.switch_android_model(runtime.cloud_name, local_model=resolved_model))
+                        if online_model.get("id"):
+                            model_result = asyncio.run(
+                                host_api.switch_android_model(
+                                    runtime.cloud_name,
+                                    model_id=str(online_model.get("id") or ""),
+                                    model_name=str(online_model.get("name") or "") or None,
+                                )
+                            )
+                            results["model_switch_source"] = "online_model_id"
+                        else:
+                            model_result = asyncio.run(host_api.switch_android_model(runtime.cloud_name, local_model=resolved_model))
+                            results["model_switch_source"] = "local_model"
                         results["model"] = model_result
                         if host_api.is_success(model_result):
                             results["applied"] = True
@@ -3809,6 +5311,7 @@ class XHSAppBackupRestoreService:
                 seen_urls.add(url)
                 try:
                     local_size = 0
+                    digest = hashlib.sha256()
                     with session.get(url, timeout=max(getattr(client, "timeout", 30), 30), stream=True) as response:
                         response.raise_for_status()
                         with temp_path.open("wb") as file_obj:
@@ -3816,13 +5319,18 @@ class XHSAppBackupRestoreService:
                                 if not chunk:
                                     continue
                                 file_obj.write(chunk)
+                                digest.update(chunk)
                                 local_size += len(chunk)
                     if expected_size is not None and local_size != int(expected_size):
                         raise RuntimeError(
                             f"下载后本地文件大小不匹配: expected={expected_size} actual={local_size}"
                         )
                     temp_path.replace(local_path)
-                    return {"method": "http.stream", "local_size_bytes": local_size}
+                    return {
+                        "method": "http.stream",
+                        "local_size_bytes": local_size,
+                        "sha256": digest.hexdigest(),
+                    }
                 except Exception as exc:  # noqa: BLE001
                     errors.append(f"{url} 下载失败: {exc}")
                     try:
@@ -3832,12 +5340,17 @@ class XHSAppBackupRestoreService:
 
         try:
             content = client.download_file(remote_path)
+            digest = hashlib.sha256(content).hexdigest()
             temp_path.write_bytes(content)
             local_size = temp_path.stat().st_size
             if expected_size is not None and local_size != int(expected_size):
                 raise RuntimeError(f"下载后本地文件大小不匹配: expected={expected_size} actual={local_size}")
             temp_path.replace(local_path)
-            return {"method": "client.download_file", "local_size_bytes": local_size}
+            return {
+                "method": "client.download_file",
+                "local_size_bytes": local_size,
+                "sha256": digest,
+            }
         except Exception as exc:  # noqa: BLE001
             errors.append(f"client.download_file 下载失败: {exc}")
             try:
@@ -3873,6 +5386,7 @@ class XHSAppBackupRestoreService:
             raise RuntimeError(f"本地归档为空或不可读: {local_archive}")
 
         missing_entries: list[str] = []
+        tolerated_missing_entries: list[str] = []
         if str(profile or "").lower() != "full":
             expected_entries = {
                 cls._normalize_archive_entry(path)
@@ -3880,17 +5394,22 @@ class XHSAppBackupRestoreService:
                 if str(path or "").strip()
             }
             missing_entries = sorted(entry for entry in expected_entries if entry and entry not in file_entries)
-            if missing_entries:
+            tolerated_missing_entries = [entry for entry in missing_entries if cls._is_volatile_state_path(entry)]
+            blocking_missing_entries = [
+                entry for entry in missing_entries if entry not in set(tolerated_missing_entries)
+            ]
+            if blocking_missing_entries:
                 raise RuntimeError(
                     "本地归档缺少关键账号文件: "
-                    + ", ".join(missing_entries[:8])
-                    + (" ..." if len(missing_entries) > 8 else "")
+                    + ", ".join(blocking_missing_entries[:8])
+                    + (" ..." if len(blocking_missing_entries) > 8 else "")
                 )
         return {
             "valid": True,
             "file_entry_count": file_count,
             "sample_entries": sample_entries,
             "missing_expected_entries": missing_entries,
+            "tolerated_missing_entries": tolerated_missing_entries,
         }
 
     @classmethod
@@ -4155,18 +5674,15 @@ class XHSAppBackupRestoreService:
         adb_bin = shutil.which("adb")
         if adb_endpoint and adb_bin:
             try:
-                connect = subprocess.run(
-                    [adb_bin, "connect", adb_endpoint],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                logger.info("ADB connect {} -> {}", adb_endpoint, (connect.stdout or connect.stderr).strip())
+                adb_ready = cls._wait_adb_endpoint_ready(adb_bin, adb_endpoint)
+                logger.info("ADB ready before archive upload: {}", adb_ready)
                 push = subprocess.run(
                     [adb_bin, "-s", adb_endpoint, "push", str(local_path), upload_remote_path],
                     capture_output=True,
                     text=True,
                     check=False,
+                    timeout=max(int(getattr(client, "timeout", 30) or 30), 30),
+                    env=cls._adb_environment(),
                 )
                 if push.returncode != 0:
                     raise RuntimeError(push.stderr.strip() or push.stdout.strip() or "adb push failed")
@@ -4228,6 +5744,7 @@ class XHSAppBackupRestoreService:
                 cls._stop_package(client)
                 cls._shell(client, "sync >/dev/null 2>&1 || true")
 
+            plan = cls._refresh_backup_plan_before_archive(client, plan)
             cls._build_remote_archive(client, plan=plan, remote_dir=remote_dir, remote_archive=remote_archive)
             archive_size_bytes = cls._remote_file_size(client, remote_archive) or 0
 
@@ -4269,6 +5786,10 @@ class XHSAppBackupRestoreService:
                     cls._start_package(client)
                 except Exception:
                     pass
+            try:
+                cls._set_root_permission(client, False)
+            except Exception:
+                pass
             try:
                 client.close()
             except Exception:
@@ -4320,9 +5841,13 @@ class XHSAppBackupRestoreService:
                     "type": int(live_proxy_profile["proxy"].get("type") or 2),
                 }
                 myt_device_profile["proxy_source"] = "live_runtime_proxy_status"
-            package_profile = cls._capture_package_profile(client)
+            try:
+                package_dump = cls._shell(client, f"dumpsys package {cls._quote(XHS_PACKAGE)} 2>/dev/null || true")
+            except Exception:
+                package_dump = None
+            package_profile = cls._capture_package_profile(client, package_dump=package_dump)
             environment_profile = cls._capture_environment_profile(client, runtime)
-            runtime_permission_state = cls._capture_runtime_permission_state(client)
+            runtime_permission_state = cls._capture_runtime_permission_state(client, package_dump=package_dump)
             device_info_backup = cls._capture_device_info_backup(client)
             device_overlay = cls._capture_explicit_device_overlay(client)
             strict_clone_readiness = cls._build_strict_clone_readiness(
@@ -4367,6 +5892,7 @@ class XHSAppBackupRestoreService:
                     source_xhs_snapshot,
                     package_running=app_was_running,
                 ),
+                package_running_before=app_was_running,
             )
             validation_failure = cls._runtime_validation_failure_reason(
                 source_runtime_validation,
@@ -4403,6 +5929,7 @@ class XHSAppBackupRestoreService:
                 cls._stop_package(client)
                 cls._shell(client, "sync >/dev/null 2>&1 || true")
 
+            plan = cls._refresh_backup_plan_before_archive(client, plan)
             cls._build_remote_archive(client, plan=plan, remote_dir=remote_dir, remote_archive=remote_archive)
             remote_size = cls._remote_file_size(client, remote_archive)
             if not remote_size or int(remote_size) <= 0:
@@ -4462,7 +5989,7 @@ class XHSAppBackupRestoreService:
                 "archive_local_path": str(local_archive),
                 "archive_name": local_archive.name,
                 "archive_size_bytes": local_archive.stat().st_size,
-                "archive_sha256": sha256_file(local_archive),
+                "archive_sha256": download_result.get("sha256") or sha256_file(local_archive),
                 "remote_archive_size_bytes": remote_size,
                 "download": download_result,
                 "archive_validation": archive_validation,
@@ -4491,12 +6018,24 @@ class XHSAppBackupRestoreService:
                 backup_warnings.extend(list(strict_clone_readiness.get("warnings") or []))
             if strict_clone and not strict_clone_readiness.get("ready"):
                 backup_warnings.append(strict_clone_readiness.get("summary") or "严格同构备份字段不完整")
+            if plan.get("skipped_volatile_paths"):
+                backup_warnings.append(
+                    "备份前跳过易变运行态文件: "
+                    + ", ".join(list(plan.get("skipped_volatile_paths") or [])[:6])
+                    + (" ..." if len(list(plan.get("skipped_volatile_paths") or [])) > 6 else "")
+                )
+            if archive_validation.get("tolerated_missing_entries"):
+                backup_warnings.append(
+                    "归档校验已容忍易变运行态文件缺失: "
+                    + ", ".join(list(archive_validation.get("tolerated_missing_entries") or [])[:6])
+                    + (" ..." if len(list(archive_validation.get("tolerated_missing_entries") or [])) > 6 else "")
+                )
             if backup_warnings:
                 result["warnings"] = backup_warnings
-            local_manifest.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-            result["manifest_local_path"] = str(local_manifest)
             backup_root_cleanup = cls._set_root_permission(client, False)
             result["post_backup_root_cleanup"] = backup_root_cleanup
+            result["manifest_local_path"] = str(local_manifest)
+            local_manifest.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
             return result
         finally:
             try:
@@ -4530,6 +6069,9 @@ class XHSAppBackupRestoreService:
         apply_host_model: bool = False,
         allow_identity_mismatch: bool = False,
         proxy_override: Optional[dict[str, Any]] = None,
+        proxy_target_regions: Optional[list[str]] = None,
+        proxy_target_cities: Optional[list[str]] = None,
+        trust_proxy_override: bool = False,
         strict_clone: bool = True,
         timeout_seconds: int = 120,
         restore_mode: str = "fast-safe",
@@ -4651,10 +6193,13 @@ class XHSAppBackupRestoreService:
                 runtime=runtime,
                 client=client,
                 explicit_proxy_override=proxy_override,
+                proxy_target_regions=proxy_target_regions,
+                proxy_target_cities=proxy_target_cities,
+                trust_explicit_proxy_override=bool(trust_proxy_override),
             )
             if proxy_restore_plan.get("status") == "failed":
                 raise RuntimeError(
-                    "原代理不可用，且未能自动切到同市可用代理，已中止恢复: "
+                    "原代理不可用，且未能自动切到同省新代理，已中止恢复: "
                     + json.dumps(proxy_restore_plan, ensure_ascii=False)
                 )
             effective_proxy_override = dict(proxy_restore_plan.get("selected_proxy") or {})
@@ -4675,7 +6220,12 @@ class XHSAppBackupRestoreService:
             if pre_restore_host_profile_apply.get("model"):
                 with contextlib.suppress(Exception):
                     client.close()
-                runtime = cls._wait_runtime_command_ready(runtime, timeout_seconds=180, interval_seconds=3.0)
+                runtime = cls._wait_runtime_command_ready(
+                    runtime,
+                    timeout_seconds=180,
+                    interval_seconds=3.0,
+                    stable_successes_required=2,
+                )
                 runtime_rebound = {
                     "refreshed": True,
                     "host_ip": runtime.host_ip,
@@ -4718,12 +6268,48 @@ class XHSAppBackupRestoreService:
                 "applied": False,
                 "reason": "strict_clone_disabled",
             }
+            post_profile_runtime_refresh = {
+                "refreshed": False,
+                "reason": "not_needed",
+            }
+            if pre_restore_device_profile_apply.get("applied") or display_profile_apply.get("applied"):
+                runtime, client, post_profile_runtime_refresh = cls._refresh_client_after_runtime_changes(
+                    runtime,
+                    client,
+                    timeout_seconds=timeout_seconds,
+                    wait_timeout_seconds=120,
+                )
+                cls._ensure_root_permission(client)
+                if stop_app:
+                    with contextlib.suppress(Exception):
+                        cls._stop_package(client)
+                        cls._shell(client, "sync >/dev/null 2>&1 || true")
 
+            runtime = cls._wait_runtime_command_ready(
+                runtime,
+                timeout_seconds=120,
+                interval_seconds=2.0,
+                stable_successes_required=2,
+            )
+            with contextlib.suppress(Exception):
+                client.close()
+            client = cls._client(runtime, timeout_seconds=timeout_seconds)
+            cls._ensure_root_permission(client)
+            if stop_app:
+                with contextlib.suppress(Exception):
+                    cls._stop_package(client)
+                    cls._shell(client, "sync >/dev/null 2>&1 || true")
+
+            upload_adb_endpoint = (
+                f"{runtime.host_ip}:{runtime.adb_port}"
+                if runtime.host_ip and runtime.adb_port
+                else adb_endpoint
+            )
             upload_result = cls._upload_archive(
                 client,
                 archive_path,
                 remote_archive,
-                adb_endpoint=adb_endpoint,
+                adb_endpoint=upload_adb_endpoint,
             )
             uploaded_remote_archive = str(upload_result.get("remote_path") or remote_archive)
             app_uid = cls._resolve_app_uid(client)
@@ -4781,7 +6367,26 @@ class XHSAppBackupRestoreService:
                 include_external=bool(local_manifest.get("include_external")),
             )
             if not restored_private_root and not restored_external_root:
-                raise RuntimeError("恢复完成后仍未检测到小红书数据目录")
+                # 解压私有数据后，部分 v3 云机会短暂重启设备接口。旧 client
+                # 此时只会得到 connection refused，不能据此判定号档没有恢复。
+                # 固定等待同一坑位恢复并重建连接，再做一次目录校验。
+                runtime = cls._wait_runtime_command_ready(
+                    runtime,
+                    timeout_seconds=120,
+                    interval_seconds=2.0,
+                    stable_successes_required=2,
+                )
+                with contextlib.suppress(Exception):
+                    client.close()
+                client = cls._client(runtime, timeout_seconds=timeout_seconds)
+                cls._ensure_root_permission(client)
+                restored_private_root = cls._resolve_private_root(client)
+                restored_external_root = cls._resolve_external_root(
+                    client,
+                    include_external=bool(local_manifest.get("include_external")),
+                )
+                if not restored_private_root and not restored_external_root:
+                    raise RuntimeError("恢复完成且设备接口已稳定，但仍未检测到小红书数据目录")
 
             if resolved_restore_mode == "fast-safe":
                 restore_verification = cls._verify_restored_payload_fast(
@@ -5047,23 +6652,38 @@ class XHSAppBackupRestoreService:
                     launch_if_needed=False,
                 )
 
-            strict_clone_compare = (
-                cls._relax_strict_compare_for_proxy_fallback(
-                    cls._build_strict_clone_compare(
-                        source_manifest=local_manifest,
-                        runtime=runtime,
-                        client=client,
+            final_strict_clone_overlay_apply = cls._apply_final_strict_clone_overlay(
+                runtime,
+                local_manifest,
+                client=client,
+                enabled=bool(effective_strict_clone),
+            )
+            if effective_strict_clone:
+                strict_clone_compare = cls._build_strict_clone_compare(
+                    source_manifest=local_manifest,
+                    runtime=runtime,
+                    client=client,
+                    target_package_profile=target_package_profile,
+                    target_runtime_permission_state=dict(
+                        (runtime_permission_restore or {}).get("verification") or {}
                     ),
+                )
+                strict_clone_compare = cls._relax_strict_compare_for_proxy_fallback(
+                    strict_clone_compare,
                     proxy_restore_plan,
                 )
-                if effective_strict_clone
-                else {
+                strict_clone_compare = cls._relax_strict_compare_for_target_runtime_rebind(
+                    strict_clone_compare,
+                    proxy_restore_plan,
+                    overlay_apply=pre_restore_overlay_apply,
+                )
+            else:
+                strict_clone_compare = {
                     "exact_match": None,
                     "blocking_mismatches": {},
                     "warnings": {},
                     "summary": "strict_clone 未启用，已跳过严格同构比对。",
                 }
-            )
             serial_locked = dict(
                 ((pre_restore_overlay_apply or {}).get("device_overlay") or {}).get("serial_locked") or {}
             )
@@ -5137,7 +6757,9 @@ class XHSAppBackupRestoreService:
                 ),
                 "pre_restore_device_profile_apply": pre_restore_device_profile_apply,
                 "display_profile_apply": display_profile_apply,
+                "post_profile_runtime_refresh": post_profile_runtime_refresh,
                 "post_restore_device_profile_apply": post_restore_device_profile_apply,
+                "final_strict_clone_overlay_apply": final_strict_clone_overlay_apply,
                 "runtime_permission_restore": runtime_permission_restore,
                 "xhs_runtime_stealth_profile": xhs_runtime_stealth_profile,
                 "proxy_override": dict(effective_proxy_override or {}) or None,

@@ -80,10 +80,13 @@ def build_device_payload_from_cloud_item(
             break
     if not source_host_ip or not api_port:
         return None
-    try:
-        host_ip = resolve_device_host(source_host_ip, int(api_port))
-    except Exception:
-        host_ip = source_host_ip
+    # Important for multi-box runs: when the caller explicitly passes a host API
+    # URL (for example http://192.168.2.106:8000), the runtime must stay pinned
+    # to that box.  The generic endpoint resolver may otherwise prefer the
+    # globally configured LAN host (currently the old box, 192.168.2.125) when
+    # the same ADB/API ports are reachable there, which makes backup validation
+    # silently inspect the wrong cloud machine.
+    host_ip = source_host_ip
 
     android_type = str(cloud_item.get("androidType") or "").strip().upper()
     api_version = "v3" if android_type == "V3" else "v2"

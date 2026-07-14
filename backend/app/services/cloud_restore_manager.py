@@ -30,6 +30,7 @@ DEFAULT_BACKUP_ROOT = PROJECT_ROOT / "run-logs" / "cloud-backups"
 MANIFEST_FILE_NAME = "manifest.json"
 ARCHIVES_DIR_NAME = "archives"
 MAX_LOG_ENTRIES = 200
+MIN_RESTORED_XHS_MMKV_FILES = 8
 BACKUP_PROFILE_MEMBER_SUFFIXES = {
     "cfg": ("modelData/cfg.json", "cfg.json"),
     "device_info": ("modelData/device_info.json",),
@@ -137,6 +138,111 @@ class CloudRestoreManager:
             "target_registered_id": target_registered_id or None,
             "blocked": blocked,
             "summary": summary,
+        }
+
+    @classmethod
+    def _build_target_index_guard(
+        cls,
+        reuse_payload: dict[str, Any],
+        *,
+        target_index: int,
+        host_api_url: str,
+        allow_dirty_target_index: bool,
+    ) -> dict[str, Any]:
+        running_items = [
+            item
+            for item in (reuse_payload.get("running_items") or [])
+            if str(item.get("status") or "").lower() == "running"
+        ]
+        non_running_items = [
+            item
+            for item in (reuse_payload.get("all_items") or [])
+            if str(item.get("status") or "").lower() != "running"
+        ]
+        running_names = [str(item.get("name") or "").strip() for item in running_items]
+        dirty_names = [str(item.get("name") or "").strip() for item in non_running_items]
+
+        upstream_reusable = bool(reuse_payload.get("reusable"))
+        blocked = (not upstream_reusable) or bool(running_items) or (bool(non_running_items) and not allow_dirty_target_index)
+        if not upstream_reusable:
+            summary = "目标坑位上游复用检查未通过，已拒绝整机恢复。"
+        elif running_items:
+            summary = (
+                f"目标坑位 {target_index} 仍有运行中的云机："
+                f"{', '.join(filter(None, running_names)) or '未知'}"
+            )
+        elif non_running_items and not allow_dirty_target_index:
+            summary = (
+                f"目标坑位 {target_index} 有历史云机残留："
+                f"{', '.join(filter(None, dirty_names)) or '未知'}。"
+                "整机恢复小红书黄金环境时必须使用干净坑位；请换干净坑位，"
+                "或明确允许脏坑位后再导入。"
+            )
+        else:
+            summary = "目标坑位干净，可用于整机恢复。" if not non_running_items else "已显式允许脏坑位恢复。"
+
+        return {
+            "blocked": blocked,
+            "target_index": int(target_index),
+            "allow_dirty_target_index": bool(allow_dirty_target_index),
+            "reusable": upstream_reusable,
+            "clean": not running_items and not non_running_items,
+            "summary": summary,
+            "running_items": [
+                cls._summarize_cloud(item, host_api_url)
+                for item in running_items
+            ],
+            "existing_exited_or_other_items": [
+                cls._summarize_cloud(item, host_api_url)
+                for item in non_running_items
+            ],
+        }
+
+    @classmethod
+    def _build_restored_xhs_snapshot_gate(
+        cls,
+        snapshot: dict[str, Any],
+        *,
+        min_mmkv_files: int = MIN_RESTORED_XHS_MMKV_FILES,
+    ) -> dict[str, Any]:
+        stats = dict((snapshot or {}).get("stats") or {})
+        mmkv_stats = dict(stats.get("mmkv") or {})
+        owner_profile = dict((snapshot or {}).get("owner_profile") or {})
+        try:
+            mmkv_selected = int(mmkv_stats.get("selected") or 0)
+        except (TypeError, ValueError):
+            mmkv_selected = 0
+        has_owner_profile = bool((snapshot or {}).get("has_owner_profile"))
+        owner_identity = cls._first_non_empty(
+            owner_profile.get("owner_red_id"),
+            owner_profile.get("owner_user_id"),
+        )
+        snapshot_status = str((snapshot or {}).get("status") or "").lower()
+        problems: list[str] = []
+        if snapshot_status in {"", "failed", "skipped"}:
+            problems.append(f"快照状态异常({snapshot_status or 'empty'})")
+        if mmkv_selected < min_mmkv_files:
+            problems.append(f"MMKV 首帧只读到 {mmkv_selected}/{min_mmkv_files}")
+        if not has_owner_profile or not owner_identity:
+            problems.append("owner_profile 未承接")
+
+        blocked = bool(problems)
+        return {
+            "blocked": blocked,
+            "status": "failed" if blocked else "passed",
+            "snapshot_status": snapshot_status or None,
+            "min_mmkv_files": int(min_mmkv_files),
+            "mmkv_selected": mmkv_selected,
+            "has_owner_profile": has_owner_profile,
+            "owner_identity": owner_identity or None,
+            "problems": problems,
+            "summary": (
+                "恢复后小红书私有数据首帧不完整："
+                + "；".join(problems)
+                + "。不要继续用这个实例判断封控，直接换干净坑位重导。"
+                if blocked
+                else "恢复后小红书私有数据首帧完整。"
+            ),
         }
 
     @staticmethod
@@ -332,6 +438,7 @@ class CloudRestoreManager:
         verify_checksum: bool = True,
         verify_xhs_snapshot: bool = True,
         allow_identity_mismatch: bool = False,
+        allow_dirty_target_index: bool = False,
         wait_timeout: int = 240,
         host_api_url: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -391,6 +498,7 @@ class CloudRestoreManager:
             "verify_checksum": bool(verify_checksum),
             "verify_xhs_snapshot": bool(verify_xhs_snapshot),
             "allow_identity_mismatch": bool(allow_identity_mismatch),
+            "allow_dirty_target_index": bool(allow_dirty_target_index),
             "wait_timeout": int(wait_timeout),
             "job_dir": str(job_dir),
             "archives_dir": str(archives_dir),
@@ -399,9 +507,11 @@ class CloudRestoreManager:
             "checksum": {},
             "import_result": {},
             "imported_cloud": {},
+            "target_index_guard": {},
             "model_prepare": {},
             "device_probe": {},
             "restored_xhs_snapshot": {},
+            "restored_xhs_snapshot_gate": {},
             "comparison": {},
             "created_at": self._now(),
             "started_at": None,
@@ -551,12 +661,16 @@ class CloudRestoreManager:
                 raise RuntimeError(f"目标云机名称已存在: {job['target_name']}，请更换名称后重试。")
 
             reuse_payload = await api.ensure_index_reusable(int(job["target_index"]))
-            if not reuse_payload.get("reusable"):
-                running_names = [str(item.get("name") or "") for item in reuse_payload.get("running_items") or []]
-                raise RuntimeError(
-                    f"目标坑位 {job['target_index']} 仍有运行中的云机：{', '.join(filter(None, running_names)) or '未知'}"
-                )
-            await self._append_log(job_id, "info", f"目标坑位 {job['target_index']} 已确认可复用。")
+            target_index_guard = self._build_target_index_guard(
+                reuse_payload,
+                target_index=int(job["target_index"]),
+                host_api_url=job["host_api_url"],
+                allow_dirty_target_index=bool(job.get("allow_dirty_target_index")),
+            )
+            await self._update_job(job_id, target_index_guard=target_index_guard)
+            if target_index_guard.get("blocked"):
+                raise RuntimeError(target_index_guard.get("summary") or "目标坑位不满足恢复条件")
+            await self._append_log(job_id, "info", target_index_guard.get("summary") or f"目标坑位 {job['target_index']} 已确认可复用。")
 
             await self._update_job(job_id, stage="importing", progress_percentage=40)
             import_result = await api.import_android_cloud_auto(
@@ -675,6 +789,7 @@ class CloudRestoreManager:
                     include_databases=True,
                     scan_namespace="moyunteng_xhs_backup_restored",
                 )
+                restored_xhs_snapshot_gate = self._build_restored_xhs_snapshot_gate(restored_xhs_snapshot)
                 comparison = compare_xhs_snapshots(job.get("source_xhs_snapshot") or {}, restored_xhs_snapshot)
                 post_restore_identity_guard = self._build_identity_guard(
                     source_xhs_snapshot=restored_xhs_snapshot,
@@ -686,10 +801,13 @@ class CloudRestoreManager:
                 await self._update_job(
                     job_id,
                     restored_xhs_snapshot=restored_xhs_snapshot,
+                    restored_xhs_snapshot_gate=restored_xhs_snapshot_gate,
                     comparison=comparison,
                     post_restore_identity_guard=post_restore_identity_guard,
                     progress_percentage=94,
                 )
+                if restored_xhs_snapshot_gate.get("blocked"):
+                    raise RuntimeError(restored_xhs_snapshot_gate.get("summary") or "恢复后小红书私有数据首帧不完整")
                 if post_restore_identity_guard.get("blocked"):
                     raise RuntimeError(post_restore_identity_guard.get("summary") or "恢复后账号校验失败")
                 if comparison.get("status") == "failed":

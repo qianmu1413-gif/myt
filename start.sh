@@ -46,6 +46,9 @@ echo "开始启动服务..."
 echo "=========================================="
 echo ""
 
+echo "📦 构建 mytxt-ui 静态产物..."
+(cd mytxt-ui && env PATH="/usr/local/bin:$PATH" npm run build >/dev/null)
+
 # 停止旧容器
 echo "🔄 停止旧容器..."
 docker-compose down

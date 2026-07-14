@@ -60,6 +60,7 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      - ./mytxt-ui/dist:/app/mytxt-ui/dist:ro
     environment:
       - DATABASE_URL=postgresql+asyncpg://moyunteng:moyunteng123@postgres:5432/moyunteng_db
       - REDIS_URL=redis://redis:6379/0
@@ -121,20 +122,6 @@ services:
       - rabbitmq
       - redis
 
-  # Frontend (Vue.js)
-  frontend:
-    build: ./frontend
-    container_name: moyunteng_frontend
-    ports:
-      - "3000:3000"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    environment:
-      - VITE_API_URL=http://203.10.98.186:8000
-    depends_on:
-      - backend
-
   # Nginx Reverse Proxy
   nginx:
     image: nginx:alpine
@@ -146,7 +133,6 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - backend
-      - frontend
     restart: unless-stopped  # 自动重启
 
 volumes:

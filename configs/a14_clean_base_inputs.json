@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "image_name": "A14-Clean-Base",
+  "phase": "phase-0-input-contract",
+  "android_version": 14,
+  "aosp_manifest": "MISSING: Android 14 manifest URL and pinned revision lock have not been provided",
+  "target": {
+    "product": "moyunteng-rk3588-clean",
+    "arch": "arm64"
+  },
+  "required_outputs": [
+    "super.img",
+    "boot.img",
+    "init_boot.img",
+    "vendor_boot.img",
+    "vbmeta.img",
+    "userdata.img"
+  ],
+  "provenance": {
+    "bsp_source": "MISSING: authorized RK3588 Android 14 BSP source and revision evidence",
+    "host_contract": "MISSING: authorized Moyunteng V3 host/runtime contract and ABI evidence"
+  },
+  "build_modes": [
+    {
+      "id": "full_source",
+      "status": "blocked",
+      "definition": "Every Android, kernel, device, HAL, radio, graphics, location, signing and host-integration component is built from authorized source.",
+      "allows_vendor_binary_blobs": false,
+      "completion_rule": "Every input whose required_for contains full_source is verified."
+    },
+    {
+      "id": "audited_hybrid",
+      "status": "blocked",
+      "definition": "AOSP user-space is source-built; only listed, authorized and hashed vendor binaries may remain.",
+      "allows_vendor_binary_blobs": true,
+      "completion_rule": "Every input whose required_for contains audited_hybrid is verified; binary inputs remain declared in the final SBOM."
+    }
+  ],
+  "input_status_values": [
+    "missing",
+    "received",
+    "verified",
+    "rejected"
+  ],
+  "inputs": [
+    {
+      "id": "aosp14_manifest_and_revision_lock",
+      "kind": "source_manifest",
+      "description": "Pinned Android 14 manifest, all project revisions, and source snapshot digest.",
+      "required_for": ["full_source", "audited_hybrid"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: source access and component-license review are required",
+      "verified_evidence_schema": {
+        "type": "object",
+        "required": [
+          "manifest_lock_path",
+          "pinned_revision"
+        ],
+        "properties": {
+          "manifest_lock_path": {
+            "type": "string",
+            "description": "Path relative to the AOSP source root."
+          },
+          "pinned_revision": {
+            "type": "string",
+            "description": "Pinned Android 14 manifest revision that must appear in the lock file."
+          }
+        }
+      },
+      "verified_sha256_scope": "SHA-256 of the manifest lock file referenced by evidence.manifest_lock_path; it must equal the raw output of repo manifest -r from the same source root.",
+      "verified_preflight": "From the AOSP source root, recompute the manifest lock file and repo manifest -r SHA-256 values, require them to match, and confirm both contain evidence.pinned_revision as a complete token."
+    },
+    {
+      "id": "reproducible_builder_toolchain_lock",
+      "kind": "build_environment",
+      "description": "Authorized Linux builder image, host packages, Java/toolchain revisions, and build scripts used to reproduce the images.",
+      "required_for": ["full_source", "audited_hybrid"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: builder-image provenance and package-license inventory are required"
+    },
+    {
+      "id": "rk3588_kernel_source_defconfig_and_modules",
+      "kind": "kernel_source",
+      "description": "RK3588 Android 14 kernel source, exact defconfig, module configuration and source revision used by the target host ABI.",
+      "required_for": ["full_source"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: rights holder must authorize source use, modification, build and deployment"
+    },
+    {
+      "id": "rk3588_device_tree_boardconfig_and_firmware_contract",
+      "kind": "device_bsp_source",
+      "description": "Device tree, BoardConfig, boot configuration, firmware loading contract and Android 14 adaptation for the RK3588 target.",
+      "required_for": ["full_source"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: BSP owner authorization is required"
+    },
+    {
+      "id": "moyunteng_v3_host_runtime_and_kernel_abi_contract",
+      "kind": "host_contract",
+      "description": "Documented V3 container lifecycle, required kernel features/modules, binder/graphics/network interfaces, mount rules, Android boot arguments and supported control APIs.",
+      "required_for": ["full_source", "audited_hybrid"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: Moyunteng must authorize contract disclosure and deployment against the target host"
+    },
+    {
+      "id": "partition_layout_mount_contract_and_dynamic_partition_metadata",
+      "kind": "partition_contract",
+      "description": "Authoritative partition sizes, groups, filesystem types, mount points, rollback indexes and dynamic-partition metadata for one coherent image set.",
+      "required_for": ["full_source", "audited_hybrid"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: platform/BSP owner approval is required"
+    },
+    {
+      "id": "boot_vendor_boot_vbmeta_avb_and_signing_authority",
+      "kind": "boot_and_signing_contract",
+      "description": "Boot chain, AVB descriptors/rollback policy, signing authority, public certificate fingerprints and secure key-custody procedure. Private keys are never stored here.",
+      "required_for": ["full_source", "audited_hybrid"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: signing-key custodian and deployment authority must approve"
+    },
+    {
+      "id": "vendor_hal_source_bundle",
+      "kind": "vendor_hal_source",
+      "description": "Android 14 compatible vendor/odm HAL source for power, storage, USB, audio, camera, media, sensors and SELinux policy, including build integration.",
+      "required_for": ["full_source"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: vendor/BSP owner authorization is required"
+    },
+    {
+      "id": "radio_ril_sim_mobile_network_source_and_profile_contract",
+      "kind": "telephony_source",
+      "description": "Radio HAL/RIL, subscription/SIM/mobile-network implementation and the host-side modem/profile contract needed for a valid Android telephony stack.",
+      "required_for": ["full_source"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: radio-stack owner authorization and host integration specification are required"
+    },
+    {
+      "id": "gnss_location_hal_source_and_host_provider_contract",
+      "kind": "location_source",
+      "description": "GNSS/location HAL source and documented host provider contract that produces standard Android location behavior without mock-location shortcuts.",
+      "required_for": ["full_source"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: location-stack owner authorization is required"
+    },
+    {
+      "id": "graphics_hwc_gralloc_gpu_source_and_host_contract",
+      "kind": "graphics_source",
+      "description": "GPU driver userspace, gralloc, composer/HWC and display identification source plus compatible host interfaces for the target ABI.",
+      "required_for": ["full_source"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: graphics-stack owner authorization is required"
+    },
+    {
+      "id": "keystore_keymaster_tee_and_attestation_contract",
+      "kind": "security_platform_contract",
+      "description": "Keystore/KeyMint, TEE dependency and attestation behavior needed by Android 14; no private secrets or forged attestation material are accepted.",
+      "required_for": ["full_source"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: security-platform owner authorization and key-custody approval are required"
+    },
+    {
+      "id": "authorized_vendor_blob_inventory",
+      "kind": "binary_input_inventory",
+      "description": "For audited_hybrid only: per-file authorized vendor/odm/firmware binary inventory with destination partition, version, owner and SHA-256.",
+      "required_for": ["audited_hybrid"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: each binary requires written rights to use, modify where applicable, build into and deploy the image"
+    },
+    {
+      "id": "hybrid_vendor_blob_compatibility_matrix",
+      "kind": "compatibility_evidence",
+      "description": "For audited_hybrid only: evidence that each declared binary is Android 14 and target-ABI compatible with the locked AOSP build and host contract.",
+      "required_for": ["audited_hybrid"],
+      "status": "missing",
+      "evidence": null,
+      "sha256": null,
+      "license_or_authority": "missing: vendor and host compatibility approval is required"
+    }
+  ],
+  "non_goals": [
+    "No account-risk bypass or platform-policy evasion.",
+    "No concealed virtualization marker changes or forged device, baseband, location, or attestation data.",
+    "No reuse of unlisted legacy images, userdata, modelData, backups, or layered super.img replacements as build inputs."
+  ]
+}

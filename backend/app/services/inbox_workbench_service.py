@@ -11,10 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.account import Account
+from app.models.account_profile_observation import AccountProfileObservation
+from app.models.account_runtime_binding import AccountRuntimeBinding
 from app.models.cloud_instance import CloudInstance
 from app.models.device import Device
 from app.models.message_center import XHSConversation
 from app.models.slot import Slot
+from app.services.account_binding_service import AccountBindingService
 from app.services.account_manager import AccountManager
 from app.services.xhs_account_profile_sync import XHSAccountProfileSyncService
 from app.services.xhs_message_center import XHSMessageCenterService
@@ -34,6 +37,11 @@ class InboxWorkbenchService:
         return max(int(getattr(settings, "INBOX_WORKBENCH_CACHE_TTL_SECONDS", 3) or 0), 0)
 
     @classmethod
+    def _online_observation_max_age_seconds(cls) -> int:
+        settings = get_settings()
+        return max(int(getattr(settings, "INBOX_ONLINE_OBSERVATION_MAX_AGE_SECONDS", 300) or 300), 30)
+
+    @classmethod
     async def invalidate_cache(cls) -> None:
         async with cls._registry_cache_lock:
             cls._registry_cache.clear()
@@ -46,8 +54,83 @@ class InboxWorkbenchService:
         include_notification_seats: bool,
         search: Optional[str] = None,
     ) -> tuple[Any, ...]:
-        normalized_search = str(search or "").strip().lower()
-        return (bool(include_offline), bool(include_notification_seats), normalized_search)
+        return (bool(include_offline), bool(include_notification_seats))
+
+    @classmethod
+    def _seat_matches_search(cls, seat: dict[str, Any], search: Optional[str]) -> bool:
+        needle = str(search or "").strip().lower()
+        if not needle:
+            return True
+        runtime = seat.get("runtime") or {}
+        searchable = " ".join(
+            [
+                str(seat.get("account_name") or ""),
+                str(seat.get("xhs_user_id") or ""),
+                str(runtime.get("slot_name") or ""),
+                str(runtime.get("cloud_name") or ""),
+                str(runtime.get("device_name") or ""),
+                str(seat.get("latest_preview") or ""),
+            ]
+        ).lower()
+        return needle in searchable
+
+    @classmethod
+    def _apply_registry_search(cls, registry: dict[str, Any], search: Optional[str]) -> dict[str, Any]:
+        needle = str(search or "").strip()
+        if not needle:
+            return registry
+        seats = [item for item in registry.get("seats", []) if cls._seat_matches_search(item, needle)]
+        allowed_account_ids = {
+            int(account_id)
+            for seat in seats
+            for account_id in (seat.get("linked_account_ids") or [seat.get("account_id")])
+            if account_id is not None
+        }
+        summary = dict(registry.get("summary") or {})
+        running_seats = [item for item in seats if item.get("seat_type") == "running"]
+        offline_snapshot_seats = [item for item in seats if item.get("seat_type") == "offline_snapshot"]
+        archived_only_seats = [item for item in seats if item.get("seat_type") == "notification_archive"]
+        latest_activity_at = max(
+            [
+                cls._parse_datetime(item.get("latest_activity_at"))
+                for item in seats
+                if cls._parse_datetime(item.get("latest_activity_at"))
+            ],
+            default=None,
+        )
+        summary.update(
+            {
+                "total_seats": len(seats),
+                "running_seats": len(running_seats),
+                "offline_snapshot_seats": len(offline_snapshot_seats),
+                "actionable_seats": len([item for item in seats if item.get("action_required")]),
+                "archived_only_seats": len(archived_only_seats),
+                "real_conversations": sum(int(item.get("real_conversation_count") or 0) for item in seats),
+                "notification_archives": sum(int(item.get("notification_conversation_count") or 0) for item in seats),
+                "total_unread_real": sum(int(item.get("unread_real_count") or 0) for item in seats),
+                "total_unread_notifications": sum(int(item.get("unread_notification_count") or 0) for item in seats),
+                "running_slots": len({item["runtime"].get("slot_id") for item in running_seats if item.get("runtime") and item["runtime"].get("slot_id")}),
+                "running_clouds": len({item["runtime"].get("cloud_instance_id") for item in running_seats if item.get("runtime") and item["runtime"].get("cloud_instance_id")}),
+                "active_devices": len({item["runtime"].get("device_id") for item in running_seats if item.get("runtime") and item["runtime"].get("device_id")}),
+                "profile_ready_accounts": len([item for item in seats if item.get("xhs_user_id") and item.get("avatar_url")]),
+                "latest_activity_at": latest_activity_at,
+            }
+        )
+        return {
+            **registry,
+            "summary": summary,
+            "seats": seats,
+            "seat_by_account_id": {
+                int(account_id): seat
+                for seat in seats
+                for account_id in (seat.get("linked_account_ids") or [seat.get("account_id")])
+                if account_id is not None
+            },
+            "conversations": [
+                item for item in registry.get("conversations", [])
+                if item.get("account_id") in allowed_account_ids
+            ],
+        }
 
     @staticmethod
     def _clean_text(value: Any) -> Optional[str]:
@@ -73,6 +156,11 @@ class InboxWorkbenchService:
         return InboxWorkbenchService._is_hex_xhs_uid(text) or (len(text) >= 16 and any(ch.isalpha() for ch in text))
 
     @staticmethod
+    def _is_short_numeric_uid(value: Any) -> bool:
+        text = str(value or "").strip()
+        return text.isdigit() and len(text) < 8
+
+    @staticmethod
     def _normalize_uid(value: Any) -> str:
         return str(value or "").strip().lower()
 
@@ -85,6 +173,14 @@ class InboxWorkbenchService:
                 or cls._clean_text(account.get("nickname"))
                 or cls._clean_text(account.get("avatar_url"))
             )
+        )
+
+    @classmethod
+    def _has_real_account_identity(cls, account: dict[str, Any]) -> bool:
+        return bool(
+            cls._normalize_uid(account.get("xhs_user_id"))
+            or cls._clean_text(account.get("display_name"))
+            or cls._clean_text(account.get("nickname"))
         )
 
     @classmethod
@@ -107,6 +203,45 @@ class InboxWorkbenchService:
             if clean:
                 return clean
         return None
+
+    @classmethod
+    def _observation_has_real_name(cls, observation: Any) -> bool:
+        if not observation:
+            return False
+        observed_name = cls._pick_name(
+            getattr(observation, "observed_display_name", None),
+            getattr(observation, "observed_name", None),
+            getattr(observation, "observed_nickname", None),
+        )
+        return bool(observed_name and not cls._is_short_numeric_uid(observed_name))
+
+    @classmethod
+    def _is_trustworthy_observation(
+        cls,
+        observation: Any,
+        account: Optional[Account] = None,
+    ) -> bool:
+        if not observation:
+            return False
+        payload = getattr(observation, "payload_json", None)
+        if not isinstance(payload, dict):
+            payload = {}
+        observed_uid = cls._pick_name(
+            getattr(observation, "observed_xhs_user_id", None),
+            payload.get("owner_red_id"),
+            payload.get("owner_user_id"),
+            payload.get("owner_internal_user_id"),
+        )
+        if cls._is_short_numeric_uid(observed_uid) and not cls._observation_has_real_name(observation):
+            return False
+        if account is not None:
+            account_uid = getattr(account, "xhs_user_id", None)
+            is_readonly_auto = bool(getattr(account, "is_auto_created", False)) and str(
+                getattr(account, "profile_source", "") or ""
+            ).strip().lower() == "readonly_sync"
+            if is_readonly_auto and cls._is_short_numeric_uid(account_uid) and not cls._observation_has_real_name(observation):
+                return False
+        return True
 
     @classmethod
     def _fallback_name_from_uid(cls, uid: Any) -> Optional[str]:
@@ -150,7 +285,11 @@ class InboxWorkbenchService:
         ) or "未命名账号"
 
     @classmethod
-    def _pick_avatar(cls, accounts: list[dict[str, Any]], conversations: list[dict[str, Any]]) -> tuple[Optional[str], Optional[str]]:
+    def _pick_avatar(
+        cls,
+        accounts: list[dict[str, Any]],
+        conversations: list[dict[str, Any]],
+    ) -> tuple[Optional[str], Optional[str]]:
         for account in accounts:
             avatar_url, avatar_local_path = XHSMessageCenterService._normalize_public_avatar_ref(
                 account.get("avatar_url"),
@@ -166,6 +305,11 @@ class InboxWorkbenchService:
             if avatar_url or avatar_local_path:
                 return avatar_url, avatar_local_path
         return None, None
+
+    @classmethod
+    def _avatar_display_url(cls, avatar_url: Optional[str], avatar_local_path: Optional[str]) -> Optional[str]:
+        avatar_url, avatar_local_path = XHSMessageCenterService._normalize_public_avatar_ref(avatar_url, avatar_local_path)
+        return avatar_url or XHSMessageCenterService._local_asset_to_public_url(avatar_local_path)
 
     @classmethod
     def _conversation_timestamp(cls, conversation: dict[str, Any]) -> datetime:
@@ -197,7 +341,7 @@ class InboxWorkbenchService:
         latest = cls._parse_datetime(seat.get("latest_real_message_at")) or cls._parse_datetime(seat.get("latest_activity_at"))
         latest_ts = latest.timestamp() if latest else 0.0
         return (
-            1 if seat.get("seat_type") == "running" else 0,
+            1 if seat.get("is_online") else 0,
             1 if seat.get("action_required") else 0,
             int(seat.get("queue_priority") or 0),
             latest_ts,
@@ -212,12 +356,48 @@ class InboxWorkbenchService:
         slots = (await db.execute(select(Slot))).scalars().all()
         clouds = (await db.execute(select(CloudInstance))).scalars().all()
         devices = (await db.execute(select(Device))).scalars().all()
+        current_bindings = (
+            await db.execute(select(AccountRuntimeBinding).where(AccountRuntimeBinding.is_current.is_(True)))
+        ).scalars().all()
+        running_device_ids = [
+            int(item.local_device_id)
+            for item in clouds
+            if getattr(item, "is_running", False) and getattr(item, "local_device_id", None)
+        ]
+        latest_observation_by_device_id: dict[int, AccountProfileObservation] = {}
+        if running_device_ids:
+            observation_rows = (
+                await db.execute(
+                    select(AccountProfileObservation, Account)
+                    .join(Account, Account.id == AccountProfileObservation.account_id)
+                    .where(AccountProfileObservation.device_id.in_(running_device_ids))
+                    .order_by(
+                        AccountProfileObservation.device_id.asc(),
+                        AccountProfileObservation.observed_at.desc(),
+                        AccountProfileObservation.id.desc(),
+                    )
+                )
+            ).all()
+            for observation, account in observation_rows:
+                if observation.device_id is None:
+                    continue
+                if not cls._is_trustworthy_observation(observation, account):
+                    continue
+                device_id = int(observation.device_id)
+                if device_id not in latest_observation_by_device_id:
+                    latest_observation_by_device_id[device_id] = observation
         return {
             "accounts": enriched_accounts,
             "account_by_id": account_by_id,
             "slot_by_id": {int(item.id): item for item in slots if item.id is not None},
             "cloud_by_id": {int(item.id): item for item in clouds if item.id is not None},
             "device_by_id": {int(item.id): item for item in devices if item.id is not None},
+            "latest_observation_by_device_id": latest_observation_by_device_id,
+            "current_binding_by_account_id": {
+                int(item.account_id): item
+                for item in current_bindings
+                if item.account_id is not None
+            },
         }
 
     @classmethod
@@ -307,8 +487,173 @@ class InboxWorkbenchService:
             "device_ip": device.ip_address if device else account.get("current_ip"),
             "device_port": device.port if device else None,
             "is_running": bool(cloud.is_running) if cloud else False,
+            "is_account_online": False,
             "runtime_scope": scope,
         }
+
+    @classmethod
+    def _observation_account_id(cls, observation: Any) -> Optional[int]:
+        if not observation:
+            return None
+        try:
+            value = getattr(observation, "account_id", None)
+            return int(value) if value is not None else None
+        except Exception:
+            return None
+
+    @classmethod
+    def _is_recent_observation(cls, observation: Any) -> bool:
+        observed_at = cls._parse_datetime(getattr(observation, "observed_at", None)) if observation else None
+        if not observed_at:
+            return False
+        return (cls._now() - observed_at).total_seconds() <= cls._online_observation_max_age_seconds()
+
+    @classmethod
+    def _observation_matches_account(cls, observation: Any, account: Optional[dict[str, Any]]) -> bool:
+        if not observation or not account:
+            return False
+        account_uid = cls._normalize_uid(account.get("xhs_user_id"))
+        if not account_uid:
+            return True
+        payload = getattr(observation, "payload_json", None)
+        if not isinstance(payload, dict):
+            payload = {}
+        normalized_candidates = [
+            cls._normalize_uid(item)
+            for item in [
+                getattr(observation, "observed_xhs_user_id", None),
+                payload.get("owner_red_id"),
+                payload.get("owner_user_id"),
+                payload.get("owner_internal_user_id"),
+            ]
+            if cls._normalize_uid(item)
+        ]
+        if account_uid.isdigit():
+            numeric_candidates = [item for item in normalized_candidates if item.isdigit()]
+            return not numeric_candidates or account_uid in numeric_candidates
+        return not normalized_candidates or account_uid in normalized_candidates
+
+    @classmethod
+    def _apply_latest_observation_runtime(
+        cls,
+        *,
+        accounts: list[dict[str, Any]],
+        account_by_id: dict[int, dict[str, Any]],
+        slot_by_id: dict[int, Slot],
+        cloud_by_id: dict[int, CloudInstance],
+        device_by_id: dict[int, Device],
+        latest_observation_by_device_id: dict[int, AccountProfileObservation],
+    ) -> None:
+        running_cloud_by_device_id: dict[int, CloudInstance] = {}
+        for cloud in cloud_by_id.values():
+            if not getattr(cloud, "is_running", False) or not getattr(cloud, "local_device_id", None):
+                continue
+            running_cloud_by_device_id[int(cloud.local_device_id)] = cloud
+
+        for device_id, cloud in running_cloud_by_device_id.items():
+            observation = latest_observation_by_device_id.get(int(device_id))
+            if observation and not cls._is_recent_observation(observation):
+                continue
+            observed_account_id = cls._observation_account_id(observation)
+            observed_account = account_by_id.get(observed_account_id or 0)
+            if not observation or not observed_account:
+                continue
+            if not cls._has_real_account_identity(observed_account):
+                continue
+            if not cls._observation_matches_account(observation, observed_account):
+                continue
+
+            cloud_id = int(cloud.id) if cloud.id is not None else None
+            slot_id = int(cloud.slot_id) if getattr(cloud, "slot_id", None) is not None else None
+            slot = slot_by_id.get(slot_id or 0)
+            device = device_by_id.get(int(device_id))
+
+            for account in accounts:
+                if int(account.get("id") or 0) == int(observed_account_id):
+                    continue
+                if (
+                    (cloud_id is not None and account.get("current_cloud_instance_id") == cloud_id)
+                    or account.get("current_runtime_device_id") == int(device_id)
+                ):
+                    account["current_slot_id"] = None
+                    account["current_slot_name"] = None
+                    account["current_cloud_instance_id"] = None
+                    account["current_cloud_name"] = None
+                    account["current_runtime_device_id"] = None
+
+            observed_account["device_id"] = int(device_id)
+            observed_account["bound_device_name"] = device.device_name if device else observed_account.get("bound_device_name")
+            observed_account["current_runtime_device_id"] = int(device_id)
+            observed_account["current_slot_id"] = slot_id
+            observed_account["current_slot_name"] = slot.slot_name if slot else observed_account.get("current_slot_name")
+            observed_account["current_cloud_instance_id"] = cloud_id
+            observed_account["current_cloud_name"] = cloud.cloud_name
+            observed_account["last_runtime_slot_id"] = slot_id or observed_account.get("last_runtime_slot_id")
+            observed_account["last_runtime_cloud_id"] = cloud_id or observed_account.get("last_runtime_cloud_id")
+            observed_account["data_freshness"] = "realtime"
+            observed_account["profile_source"] = getattr(observation, "source", None) or observed_account.get("profile_source")
+            observed_account["last_profile_source_at"] = getattr(observation, "observed_at", None) or observed_account.get("last_profile_source_at")
+
+            observed_name = cls._pick_name(
+                getattr(observation, "observed_display_name", None),
+                getattr(observation, "observed_name", None),
+                getattr(observation, "observed_nickname", None),
+            )
+            if observed_name:
+                observed_account["display_name"] = observed_name
+            if not cls._clean_text(observed_account.get("nickname")):
+                observed_account["nickname"] = cls._pick_name(
+                    getattr(observation, "observed_nickname", None),
+                    observed_name,
+                )
+            if not cls._clean_text(observed_account.get("xhs_user_id")):
+                observed_account["xhs_user_id"] = cls._clean_text(getattr(observation, "observed_xhs_user_id", None))
+            if not cls._clean_text(observed_account.get("avatar_url")):
+                observed_account["avatar_url"] = cls._clean_text(getattr(observation, "avatar_url", None))
+            if not cls._clean_text(observed_account.get("avatar_local_path")):
+                observed_account["avatar_local_path"] = cls._clean_text(getattr(observation, "avatar_local_path", None))
+
+    @classmethod
+    def _resolve_online_state(
+        cls,
+        *,
+        account: dict[str, Any],
+        runtime: dict[str, Any],
+        current_binding: Optional[AccountRuntimeBinding],
+        device: Optional[Device],
+        latest_observation: Optional[AccountProfileObservation] = None,
+        device_api_reachable: Optional[bool] = None,
+    ) -> tuple[bool, str]:
+        if not runtime.get("is_running"):
+            return False, "offline_runtime"
+        if device_api_reachable is False:
+            return False, "device_api_unreachable"
+        if not cls._has_real_account_identity(account):
+            return False, "missing_xhs_identity"
+        observed_account_id = cls._observation_account_id(latest_observation)
+        if observed_account_id is not None:
+            observation_is_recent = cls._is_recent_observation(latest_observation)
+            if observation_is_recent:
+                if observed_account_id == account.get("id"):
+                    if not cls._observation_matches_account(latest_observation, account):
+                        return False, "latest_device_identity_mismatch"
+                    return True, "latest_device_observation"
+                return False, "latest_device_observation_mismatch"
+            if observed_account_id == account.get("id") and not cls._observation_matches_account(latest_observation, account):
+                return False, "stale_device_observation"
+        if current_binding and bool(current_binding.is_current):
+            return True, "current_runtime_binding"
+        if device and getattr(device, "current_account_id", None) == account.get("id"):
+            return True, "device_current_account"
+        if observed_account_id is not None:
+            if observed_account_id == account.get("id"):
+                if not cls._observation_matches_account(latest_observation, account):
+                    return False, "latest_device_identity_mismatch"
+                return True, "stale_device_observation_with_runtime_binding"
+            return False, "stale_device_observation"
+        if account.get("data_freshness") == "realtime" and account.get("current_cloud_instance_id"):
+            return True, "realtime_profile"
+        return False, "runtime_unverified"
 
     @classmethod
     def _scope_label(cls, runtime: dict[str, Any]) -> str:
@@ -336,8 +681,6 @@ class InboxWorkbenchService:
             except Exception:
                 cloud = None
             if cloud and bool(getattr(cloud, "is_running", False)):
-                return True
-            if account.get("data_freshness") == "realtime":
                 return True
         return False
 
@@ -379,6 +722,27 @@ class InboxWorkbenchService:
         slot_by_id: dict[int, Slot] = base_maps["slot_by_id"]
         cloud_by_id: dict[int, CloudInstance] = base_maps["cloud_by_id"]
         device_by_id: dict[int, Device] = base_maps["device_by_id"]
+        latest_observation_by_device_id: dict[int, AccountProfileObservation] = base_maps["latest_observation_by_device_id"]
+        current_binding_by_account_id: dict[int, AccountRuntimeBinding] = base_maps["current_binding_by_account_id"]
+        running_device_ids = [
+            int(device.id)
+            for device in device_by_id.values()
+            if getattr(device, "id", None) is not None
+            and any(
+                getattr(cloud, "is_running", False)
+                and getattr(cloud, "local_device_id", None) == device.id
+                for cloud in cloud_by_id.values()
+            )
+        ]
+        device_api_reachable_by_id = await XHSMessageCenterService.are_device_apis_reachable(running_device_ids)
+        cls._apply_latest_observation_runtime(
+            accounts=base_maps["accounts"],
+            account_by_id=account_by_id,
+            slot_by_id=slot_by_id,
+            cloud_by_id=cloud_by_id,
+            device_by_id=device_by_id,
+            latest_observation_by_device_id=latest_observation_by_device_id,
+        )
 
         grouped_accounts: dict[str, list[dict[str, Any]]] = {}
         for account in base_maps["accounts"]:
@@ -441,6 +805,7 @@ class InboxWorkbenchService:
             device = device_by_id.get(int(runtime_account.get("current_runtime_device_id"))) if runtime_account.get("current_runtime_device_id") else device_by_id.get(int(runtime_account.get("device_id"))) if runtime_account.get("device_id") else None
 
             avatar_url, avatar_local_path = cls._pick_avatar(accounts, merged_conversations)
+            avatar_url = cls._avatar_display_url(avatar_url, avatar_local_path)
             latest_real = max(real_conversations, key=cls._conversation_timestamp) if real_conversations else None
             latest_any = max(real_conversations + notification_conversations, key=cls._conversation_timestamp) if (real_conversations or notification_conversations) else None
             if device is None and latest_any and latest_any.get("device_id") is not None:
@@ -449,10 +814,41 @@ class InboxWorkbenchService:
                 except Exception:
                     device = None
             runtime = cls._build_runtime_summary(runtime_account, slot=slot, cloud=cloud, device=device)
+            current_binding = current_binding_by_account_id.get(int(runtime_account["id"])) if runtime_account.get("id") is not None else None
+            latest_observation = latest_observation_by_device_id.get(int(device.id)) if device and device.id is not None else None
+            device_api_reachable = (
+                device_api_reachable_by_id.get(int(device.id))
+                if device and device.id is not None and int(device.id) in device_api_reachable_by_id
+                else None
+            )
+            is_online, online_reason = cls._resolve_online_state(
+                account=runtime_account,
+                runtime=runtime,
+                current_binding=current_binding,
+                device=device,
+                latest_observation=latest_observation,
+                device_api_reachable=device_api_reachable,
+            )
+            runtime["is_account_online"] = is_online
             unread_real_count = sum(max(cls._parse_int(item.get("unread_count"), 0), 0) for item in real_conversations)
             unread_notification_count = sum(max(cls._parse_int(item.get("unread_count"), 0), 0) for item in notification_conversations)
-            seat_type = "running" if runtime.get("is_running") else ("offline_snapshot" if real_conversations else "notification_archive")
+            if is_online:
+                seat_type = "running"
+            elif runtime.get("is_running") or real_conversations:
+                seat_type = "offline_snapshot"
+            else:
+                seat_type = "notification_archive"
             seat_scope_label = cls._scope_label(runtime)
+            if not is_online and runtime.get("is_running"):
+                slot_label = runtime.get("slot_name") or (f"坑位{runtime.get('slot_id')}" if runtime.get("slot_id") else None)
+                seat_scope_label = "离线待确认 · " + " · ".join(
+                    item
+                    for item in [
+                        slot_label,
+                        runtime.get("cloud_name") or runtime.get("device_name") or "运行中云机",
+                    ]
+                    if item
+                )
             if seat_type == "notification_archive":
                 if seat_scope_label.startswith("离线快照"):
                     seat_scope_label = "离线归档" + seat_scope_label.removeprefix("离线快照")
@@ -484,6 +880,8 @@ class InboxWorkbenchService:
                 "avatar_local_path": avatar_local_path,
                 "account_state": "pending_reply" if action_required else (canonical.get("account_state") or "active"),
                 "data_freshness": canonical.get("data_freshness") or runtime.get("runtime_scope") or "offline",
+                "is_online": is_online,
+                "online_reason": online_reason,
                 "profile_source": canonical.get("profile_source"),
                 "last_profile_source_at": canonical.get("last_profile_source_at"),
                 "latest_real_message_at": latest_real.get("last_message_at") if latest_real else None,
@@ -494,25 +892,20 @@ class InboxWorkbenchService:
                 "notification_conversation_count": len(notification_conversations),
                 "unread_real_count": unread_real_count,
                 "unread_notification_count": unread_notification_count,
-                "running_badge": "运行中" if runtime.get("is_running") else ("离线归档" if seat_type == "notification_archive" else "离线快照"),
+                "running_badge": (
+                    "在线"
+                    if is_online
+                    else "离线待确认"
+                    if runtime.get("is_running")
+                    else "离线归档"
+                    if seat_type == "notification_archive"
+                    else "离线"
+                ),
                 "runtime": runtime,
                 "tags": list(canonical.get("tags") or []),
                 "risk_level": canonical.get("risk_level"),
                 "remark": canonical.get("remark"),
             }
-
-            searchable = " ".join(
-                [
-                    seat["account_name"],
-                    str(seat.get("xhs_user_id") or ""),
-                    str(runtime.get("slot_name") or ""),
-                    str(runtime.get("cloud_name") or ""),
-                    str(runtime.get("device_name") or ""),
-                    str(seat.get("latest_preview") or ""),
-                ]
-            ).lower()
-            if search and search.lower() not in searchable:
-                continue
 
             seats.append(seat)
             for account_id in seat["linked_account_ids"]:
@@ -565,29 +958,27 @@ class InboxWorkbenchService:
     ) -> dict[str, Any]:
         ttl_seconds = cls._cache_ttl_seconds()
         if ttl_seconds <= 0:
-            return await cls._build_seat_registry(
+            payload = await cls._build_seat_registry(
                 db,
                 include_offline=include_offline,
                 include_notification_seats=include_notification_seats,
-                search=search,
             )
+            return cls._apply_registry_search(payload, search)
 
         cache_key = cls._cache_key(
             include_offline=include_offline,
             include_notification_seats=include_notification_seats,
-            search=search,
         )
         now = monotonic()
         async with cls._registry_cache_lock:
             cached = cls._registry_cache.get(cache_key)
             if cached and float(cached.get("expires_at") or 0) > now:
-                return copy.deepcopy(cached["payload"])
+                return cls._apply_registry_search(copy.deepcopy(cached["payload"]), search)
 
         payload = await cls._build_seat_registry(
             db,
             include_offline=include_offline,
             include_notification_seats=include_notification_seats,
-            search=search,
         )
 
         async with cls._registry_cache_lock:
@@ -595,7 +986,7 @@ class InboxWorkbenchService:
                 "expires_at": now + ttl_seconds,
                 "payload": copy.deepcopy(payload),
             }
-        return payload
+        return cls._apply_registry_search(payload, search)
 
     @classmethod
     async def get_workbench(
@@ -606,7 +997,8 @@ class InboxWorkbenchService:
         include_notification_seats: bool = False,
         search: Optional[str] = None,
     ) -> dict[str, Any]:
-        await XHSAccountProfileSyncService.schedule_auto_discovery()
+        profile_sync_device_ids = await XHSAccountProfileSyncService.schedule_auto_discovery()
+        message_sync_device_ids = await XHSMessageCenterService.schedule_realtime_sync()
         registry = await cls._get_seat_registry(
             db,
             include_offline=include_offline,
@@ -616,6 +1008,10 @@ class InboxWorkbenchService:
         return {
             "summary": registry["summary"],
             "latest_sync": await XHSMessageCenterService.get_latest_sync_run(db),
+            "auto_sync": {
+                "profile_device_ids": profile_sync_device_ids,
+                "message_device_ids": message_sync_device_ids,
+            },
             "seats": registry["seats"],
         }
 
@@ -696,3 +1092,38 @@ class InboxWorkbenchService:
             "conversation": conversation,
             "messages": messages,
         }
+
+    @classmethod
+    async def mark_conversation_read(
+        cls,
+        db: AsyncSession,
+        conversation_id: int,
+    ) -> Optional[dict[str, Any]]:
+        payload = await XHSMessageCenterService.mark_conversation_read(db, conversation_id)
+        if not payload:
+            return None
+        await AccountBindingService.sync_account_runtime_state(db, refresh_topology=False)
+        await cls.invalidate_cache()
+        conversation = payload.get("conversation") or {}
+        if payload.get("changed"):
+            try:
+                from app.api.v1.websocket import push_message_center_update
+
+                device_id = conversation.get("device_id")
+                await push_message_center_update(
+                    {
+                        "mode": "mark_read",
+                        "trigger": "web_open_conversation",
+                        "changed": True,
+                        "device_ids": [device_id] if device_id else [],
+                        "conversation_ids": [conversation_id],
+                        "summary": {
+                            "read_conversation_id": conversation_id,
+                            "previous_unread_count": payload.get("previous_unread_count", 0),
+                        },
+                    },
+                    device_ids=[device_id] if device_id else None,
+                )
+            except Exception:
+                pass
+        return payload

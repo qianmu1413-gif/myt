@@ -1,0 +1,64 @@
+{
+  "extends": "./xhs_register_backup_standard.json",
+  "name": "xhs-register-backup-device2-slots17-18",
+  "total_jobs": 2,
+  "pipeline": {
+    "allow_online_model_fallback": true,
+    "online_model_fallback_mode": "always",
+    "online_model_android_version": "14",
+    "allow_online_model_alternate": true,
+    "host_api_url": "http://192.168.2.156:8000",
+    "single_switch_alternate_local_models": [
+      "SM-S9010_v19",
+      "SM-S711B_v19",
+      "SM-S9210_v16",
+      "SM-S721B_v16",
+      "SM-G990E_v16",
+      "SM-A556E_v15",
+      "SM-A155M_v18"
+    ],
+    "same_resolution_samsung_models": [
+      "SM-S9010_v19",
+      "SM-S711B_v19",
+      "SM-S9210_v16",
+      "SM-S721B_v16",
+      "SM-G990E_v16",
+      "SM-A556E_v15",
+      "SM-A155M_v18"
+    ]
+  },
+  "slot_bindings": [
+    {
+      "slot": 17,
+      "local_index": 3,
+      "name": "device2-slot-17-live",
+      "device_name": "xhs-regbackup-slot3",
+      "device_ip": "192.168.2.156",
+      "host_api_url": "http://192.168.2.156:8000",
+      "api_port": 30201,
+      "adb_port": 30200,
+      "order_id": 3352246,
+      "api_version": "v3",
+      "ensure_running": true,
+      "enabled": false,
+      "disabled_reason": "2026-06-21 已由 xhs_register_backup_device2_slots8-12.json / xhs_register_backup_device3_slots13-17.json 替代，避免重复坑位/订单参与注册调度"
+    },
+    {
+      "slot": 18,
+      "local_index": 5,
+      "name": "device2-slot-18-live",
+      "device_name": "xhs-regbackup-slot5",
+      "device_ip": "192.168.2.156",
+      "host_api_url": "http://192.168.2.156:8000",
+      "api_port": 30401,
+      "adb_port": 30400,
+      "order_id": 3174298,
+      "api_version": "v3",
+      "ensure_running": true,
+      "enabled": false,
+      "disabled_reason": "2026-06-21 已由 xhs_register_backup_device2_slots8-12.json / xhs_register_backup_device3_slots13-17.json 替代，避免重复坑位/订单参与注册调度"
+    }
+  ],
+  "disabled": true,
+  "disabled_reason": "2026-06-21 已由 xhs_register_backup_device2_slots8-12.json / xhs_register_backup_device3_slots13-17.json 替代，避免重复坑位/订单参与注册调度"
+}

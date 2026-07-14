@@ -116,7 +116,7 @@
                 </div>
                 <div class="account-cell__copy">
                   <strong>{{ accountDisplayName(row) }}</strong>
-                  <span>{{ accountDisplayHandle(row) || '待同步小红书号' }}</span>
+                  <span>{{ accountDisplayHandle(row) || '待补小红书号' }}</span>
                   <small>{{ accountPhoneText(row) || '未绑定手机号' }}</small>
                 </div>
               </div>
@@ -198,7 +198,7 @@
           </div>
           <div class="drawer-header__copy">
             <strong>{{ accountDisplayName(selectedAccount) }}</strong>
-            <span>{{ accountDisplayHandle(selectedAccount) || '待同步小红书号' }}</span>
+            <span>{{ accountDisplayHandle(selectedAccount) || '待补小红书号' }}</span>
             <div class="drawer-header__tags">
               <el-tag size="small" :type="selectedAccount.is_running ? 'success' : 'info'">{{ selectedAccount.is_running ? '在线' : '离线' }}</el-tag>
               <el-tag size="small" :type="getAccountStatusMeta(selectedAccount.status).type">{{ getAccountStatusMeta(selectedAccount.status).label }}</el-tag>
@@ -316,10 +316,10 @@
               class="history-row"
             >
               <div>
-                <strong>{{ binding.cloud_name || binding.device_name || '未识别运行实例' }}</strong>
+                <strong>{{ formatBusinessDisplayNameOrFallback(binding.cloud_name || binding.device_name || '', '未识别运行实例') }}</strong>
                 <p>
                   席位 {{ binding.slot_name || binding.slot_id || '--' }}
-                  <span v-if="binding.device_name">· {{ binding.device_name }}</span>
+                  <span v-if="binding.device_name">· {{ formatBusinessDisplayNameOrFallback(binding.device_name, '') }}</span>
                   <span v-if="binding.metadata_json?.proxy_ip">· {{ binding.metadata_json.proxy_ip }}</span>
                   <span v-else-if="binding.metadata_json?.runtime_ip">· {{ binding.metadata_json.runtime_ip }}</span>
                 </p>
@@ -336,10 +336,10 @@
               class="history-row"
             >
               <div>
-                <strong>{{ binding.cloud_name || binding.device_name || '未识别运行实例' }}</strong>
+                <strong>{{ formatBusinessDisplayNameOrFallback(binding.cloud_name || binding.device_name || '', '未识别运行实例') }}</strong>
                 <p>
                   席位 {{ binding.slot_index ?? '--' }}
-                  <span v-if="binding.device_name">· {{ binding.device_name }}</span>
+                  <span v-if="binding.device_name">· {{ formatBusinessDisplayNameOrFallback(binding.device_name, '') }}</span>
                   <span v-if="binding.runtime_ip">· {{ binding.runtime_ip }}</span>
                 </p>
               </div>
@@ -410,8 +410,10 @@ import {
   fetchAccountPublishedNotesRecovery,
   fetchAccountRuntimeHistory,
   formatDateTime,
+  formatBusinessDisplayNameOrFallback,
   getAccountStatusMeta,
   normalizeApiErrorMessage,
+  normalizeBusinessDisplayName,
   runAccountProfileSync,
   updateAccountTags,
 } from '../data/controlCenter'
@@ -518,17 +520,18 @@ const normalizeCategoryList = (value = []) => {
   return [...new Set(bucket.map(item => String(item || '').trim()).filter(Boolean))]
 }
 
-const accountDisplayName = (account) => String(
+const accountDisplayName = (account) => formatBusinessDisplayNameOrFallback(
   account?.current_name
   || account?.display_name
   || account?.nickname
   || account?.phone
-  || '未命名账号'
-).trim()
+  || account?.xhs_user_id,
+  '未命名账号'
+)
 
-const accountDisplayHandle = (account) => String(account?.xhs_user_id || '').trim()
+const accountDisplayHandle = (account) => normalizeBusinessDisplayName(account?.xhs_user_id) || String(account?.xhs_user_id || '').trim()
 const accountPhoneText = (account) => String(account?.phone || '').trim()
-const accountInitial = (account) => String(account?.current_name || account?.nickname || account?.phone || 'A').slice(0, 1).toUpperCase()
+const accountInitial = (account) => accountDisplayName(account).slice(0, 1).toUpperCase()
 const formatNumber = (value) => new Intl.NumberFormat('zh-CN').format(Number(value || 0))
 const compactRegion = (value) => String(value || '').replace(/省|市|自治区|特别行政区/g, '').replace(/\s+/g, '') || '未同步'
 const formatDateTimeLabel = (value, fallback = '--') => value ? formatDateTime(value, 'MM-DD HH:mm') : fallback

@@ -1,0 +1,45 @@
+ARG BASE_IMAGE=local/redroid-arm64:16-smoke-base
+
+FROM ${BASE_IMAGE} AS base
+
+FROM ${BASE_IMAGE}
+ARG MYT_IMAGE_DATE=selfbuilt
+ARG MYT_IMAGE_M=Q16
+LABEL d="${MYT_IMAGE_DATE}" m="${MYT_IMAGE_M}" v="3"
+
+COPY --from=base /init /init.redroid
+ADD build/init-overlay.tar /
+COPY build/myt-agent /usr/local/bin/myt-agent
+COPY rootfs/system/bin/myt-a16-runtime-fix.sh /system/bin/myt-a16-runtime-fix.sh
+COPY rootfs/system/bin/myt-phone-baseline.sh /system/bin/myt-phone-baseline.sh
+COPY rootfs/system/bin/myt-env-audit.sh /system/bin/myt-env-audit.sh
+COPY rootfs/system/etc/init/myt-a16-runtime-fix.rc /system/etc/init/myt-a16-runtime-fix.rc
+COPY rootfs/system/etc/init/myt-storage-compat.rc /system/etc/init/myt-storage-compat.rc
+COPY rootfs/system/etc/myt/cpufreq /system/etc/myt/cpufreq
+COPY rootfs/system/etc/myt/samsung-s26ultra-a16.prop /system/etc/myt/samsung-s26ultra-a16.prop
+COPY rootfs/system/build.prop /system/build.prop
+COPY rootfs/system/product/etc/build.prop /system/product/etc/build.prop
+COPY rootfs/system/system_ext/etc/build.prop /system/system_ext/etc/build.prop
+COPY rootfs/vendor/build.prop /vendor/build.prop
+COPY rootfs/vendor/odm/etc/build.prop /vendor/odm/etc/build.prop
+COPY rootfs/vendor/odm_dlkm/etc/build.prop /vendor/odm_dlkm/etc/build.prop
+COPY rootfs/vendor/vendor_dlkm/etc/build.prop /vendor/vendor_dlkm/etc/build.prop
+
+ENV MYT_AGENT_ADDR=0.0.0.0:9082
+ENV MYT_AGENT_STATE_DIR=/data/local/tmp/myt-agent-state
+ENV MYT_AGENT_BIN=/usr/local/bin/myt-agent
+ENV MYT_ANDROID_INIT=/system/bin/init
+ENV MYT_ANDROID_ARGV0=/init
+ENV MYT_ANDROID_INIT_ARGS="qemu=1 androidboot.hardware=redroid androidboot.redroid_width=1440 androidboot.redroid_height=3120 androidboot.redroid_dpi=560 androidboot.redroid_fps=30 androidboot.redroid_net_ndns=2 androidboot.redroid_net_dns1=223.5.5.5 androidboot.redroid_net_dns2=119.29.29.29 androidboot.dobox_net_ndns=2 androidboot.dobox_net_dns1=223.5.5.5 androidboot.dobox_net_dns2=119.29.29.29"
+ENV MYT_DATA_MODE=image
+ENV MYT_MOUNT_USERDATA_IMG=1
+ENV MYT_STORAGE_KEEPER_SECONDS=300
+ENV MYT_PREINIT_PREPARE_STORAGE=0
+ENV MYT_PREINIT_STATE_DIR=0
+ENV MYT_PREINIT_STORAGE_KEEPER=0
+ENV MYT_PREINIT_RUNTIME_FIX=1
+ENV MYT_PREINIT_AGENT=0
+
+EXPOSE 5555 9082 9083 10000 10006 10007 10008
+
+ENTRYPOINT ["/init", "qemu=1", "androidboot.hardware=redroid", "androidboot.redroid_width=1440", "androidboot.redroid_height=3120", "androidboot.redroid_dpi=560", "androidboot.redroid_fps=30", "androidboot.redroid_net_ndns=2", "androidboot.redroid_net_dns1=223.5.5.5", "androidboot.redroid_net_dns2=119.29.29.29", "androidboot.dobox_net_ndns=2", "androidboot.dobox_net_dns1=223.5.5.5", "androidboot.dobox_net_dns2=119.29.29.29"]

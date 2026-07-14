@@ -12,6 +12,7 @@ import json
 
 from app.database import get_db
 from app.models.device import Device
+from app.security import websocket_has_console_token
 from app.services.websocket_manager import ws_manager
 from app.services.device_manager import DeviceManager
 
@@ -40,6 +41,9 @@ async def websocket_devices(
 
     客户端连接后会实时接收所有设备状态变化
     """
+    if not await websocket_has_console_token(websocket):
+        return
+
     # 连接到设备状态房间
     if not await ws_manager.connect(websocket, room="devices"):
         return
@@ -110,6 +114,9 @@ async def websocket_task_progress(
     Args:
         task_id: 任务ID或批量任务ID
     """
+    if not await websocket_has_console_token(websocket):
+        return
+
     room = f"task_{task_id}"
 
     if not await ws_manager.connect(websocket, room=room):
@@ -154,6 +161,9 @@ async def websocket_logs(
         device_id: 设备ID（可选，用于过滤特定设备日志）
         task_id: 任务ID（可选，用于过滤特定任务日志）
     """
+    if not await websocket_has_console_token(websocket):
+        return
+
     # 确定房间名称
     if device_id:
         room = f"logs_device_{device_id}"
@@ -199,13 +209,16 @@ async def websocket_backups(websocket: WebSocket):
     """
     备份任务实时推送
     """
+    if not await websocket_has_console_token(websocket):
+        return
+
     if not await ws_manager.connect(websocket, room="backups"):
         return
 
     try:
         from app.services.cloud_backup_manager import backup_manager
         from app.services.cloud_restore_manager import restore_manager
-        from app.services.xhs_app_job_manager import xhs_app_backup_manager
+        from app.services.xhs_app_job_manager import xhs_app_backup_manager, xhs_app_restore_manager
 
         await websocket.send_json({
             "type": "connected",
@@ -228,6 +241,12 @@ async def websocket_backups(websocket: WebSocket):
         await websocket.send_json({
             "type": "xhs_app_backup_snapshot",
             "data": xhs_app_backup_jobs,
+        })
+
+        xhs_app_restore_jobs = await xhs_app_restore_manager.list_jobs(limit=50)
+        await websocket.send_json({
+            "type": "xhs_app_restore_snapshot",
+            "data": xhs_app_restore_jobs,
         })
 
         while True:
@@ -257,6 +276,9 @@ async def websocket_messages(
     Args:
         device_id: 可选，额外订阅特定设备房间
     """
+    if not await websocket_has_console_token(websocket):
+        return
+
     if not await ws_manager.connect(websocket, room="messages"):
         return
 

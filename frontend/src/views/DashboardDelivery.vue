@@ -9,139 +9,122 @@
       class="dashboard-delivery__alert"
     />
 
-    <section class="hero-board">
-      <div class="hero-board__main">
-        <div class="hero-board__eyebrow">
-          <span class="hero-board__dot"></span>
-          总览
-        </div>
-        <h1>今日重点</h1>
-        <p>
-          云机、账号、任务和风险统一呈现。
-        </p>
-
-        <div class="hero-board__chips">
-          <span v-for="item in heroPills" :key="item" class="hero-chip">{{ item }}</span>
-        </div>
-
-        <div class="hero-board__actions">
-          <button type="button" class="hero-action hero-action--primary" @click="router.push('/streaming')">投屏</button>
-          <button type="button" class="hero-action hero-action--secondary" @click="router.push('/messages')">私信</button>
-          <button type="button" class="hero-action hero-action--ghost" @click="loadDashboard">刷新</button>
+    <section class="overview-header">
+      <div class="overview-header__copy">
+        <span class="overview-header__eyebrow">运营总览</span>
+        <h1>今日运营总览</h1>
+        <p>集中查看云机、账号、任务和风险，先处理阻塞，再进入具体模块执行。</p>
+        <div class="overview-header__chips">
+          <span v-for="item in heroPills" :key="item" class="overview-chip">{{ item }}</span>
         </div>
       </div>
 
-      <div class="hero-board__aside">
-        <div class="risk-panel">
-          <div class="risk-panel__head">
-            <span>风险</span>
-            <strong>{{ riskLevelText }}</strong>
-          </div>
-
-          <div class="risk-panel__dial" :style="riskDialStyle">
-            <div class="risk-panel__center">
-              <strong>{{ riskScore }}</strong>
-              <small>/ 100</small>
-            </div>
-          </div>
-
-          <p class="risk-panel__desc">{{ riskNarrative }}</p>
-
-          <div class="risk-panel__stats">
-            <article v-for="item in riskBadges" :key="item.label" class="risk-panel__stat">
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}</strong>
-              <small>{{ item.note }}</small>
-            </article>
-          </div>
-        </div>
+      <div class="overview-header__actions">
+        <button type="button" class="overview-button overview-button--primary" @click="router.push('/streaming')">进入投屏</button>
+        <button type="button" class="overview-button" @click="router.push('/messages')">处理私信</button>
+        <button type="button" class="overview-button" @click="loadDashboard">刷新数据</button>
       </div>
     </section>
 
-    <section class="overview-metrics">
-      <article v-for="item in heroStats" :key="item.label" class="overview-metric">
+    <section class="metrics-strip">
+      <article v-for="item in heroStats" :key="item.label" class="metric-card">
         <span>{{ item.label }}</span>
         <strong>{{ item.value }}</strong>
         <small>{{ item.note }}</small>
       </article>
     </section>
 
-    <section class="overview-grid">
-      <article class="delivery-panel delivery-panel--wide">
-        <div class="delivery-panel__head">
+    <section class="overview-main">
+      <article class="surface-panel surface-panel--wide">
+        <div class="surface-panel__head">
           <div>
-            <span class="delivery-panel__eyebrow">今日优先</span>
+            <span class="surface-panel__eyebrow">今日优先</span>
             <h2>先做这些</h2>
           </div>
         </div>
 
-        <div class="priority-list">
+        <div class="task-list">
           <button
             v-for="item in focusActions"
             :key="item.index"
             type="button"
-            class="priority-item"
+            class="task-row"
             @click="router.push(item.path)"
           >
-            <div class="priority-item__index">{{ item.index }}</div>
-            <div class="priority-item__body">
-              <span :class="['priority-item__badge', `is-${item.type}`]">{{ item.level }}</span>
+            <div class="task-row__index">{{ item.index }}</div>
+            <div class="task-row__body">
+              <span :class="['task-row__badge', `is-${item.type}`]">{{ item.level }}</span>
               <strong>{{ item.title }}</strong>
               <p>{{ item.description }}</p>
             </div>
-            <div class="priority-item__arrow">→</div>
+            <div class="task-row__arrow">进入</div>
           </button>
         </div>
       </article>
 
-      <article class="delivery-panel">
-        <div class="delivery-panel__head">
+      <article class="surface-panel risk-card">
+        <div class="surface-panel__head">
           <div>
-            <span class="delivery-panel__eyebrow">摘要</span>
-            <h2>当前状态</h2>
+            <span class="surface-panel__eyebrow">风险概况</span>
+            <h2>当前风险</h2>
           </div>
         </div>
 
-        <div class="pulse-list">
-          <article v-for="item in activityFeed" :key="item.title" class="pulse-card">
-            <span :class="['pulse-card__tag', `is-${item.tone}`]">{{ item.label }}</span>
-            <strong>{{ item.title }}</strong>
-            <p>{{ item.description }}</p>
+        <div class="risk-card__main">
+          <div class="risk-card__dial" :style="riskDialStyle">
+            <div class="risk-card__dial-inner">
+              <strong>{{ riskScore }}</strong>
+              <small>/ 100</small>
+            </div>
+          </div>
+
+          <div class="risk-card__copy">
+            <span class="risk-card__level">{{ riskLevelText }}风险</span>
+            <strong>{{ riskNarrative }}</strong>
+            <p>建议优先检查离线设备、高风险账号和待补资料，再推进批量执行。</p>
+          </div>
+        </div>
+
+        <div class="risk-card__stats">
+          <article v-for="item in riskBadges" :key="item.label" class="risk-stat">
+            <span>{{ item.label }}</span>
+            <strong>{{ item.value }}</strong>
+            <small>{{ item.note }}</small>
           </article>
         </div>
       </article>
     </section>
 
-    <section class="business-grid">
-      <article v-for="item in operationCards" :key="item.key" class="business-panel">
-        <div class="business-panel__top">
-          <span class="business-panel__tag">{{ item.tag }}</span>
+    <section class="module-grid">
+      <article v-for="item in operationCards" :key="item.key" class="module-card">
+        <div class="module-card__top">
+          <span class="module-card__tag">{{ item.tag }}</span>
           <strong>{{ item.value }}</strong>
         </div>
         <h3>{{ item.label }}</h3>
         <p>{{ item.description }}</p>
         <small>{{ item.footnote }}</small>
-        <div class="business-panel__progress">
+        <div class="module-card__progress">
           <span :style="{ width: `${item.percentage}%` }"></span>
         </div>
-        <button type="button" class="business-panel__cta" @click="router.push(item.path)">进入模块</button>
+        <button type="button" class="module-card__cta" @click="router.push(item.path)">进入模块</button>
       </article>
     </section>
 
-    <section class="analytics-grid">
-      <article class="delivery-panel delivery-panel--wide">
-        <div class="delivery-panel__head delivery-panel__head--row">
+    <section class="insight-grid">
+      <article class="surface-panel insight-panel insight-panel--wide">
+        <div class="surface-panel__head surface-panel__head--row">
           <div>
-            <span class="delivery-panel__eyebrow">趋势</span>
+            <span class="surface-panel__eyebrow">趋势</span>
             <h2>运行趋势</h2>
           </div>
 
-          <div class="chart-tabs">
+          <div class="trend-tabs">
             <button
               v-for="tab in topologyTabs"
               :key="tab.value"
               type="button"
-              :class="['chart-tabs__item', { active: activeTopologyTab === tab.value }]"
+              :class="['trend-tabs__item', { active: activeTopologyTab === tab.value }]"
               @click="activeTopologyTab = tab.value"
             >
               {{ tab.label }}
@@ -168,25 +151,44 @@
         </div>
       </article>
 
-      <article class="delivery-panel">
-        <div class="delivery-panel__head">
-          <div>
-            <span class="delivery-panel__eyebrow">记录</span>
-            <h2>记录</h2>
+      <div class="insight-side">
+        <article class="surface-panel">
+          <div class="surface-panel__head">
+            <div>
+              <span class="surface-panel__eyebrow">摘要</span>
+              <h2>当前状态</h2>
+            </div>
           </div>
-        </div>
 
-        <div class="event-list">
-          <article v-for="item in eventStreamItems" :key="`${item.title}-${item.time}`" class="event-row">
-            <div :class="['event-row__dot', `tone-${item.tone}`]"></div>
-            <div class="event-row__body">
+          <div class="status-list">
+            <article v-for="item in activityFeed" :key="item.title" class="status-row">
+              <span :class="['status-row__tag', `is-${item.tone}`]">{{ item.label }}</span>
               <strong>{{ item.title }}</strong>
               <p>{{ item.description }}</p>
+            </article>
+          </div>
+        </article>
+
+        <article class="surface-panel">
+          <div class="surface-panel__head">
+            <div>
+              <span class="surface-panel__eyebrow">记录</span>
+              <h2>最新记录</h2>
             </div>
-            <time>{{ item.time }}</time>
-          </article>
-        </div>
-      </article>
+          </div>
+
+          <div class="event-list">
+            <article v-for="item in eventStreamItems" :key="`${item.title}-${item.time}`" class="event-row">
+              <div :class="['event-row__dot', `tone-${item.tone}`]"></div>
+              <div class="event-row__body">
+                <strong>{{ item.title }}</strong>
+                <p>{{ item.description }}</p>
+              </div>
+              <time>{{ item.time }}</time>
+            </article>
+          </div>
+        </article>
+      </div>
     </section>
   </div>
 </template>
@@ -628,9 +630,8 @@ onMounted(() => {
 
 <style scoped>
 .dashboard-delivery {
-  min-height: 100%;
   display: grid;
-  gap: 20px;
+  gap: 18px;
   color: #0f172a;
 }
 
@@ -638,329 +639,209 @@ onMounted(() => {
   margin: 0;
 }
 
-.hero-board {
+.overview-header {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) 360px;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 20px;
+  align-items: end;
   padding: 28px;
   border-radius: 28px;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(30, 41, 59, 0.94));
-  color: #f8fafc;
-  box-shadow: 0 34px 80px rgba(15, 23, 42, 0.22);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: linear-gradient(180deg, #ffffff 0%, #f7f8fb 100%);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.06);
 }
 
-.hero-board__main {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+.overview-header__copy {
+  max-width: 880px;
 }
 
-.hero-board__eyebrow {
+.overview-header__eyebrow,
+.surface-panel__eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: fit-content;
-  min-height: 32px;
+  min-height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
   font-weight: 700;
-  color: #cbd5e1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
-.hero-board__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: #4ade80;
-  box-shadow: 0 0 0 6px rgba(74, 222, 128, 0.12);
-}
-
-.hero-board h1 {
-  margin: 0;
-  max-width: 12ch;
-  font-size: 48px;
+.overview-header h1 {
+  margin: 14px 0 0;
+  font-size: clamp(34px, 4vw, 54px);
   line-height: 1.02;
-  letter-spacing: -0.04em;
-  font-weight: 800;
+  letter-spacing: -0.05em;
 }
 
-.hero-board p {
-  margin: 0;
-  max-width: 60ch;
-  color: rgba(226, 232, 240, 0.78);
+.overview-header p {
+  margin: 14px 0 0;
+  max-width: 640px;
+  color: #64748b;
   font-size: 15px;
   line-height: 1.8;
 }
 
-.hero-board__chips,
-.hero-board__actions {
+.overview-header__chips,
+.overview-header__actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
-.hero-chip {
+.overview-header__chips {
+  margin-top: 18px;
+}
+
+.overview-chip {
+  display: inline-flex;
+  align-items: center;
   min-height: 34px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  color: #475569;
   font-size: 12px;
   font-weight: 700;
-  display: inline-flex;
-  align-items: center;
 }
 
-.hero-action {
-  height: 44px;
-  padding: 0 18px;
+.overview-header__actions {
+  justify-content: flex-end;
+  align-self: start;
+}
+
+.overview-button {
+  height: 42px;
+  padding: 0 16px;
   border-radius: 14px;
-  border: 1px solid transparent;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+  color: #0f172a;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.hero-action--primary {
-  background: #ffffff;
-  color: #0f172a;
-}
-
-.hero-action--secondary {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.hero-action--ghost {
-  background: transparent;
-  color: #cbd5e1;
-  border-color: rgba(148, 163, 184, 0.22);
-}
-
-.risk-panel {
-  height: 100%;
-  padding: 22px;
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  display: grid;
-  gap: 18px;
-}
-
-.risk-panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.risk-panel__head span {
-  color: #cbd5e1;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.risk-panel__head strong {
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.risk-panel__dial {
-  width: 176px;
-  height: 176px;
-  margin: 0 auto;
-  border-radius: 50%;
-  padding: 14px;
-}
-
-.risk-panel__center {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: #0f172a;
-  display: grid;
-  place-items: center;
-  text-align: center;
-}
-
-.risk-panel__center strong {
-  display: block;
-  font-size: 44px;
-  line-height: 1;
-  font-weight: 800;
+.overview-button--primary {
+  background: #111827;
+  border-color: #111827;
   color: #ffffff;
 }
 
-.risk-panel__center small {
-  color: #94a3b8;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.risk-panel__desc {
-  margin: 0;
-  color: #cbd5e1;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.risk-panel__stats {
+.metrics-strip,
+.module-grid,
+.overview-main,
+.insight-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 16px;
 }
 
-.risk-panel__stat {
-  padding: 12px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.risk-panel__stat span,
-.risk-panel__stat small {
-  display: block;
-}
-
-.risk-panel__stat span {
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.risk-panel__stat strong {
-  display: block;
-  margin-top: 6px;
-  color: #ffffff;
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.risk-panel__stat small {
-  margin-top: 4px;
-  color: #cbd5e1;
-  font-size: 11px;
-}
-
-.overview-metrics,
-.overview-grid,
-.business-grid,
-.analytics-grid {
-  display: grid;
-  gap: 20px;
-}
-
-.overview-metrics {
+.metrics-strip {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.overview-metric,
-.delivery-panel,
-.business-panel {
-  border-radius: 24px;
+.metric-card,
+.surface-panel,
+.module-card,
+.risk-stat,
+.task-row,
+.status-row {
   border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(255, 255, 255, 0.84);
-  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.06);
-  backdrop-filter: blur(16px);
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.04);
 }
 
-.overview-metric {
-  padding: 22px;
+.metric-card {
+  padding: 20px;
+  border-radius: 22px;
 }
 
-.overview-metric span,
-.overview-metric small {
-  display: block;
-}
-
-.overview-metric span {
+.metric-card span,
+.metric-card small,
+.module-card p,
+.module-card small,
+.status-row p,
+.event-row p,
+.risk-card__copy p,
+.risk-stat span,
+.risk-stat small {
   color: #64748b;
-  font-size: 12px;
-  font-weight: 700;
 }
 
-.overview-metric strong {
+.metric-card span,
+.metric-card small,
+.risk-stat span,
+.risk-stat small,
+.event-row time {
+  font-size: 12px;
+}
+
+.metric-card strong {
   display: block;
   margin-top: 10px;
-  color: #0f172a;
   font-size: 34px;
   line-height: 1;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.04em;
 }
 
-.overview-metric small {
+.metric-card small {
+  display: block;
   margin-top: 8px;
-  color: #94a3b8;
-  font-size: 12px;
   line-height: 1.6;
 }
 
-.overview-grid,
-.analytics-grid {
-  grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.85fr);
+.overview-main {
+  grid-template-columns: minmax(0, 1.4fr) 380px;
 }
 
-.delivery-panel {
+.surface-panel {
   padding: 22px;
+  border-radius: 24px;
 }
 
-.delivery-panel__head {
-  margin-bottom: 18px;
+.surface-panel__head {
+  margin-bottom: 16px;
 }
 
-.delivery-panel__head--row {
+.surface-panel__head--row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.delivery-panel__eyebrow {
-  display: block;
-  margin-bottom: 8px;
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.delivery-panel h2 {
-  margin: 0;
-  color: #0f172a;
+.surface-panel h2 {
+  margin: 8px 0 0;
   font-size: 24px;
   line-height: 1.1;
-  font-weight: 800;
   letter-spacing: -0.03em;
 }
 
-.priority-list,
-.pulse-list,
+.task-list,
+.status-list,
 .event-list {
   display: grid;
   gap: 12px;
 }
 
-.priority-item {
+.task-row {
+  width: 100%;
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr) auto;
   gap: 16px;
   align-items: center;
-  width: 100%;
   padding: 18px;
   border-radius: 20px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: #ffffff;
   cursor: pointer;
   text-align: left;
 }
 
-.priority-item__index {
+.task-row__index {
   width: 56px;
   height: 56px;
   border-radius: 18px;
@@ -972,121 +853,184 @@ onMounted(() => {
   font-weight: 800;
 }
 
-.priority-item__badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  margin-bottom: 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.priority-item__badge.is-danger { background: #fff1f2; color: #e11d48; }
-.priority-item__badge.is-warning { background: #fffbeb; color: #d97706; }
-.priority-item__badge.is-primary { background: #eff6ff; color: #2563eb; }
-.priority-item__badge.is-success { background: #f0fdf4; color: #16a34a; }
-
-.priority-item__body strong,
-.pulse-card strong,
+.task-row__body strong,
+.status-row strong,
+.module-card h3,
+.risk-card__copy strong,
 .event-row__body strong,
-.business-panel h3 {
-  display: block;
+.risk-stat strong {
   color: #0f172a;
-  font-weight: 800;
 }
 
-.priority-item__body strong {
+.task-row__body strong {
+  display: block;
   font-size: 18px;
 }
 
-.priority-item__body p,
-.pulse-card p,
-.event-row__body p,
-.business-panel p {
+.task-row__body p,
+.status-row p,
+.module-card p,
+.event-row__body p {
   margin: 6px 0 0;
-  color: #64748b;
   font-size: 13px;
   line-height: 1.7;
 }
 
-.priority-item__arrow {
-  color: #94a3b8;
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.pulse-card {
-  padding: 16px;
-  border-radius: 20px;
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-}
-
-.pulse-card__tag {
+.task-row__badge,
+.status-row__tag,
+.module-card__tag,
+.risk-card__level {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding: 0 9px;
-  margin-bottom: 10px;
+  min-height: 28px;
+  padding: 0 10px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
 }
 
-.pulse-card__tag.is-danger { background: #fff1f2; color: #e11d48; }
-.pulse-card__tag.is-primary { background: #eff6ff; color: #2563eb; }
-.pulse-card__tag.is-success { background: #f0fdf4; color: #16a34a; }
+.task-row__badge.is-danger,
+.status-row__tag.is-danger {
+  background: #fff1f2;
+  color: #be123c;
+}
 
-.business-grid {
+.task-row__badge.is-warning,
+.status-row__tag.is-warning {
+  background: #fff7ed;
+  color: #b45309;
+}
+
+.task-row__badge.is-primary,
+.status-row__tag.is-primary {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.task-row__badge.is-success,
+.status-row__tag.is-success,
+.risk-card__level {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.task-row__arrow {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.risk-card {
+  display: grid;
+  gap: 18px;
+}
+
+.risk-card__main {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+
+.risk-card__dial {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  padding: 12px;
+}
+
+.risk-card__dial-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  border: 10px solid #f8fafc;
+  text-align: center;
+}
+
+.risk-card__dial-inner strong {
+  display: block;
+  font-size: 40px;
+  line-height: 1;
+}
+
+.risk-card__dial-inner small {
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.risk-card__copy strong {
+  display: block;
+  margin-top: 10px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+
+.risk-card__copy p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.risk-card__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.risk-stat {
+  padding: 14px;
+  border-radius: 18px;
+}
+
+.risk-stat strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.module-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.business-panel {
+.module-card {
   padding: 20px;
+  border-radius: 22px;
 }
 
-.business-panel__top {
+.module-card__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.business-panel__tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
+.module-card__tag {
   background: #f8fafc;
   color: #64748b;
-  font-size: 11px;
-  font-weight: 700;
 }
 
-.business-panel__top strong {
+.module-card__top strong {
   font-size: 28px;
-  color: #0f172a;
-  font-weight: 800;
+  line-height: 1;
 }
 
-.business-panel h3 {
-  margin: 16px 0 0;
+.module-card h3 {
+  margin: 14px 0 0;
   font-size: 20px;
-  letter-spacing: -0.02em;
 }
 
-.business-panel small {
+.module-card small {
   display: block;
   margin-top: 10px;
-  color: #94a3b8;
-  font-size: 12px;
   line-height: 1.6;
 }
 
-.business-panel__progress {
+.module-card__progress {
   margin-top: 18px;
   height: 8px;
   border-radius: 999px;
@@ -1094,14 +1038,14 @@ onMounted(() => {
   overflow: hidden;
 }
 
-.business-panel__progress span {
+.module-card__progress span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(135deg, #0f172a, #1e293b);
+  background: linear-gradient(135deg, #111827, #334155);
 }
 
-.business-panel__cta {
+.module-card__cta {
   margin-top: 18px;
   width: 100%;
   height: 42px;
@@ -1114,7 +1058,16 @@ onMounted(() => {
   cursor: pointer;
 }
 
-.chart-tabs {
+.insight-grid {
+  grid-template-columns: minmax(0, 1.35fr) 380px;
+}
+
+.insight-side {
+  display: grid;
+  gap: 16px;
+}
+
+.trend-tabs {
   display: inline-flex;
   gap: 6px;
   padding: 4px;
@@ -1123,7 +1076,7 @@ onMounted(() => {
   border: 1px solid rgba(15, 23, 42, 0.08);
 }
 
-.chart-tabs__item {
+.trend-tabs__item {
   min-height: 36px;
   padding: 0 14px;
   border: 0;
@@ -1135,7 +1088,7 @@ onMounted(() => {
   cursor: pointer;
 }
 
-.chart-tabs__item.active {
+.trend-tabs__item.active {
   background: #ffffff;
   color: #0f172a;
   box-shadow: 0 10px 24px -20px rgba(15, 23, 42, 0.22);
@@ -1156,7 +1109,8 @@ onMounted(() => {
 }
 
 .trend-chart__y span,
-.trend-chart__x span {
+.trend-chart__x span,
+.event-row time {
   color: #94a3b8;
   font-size: 11px;
   font-weight: 700;
@@ -1176,7 +1130,7 @@ onMounted(() => {
 }
 
 .trend-chart__grid span {
-  border-top: 1px dashed rgba(15, 23, 42, 0.12);
+  border-top: 1px dashed rgba(148, 163, 184, 0.12);
 }
 
 .trend-chart__svg {
@@ -1193,7 +1147,7 @@ onMounted(() => {
 
 .trend-chart__line {
   fill: none;
-  stroke: #0f172a;
+  stroke: #111827;
   stroke-width: 3;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1203,6 +1157,22 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   padding-top: 8px;
+}
+
+.status-list,
+.event-list {
+  display: grid;
+  gap: 12px;
+}
+
+.status-row {
+  padding: 16px;
+  border-radius: 18px;
+}
+
+.status-row strong {
+  display: block;
+  margin-top: 10px;
 }
 
 .event-list {
@@ -1217,6 +1187,8 @@ onMounted(() => {
   align-items: start;
   padding: 14px 0;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  background: transparent;
+  box-shadow: none;
 }
 
 .event-row:last-child {
@@ -1235,24 +1207,15 @@ onMounted(() => {
 .event-row__dot.tone-warning { background: #f59e0b; }
 .event-row__dot.tone-danger { background: #f43f5e; }
 
-.event-row time {
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 700;
-}
-
 @media (max-width: 1280px) {
-  .hero-board,
-  .overview-grid,
-  .analytics-grid {
+  .overview-header,
+  .overview-main,
+  .insight-grid {
     grid-template-columns: 1fr;
   }
 
-  .business-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .overview-metrics {
+  .module-grid,
+  .metrics-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1262,38 +1225,36 @@ onMounted(() => {
     gap: 14px;
   }
 
-  .hero-board,
-  .delivery-panel,
-  .overview-metric,
-  .business-panel {
+  .overview-header,
+  .surface-panel,
+  .metric-card,
+  .module-card {
+    padding: 18px;
     border-radius: 20px;
   }
 
-  .hero-board {
-    padding: 18px;
-  }
-
-  .hero-board h1 {
-    font-size: 30px;
-    max-width: none;
-  }
-
-  .risk-panel {
-    padding: 16px;
-  }
-
-  .risk-panel__stats,
-  .overview-metrics,
-  .business-grid {
+  .overview-header__actions,
+  .overview-header__chips,
+  .risk-card__stats,
+  .module-grid,
+  .metrics-strip {
     grid-template-columns: 1fr;
   }
 
-  .priority-item {
+  .overview-button {
+    width: 100%;
+  }
+
+  .task-row {
     grid-template-columns: 48px minmax(0, 1fr);
   }
 
-  .priority-item__arrow {
+  .task-row__arrow {
     display: none;
+  }
+
+  .risk-card__main {
+    grid-template-columns: 1fr;
   }
 
   .event-row {
@@ -1302,11 +1263,6 @@ onMounted(() => {
 
   .event-row time {
     grid-column: 2;
-  }
-
-  .chart-tabs {
-    width: 100%;
-    overflow: auto;
   }
 }
 </style>

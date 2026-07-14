@@ -26,6 +26,7 @@ from app.models.device import Device, DeviceStatus
 from app.services.cache_service import cache_service
 from app.services.device_manager import DeviceManager
 from app.services.xhs_cloud_safety import is_registered_cloud
+from app.services.benfuip_api import resolve_benfu_cityid
 from app.services.xhs_proxy_reuse_guard import XHSProxyReuseGuard
 from app.services.xhs_registration_observability import get_registration_flow_steps
 from app.services.xhs_registration_pipeline import XHSRegistrationPipeline
@@ -38,13 +39,34 @@ class BatchRegisterService:
 
     _ACTIVE_BATCH_TASKS: Dict[str, List[asyncio.Task]] = {}
     _CANCEL_REQUESTED_BATCHES: set[str] = set()
+    _RECOVERY_BATCH_TASKS: Dict[str, asyncio.Task] = {}
+    _ACTIVE_BATCH_RUNNERS: Dict[str, asyncio.Task] = {}
     _STALE_BATCH_TASK_SECONDS = 300
+    _MAX_RESTART_RESUME_COUNT = 3
+    _POST_REGISTER_RECOVERY_MIN_PROGRESS = 78
     _PROJECT_ROOT = Path(__file__).resolve().parents[3]
-    _DEFAULT_PROXY_TARGET_REGIONS = ['江苏省', '浙江省', '上海市']
+    _DEFAULT_PROXY_TARGET_REGIONS = []
     _DEFAULT_PROXY_CITIES_BY_REGION = {
         '江苏省': ['南京市', '苏州市', '无锡市', '常州市', '南通市'],
         '浙江省': ['杭州市', '宁波市', '温州市', '嘉兴市', '绍兴市'],
         '上海市': ['上海市'],
+    }
+    _DEFAULT_SLOT_BENFU_IPIDS = {
+        1: '3789502',
+        2: '3789503',
+        3: '3352246',
+        4: '3789504',
+        5: '3352245',
+        8: '3738310',
+        9: '3738311',
+        10: '3738312',
+        11: '3738313',
+        12: '3738314',
+        13: '3738315',
+        14: '3789505',
+        15: '3789506',
+        16: '3789507',
+        17: '3789508',
     }
 
     def __init__(self, db: AsyncSession):
@@ -121,6 +143,26 @@ class BatchRegisterService:
                 continue
         return None
 
+    @classmethod
+    def _safe_checkpoint_label(cls, value: Any) -> str:
+        return re.sub(r"[^A-Za-z0-9_.-]+", "-", str(value or "").strip()).strip("-._") or "xhs-registration"
+
+    @classmethod
+    def _checkpoint_path_for_key(cls, key: str, config: Optional[Dict[str, Any]] = None) -> Path:
+        config = dict(config or {})
+        checkpoint_dir = Path(
+            str(config.get("checkpoint_dir") or (cls._PROJECT_ROOT / "run-logs" / "checkpoints"))
+        )
+        return checkpoint_dir / f"{cls._safe_checkpoint_label(key)}.json"
+
+    @classmethod
+    def _load_json_file(cls, path: Path) -> Dict[str, Any]:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        return payload if isinstance(payload, dict) else {}
+
     @staticmethod
     def _derive_result_error(result: Dict[str, Any]) -> str:
         error_text = str(result.get('error') or '').strip()
@@ -173,20 +215,37 @@ class BatchRegisterService:
         region_pool = cls._normalize_text_list(
             pipeline_config.get('proxy_target_region') or pipeline_config.get('proxy_region')
         )
-        if not region_pool:
-            region_pool = list(cls._DEFAULT_PROXY_TARGET_REGIONS)
-        if not region_pool:
+        provided_city_pool = cls._normalize_text_list(
+            pipeline_config.get('proxy_target_city') or pipeline_config.get('proxy_city')
+        )
+        if not region_pool and not provided_city_pool:
+            return
+
+        if not region_pool and provided_city_pool:
+            selected_city = random.choice(provided_city_pool) if len(provided_city_pool) > 1 else provided_city_pool[0]
+            pipeline_config['proxy_target_city'] = [selected_city]
+            pipeline_config['selected_proxy_city'] = selected_city
+            pipeline_config['selected_proxy_city_is_explicit'] = True
+            pipeline_config['canghaiip_exchange_prefer_keyword'] = selected_city
+            if str(pipeline_config.get('proxy_provider') or '').strip().lower() == 'benfuip':
+                explicit_random_cityid = pipeline_config.get('benfuip_change_cityid') == 0 and not (region_pool or provided_city_pool)
+                benfu_cityid = resolve_benfu_cityid(
+                    target_cities=[selected_city],
+                    target_regions=[],
+                )
+                if benfu_cityid and not explicit_random_cityid and not str(pipeline_config.get('benfuip_change_cityid') or '').strip():
+                    pipeline_config['benfuip_change_cityid'] = int(benfu_cityid)
+                if 'benfuip_live_exchange' not in pipeline_config:
+                    pipeline_config['benfuip_live_exchange'] = True
+                if 'proxy_region_match_source' not in pipeline_config:
+                    pipeline_config['proxy_region_match_source'] = 'provider_preferred'
             return
 
         selected_region = random.choice(region_pool) if len(region_pool) > 1 else region_pool[0]
         pipeline_config['proxy_target_region'] = [selected_region]
         pipeline_config['selected_proxy_region'] = selected_region
-        if not str(pipeline_config.get('canghaiip_exchange_area_name') or '').strip():
-            pipeline_config['canghaiip_exchange_area_name'] = selected_region
+        pipeline_config['canghaiip_exchange_area_name'] = selected_region
 
-        provided_city_pool = cls._normalize_text_list(
-            pipeline_config.get('proxy_target_city') or pipeline_config.get('proxy_city')
-        )
         region_city_pool = list(cls._DEFAULT_PROXY_CITIES_BY_REGION.get(selected_region) or [])
         if provided_city_pool:
             matched_region_cities = [city for city in provided_city_pool if not region_city_pool or city in region_city_pool]
@@ -194,15 +253,38 @@ class BatchRegisterService:
         else:
             city_pool = region_city_pool
 
-        if city_pool:
+        provider_is_benfuip = str(pipeline_config.get('proxy_provider') or '').strip().lower() == 'benfuip'
+        use_auto_city_target = bool(city_pool) and not (provider_is_benfuip and not provided_city_pool)
+
+        if use_auto_city_target:
             selected_city = random.choice(city_pool) if len(city_pool) > 1 else city_pool[0]
             pipeline_config['proxy_target_city'] = [selected_city]
             pipeline_config['selected_proxy_city'] = selected_city
             pipeline_config['selected_proxy_city_is_explicit'] = bool(provided_city_pool)
-            if not str(pipeline_config.get('canghaiip_exchange_prefer_keyword') or '').strip():
-                pipeline_config['canghaiip_exchange_prefer_keyword'] = selected_city
+            pipeline_config['canghaiip_exchange_prefer_keyword'] = selected_city
             if 'proxy_city_fallback_to_region' not in pipeline_config:
                 pipeline_config['proxy_city_fallback_to_region'] = not bool(provided_city_pool)
+        elif provider_is_benfuip and not provided_city_pool:
+            pipeline_config['proxy_target_city'] = []
+            pipeline_config.pop('selected_proxy_city', None)
+            pipeline_config['selected_proxy_city_is_explicit'] = False
+            pipeline_config.setdefault('proxy_city_fallback_to_region', True)
+
+        if provider_is_benfuip:
+            explicit_random_cityid = pipeline_config.get('benfuip_change_cityid') == 0 and not (region_pool or provided_city_pool)
+            benfu_cityid = resolve_benfu_cityid(
+                target_cities=cls._normalize_text_list(pipeline_config.get('proxy_target_city') or pipeline_config.get('proxy_city') or []),
+                target_regions=cls._normalize_text_list(pipeline_config.get('proxy_target_region') or pipeline_config.get('proxy_region') or []),
+            )
+            if benfu_cityid and not explicit_random_cityid and not str(pipeline_config.get('benfuip_change_cityid') or '').strip():
+                pipeline_config['benfuip_change_cityid'] = int(benfu_cityid)
+            if (
+                (pipeline_config.get('proxy_target_city') or pipeline_config.get('proxy_target_region'))
+                and 'benfuip_live_exchange' not in pipeline_config
+            ):
+                pipeline_config['benfuip_live_exchange'] = True
+            if 'proxy_region_match_source' not in pipeline_config:
+                pipeline_config['proxy_region_match_source'] = 'provider_preferred'
 
     async def _refresh_pipeline_proxy_excludes(
         self,
@@ -277,6 +359,18 @@ class BatchRegisterService:
 
     @classmethod
     def _device_slot_group_key(cls, device_payload: Dict[str, Any]) -> str:
+        host_ip = str(
+            device_payload.get('host_ip')
+            or device_payload.get('device_ip')
+            or device_payload.get('ip_address')
+            or ''
+        ).strip()
+        local_target_index = device_payload.get('local_target_index')
+        if host_ip and local_target_index not in (None, ''):
+            try:
+                return f"host-slot:{host_ip}:{int(local_target_index)}"
+            except Exception:
+                pass
         target_index = device_payload.get('target_index')
         if target_index not in (None, ''):
             try:
@@ -287,6 +381,49 @@ class BatchRegisterService:
         if device_id not in (None, ''):
             return f"device:{device_id}"
         return f"fallback:{device_payload.get('device_name') or id(device_payload)}"
+
+    @classmethod
+    def _ensure_website_backup_slot_parallel(
+        cls,
+        config: Dict[str, Any],
+        device_payloads: List[Dict[str, Any]],
+    ) -> None:
+        """Website backup registration should run one worker per selected slot."""
+        if not bool(config.get('website_backup_slot_register')):
+            return
+
+        target_indexes: List[int] = []
+
+        def add_slot(value: Any) -> None:
+            try:
+                slot = int(value)
+            except (TypeError, ValueError):
+                return
+            if slot >= 1 and slot not in target_indexes:
+                target_indexes.append(slot)
+
+        for slot in cls._normalize_target_indexes(config):
+            add_slot(slot)
+        for account in list(config.get('accounts') or []):
+            if isinstance(account, dict):
+                add_slot(account.get('target_index'))
+        for device_payload in device_payloads:
+            add_slot(device_payload.get('target_index') or cls._extract_target_index(device_payload))
+
+        if not target_indexes:
+            return
+
+        account_count = len([item for item in list(config.get('accounts') or []) if isinstance(item, dict)])
+        device_count = len(device_payloads)
+        runnable_count = max(account_count, device_count, len(target_indexes))
+        target_parallel = max(1, min(len(target_indexes), runnable_count))
+        config['concurrent'] = target_parallel
+
+        fresh_cloud_config = dict(config.get('fresh_cloud') or {})
+        fresh_cloud_config['target_indexes'] = target_indexes
+        fresh_cloud_config['fresh_cloud_prepare_concurrency'] = target_parallel
+        fresh_cloud_config['fresh_cloud_import_concurrency'] = target_parallel
+        config['fresh_cloud'] = fresh_cloud_config
 
     @staticmethod
     def _should_refresh_watchdog_from_event(event: Dict[str, Any]) -> bool:
@@ -355,10 +492,6 @@ class BatchRegisterService:
                 apikey = str(config.get('benfuip_apikey') or settings.BENFUIP_API_KEY or '').strip()
                 if not userid or not apikey:
                     raise ValueError('启用奔富代理前必须提供 benfuip_userid / benfuip_apikey（可放在后台 .env）')
-                if bool(config.get('benfuip_live_exchange')):
-                    ipids = cls._normalize_text_list(config.get('benfuip_ipids'))
-                    if not ipids:
-                        raise ValueError('奔富实时换线必须提供至少一个 benfuip_ipid')
 
     @classmethod
     def _configured_canghai_order_id_for_slot(
@@ -377,6 +510,49 @@ class BatchRegisterService:
             return int(binding.get('order_id'))
         except Exception:
             return None
+
+    @classmethod
+    def _configured_benfu_ipid_for_slot(
+        cls,
+        target_index: Optional[int],
+        *,
+        config: Optional[Dict[str, Any]] = None,
+    ) -> Optional[str]:
+        if target_index in (None, ''):
+            return None
+        try:
+            target_slot = int(target_index)
+        except Exception:
+            return None
+        candidate_bindings: List[Dict[str, Any]] = []
+        if isinstance(config, dict):
+            for raw_item in list(config.get('slot_bindings') or []):
+                if isinstance(raw_item, dict):
+                    candidate_bindings.append(raw_item)
+            fresh_cloud = config.get('fresh_cloud')
+            if isinstance(fresh_cloud, dict):
+                for raw_item in list(fresh_cloud.get('slot_bindings') or []):
+                    if isinstance(raw_item, dict):
+                        candidate_bindings.append(raw_item)
+        for item in candidate_bindings:
+            try:
+                slot_value = int(item.get('slot'))
+            except Exception:
+                continue
+            if slot_value != target_slot:
+                continue
+            raw_order_id = item.get('order_id')
+            try:
+                order_id = int(raw_order_id)
+            except Exception:
+                order_id = 0
+            if order_id <= 0:
+                return None
+            return str(order_id)
+        if isinstance(config, dict) and not bool(config.get('allow_legacy_slot_benfu_ipid_fallback', False)):
+            return None
+        fallback = cls._DEFAULT_SLOT_BENFU_IPIDS.get(target_slot)
+        return str(fallback).strip() if fallback else None
 
     @staticmethod
     def _format_failure_message(primary: str, detail: Optional[str] = None) -> str:
@@ -425,10 +601,14 @@ class BatchRegisterService:
         workflow_mode: str,
         target_index: Optional[int],
     ) -> str:
+        plan = dict(account_plan or {})
+        explicit_checkpoint_key = cls._checkpoint_fragment(plan.get('checkpoint_key'))
+        if explicit_checkpoint_key:
+            return explicit_checkpoint_key
+
         if workflow_mode != 'fresh_cloud':
             return f"{batch_id}-device-{device.get('id') or device.get('device_name') or 'device'}"
 
-        plan = dict(account_plan or {})
         fragments = [str(batch_id).strip() or 'register']
         if target_index not in (None, ''):
             fragments.append(f"slot-{int(target_index)}")
@@ -591,6 +771,22 @@ class BatchRegisterService:
                     'restart_cloud': False,
                 }
 
+        send_code_blocked_rules = (
+            'device_risk_send_code_failed',
+            'still_login_page',
+            'left_login_page',
+        )
+        if any(needle in normalized for needle in send_code_blocked_rules):
+            return {
+                'category': 'send_code_blocked',
+                'retryable': True,
+                'reason': '获取验证码后仍未进入短信页，本轮按登录页/风控阻断处理，将直接重新准备注册环境后重试，不重启云机',
+                'detail': detail,
+                'stage': stage_text or 'send_code',
+                'reset_app': False,
+                'restart_cloud': False,
+            }
+
         recoverable_needles = [
             'sms_not_received_after_send',
             '未进入手机号登录页',
@@ -675,32 +871,37 @@ class BatchRegisterService:
             )
         )
         started_at = time.monotonic()
-        while True:
-            if self._is_cancel_requested(batch_id):
+        try:
+            while True:
+                if self._is_cancel_requested(batch_id):
+                    await self._cancel_pipeline_task(task)
+                    raise asyncio.CancelledError()
+                try:
+                    return await asyncio.wait_for(asyncio.shield(task), timeout=poll_seconds)
+                except asyncio.TimeoutError:
+                    now = time.monotonic()
+                    last_feedback_at = float(feedback_state.get('last_feedback_at') or started_at)
+                    idle_seconds = now - last_feedback_at
+                    total_seconds = now - started_at
+                    last_message = str(feedback_state.get('last_message') or '').strip()
+                    if idle_seconds >= no_feedback_timeout_seconds:
+                        await self._cancel_pipeline_task(task)
+                        detail = (
+                            f"流程已连续 {int(idle_seconds // 60) or 1} 分钟没有新的步骤更新"
+                            + (f"（最后反馈：{last_message}）" if last_message else '')
+                        )
+                        raise RuntimeError(f"no_feedback_timeout::{detail}")
+                    if total_seconds >= attempt_timeout_seconds:
+                        await self._cancel_pipeline_task(task)
+                        detail = (
+                            f"单设备流程已运行 {int(total_seconds // 60) or 1} 分钟"
+                            + (f"（最后反馈：{last_message}）" if last_message else '')
+                        )
+                        raise RuntimeError(f"attempt_timeout::{detail}")
+        except asyncio.CancelledError:
+            if not task.done():
                 await self._cancel_pipeline_task(task)
-                raise asyncio.CancelledError()
-            try:
-                return await asyncio.wait_for(asyncio.shield(task), timeout=poll_seconds)
-            except asyncio.TimeoutError:
-                now = time.monotonic()
-                last_feedback_at = float(feedback_state.get('last_feedback_at') or started_at)
-                idle_seconds = now - last_feedback_at
-                total_seconds = now - started_at
-                last_message = str(feedback_state.get('last_message') or '').strip()
-                if idle_seconds >= no_feedback_timeout_seconds:
-                    await self._cancel_pipeline_task(task)
-                    detail = (
-                        f"流程已连续 {int(idle_seconds // 60) or 1} 分钟没有新的步骤更新"
-                        + (f"（最后反馈：{last_message}）" if last_message else '')
-                    )
-                    raise RuntimeError(f"no_feedback_timeout::{detail}")
-                if total_seconds >= attempt_timeout_seconds:
-                    await self._cancel_pipeline_task(task)
-                    detail = (
-                        f"单设备流程已运行 {int(total_seconds // 60) or 1} 分钟"
-                        + (f"（最后反馈：{last_message}）" if last_message else '')
-                    )
-                    raise RuntimeError(f"attempt_timeout::{detail}")
+            raise
 
     async def _perform_auto_recovery(
         self,
@@ -722,12 +923,13 @@ class BatchRegisterService:
             str(classification.get('detail') or ''),
         )
         recovery_message = f"第 {attempt_index} 次执行失败，正在自动恢复（{attempt_index}/{max_attempts}）：{reason}"
+        recovery_progress = min(max(int(progress or 0), 5), 97)
         await self._append_task_step_log(
             batch_id,
             device_id,
             stage='auto_recovery',
             status='running',
-            progress=max(progress, 5),
+            progress=recovery_progress,
             message=recovery_message,
             payload={
                 'attempt_index': attempt_index,
@@ -737,12 +939,19 @@ class BatchRegisterService:
                 'failed_stage': stage,
             },
         )
-        await self._update_task_progress(batch_id, device_id, 'running', max(progress, 5), recovery_message)
+        await self._update_task_progress(
+            batch_id,
+            device_id,
+            'running',
+            recovery_progress,
+            recovery_message,
+            allow_progress_decrease=True,
+        )
         await push_task_progress_update(batch_id, {
             'device_id': device_id,
             'device_name': device_name,
             'status': 'running',
-            'progress': max(progress, 5),
+            'progress': recovery_progress,
             'message': recovery_message,
             'stage': 'auto_recovery',
             'title': '自动恢复',
@@ -757,7 +966,15 @@ class BatchRegisterService:
 
         recovery_actions: List[str] = []
         cloud_name = str((target.get('cloud') or {}).get('name') or target.get('device_name') or '').strip()
-        registered_cloud_protected = bool(cloud_name and is_registered_cloud(cloud_name))
+        registered_cloud_protected = bool(
+            cloud_name
+            and is_registered_cloud(
+                cloud_name,
+                host_api_url=getattr(pipeline.host_api, 'base_url', ''),
+                host_ip=getattr(pipeline, '_active_host_ip', ''),
+                runtime_ip=target.get('runtime_ip'),
+            )
+        )
 
         try:
             if classification.get('restart_cloud') and cloud_name:
@@ -815,10 +1032,16 @@ class BatchRegisterService:
             return False
         cls._CANCEL_REQUESTED_BATCHES.add(normalized)
         active_tasks = cls._ACTIVE_BATCH_TASKS.get(normalized) or []
+        cancelled_any = False
         for task in active_tasks:
             if not task.done():
                 task.cancel()
-        return bool(active_tasks)
+                cancelled_any = True
+        runner = cls._ACTIVE_BATCH_RUNNERS.get(normalized)
+        if runner is not None and not runner.done():
+            runner.cancel()
+            cancelled_any = True
+        return cancelled_any
 
     @classmethod
     def _register_active_tasks(cls, batch_id: str, tasks: List[asyncio.Task]) -> None:
@@ -839,7 +1062,39 @@ class BatchRegisterService:
 
     @classmethod
     def _has_active_worker(cls, batch_id: str) -> bool:
-        return any(not task.done() for task in cls._ACTIVE_BATCH_TASKS.get(str(batch_id), []))
+        normalized = str(batch_id)
+        runner = cls._ACTIVE_BATCH_RUNNERS.get(normalized)
+        if runner is not None and not runner.done():
+            return True
+        return any(not task.done() for task in cls._ACTIVE_BATCH_TASKS.get(normalized, []))
+
+    @classmethod
+    def schedule_batch_runner(cls, batch_id: str, device_ids: List[int], config: Optional[Dict[str, Any]] = None) -> bool:
+        normalized = str(batch_id or '').strip()
+        if not normalized:
+            return False
+        existing = cls._ACTIVE_BATCH_RUNNERS.get(normalized)
+        if existing is not None and not existing.done():
+            return False
+
+        async def _runner() -> None:
+            try:
+                await run_batch_register_task(normalized, list(device_ids or []), dict(config or {}))
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                logger.exception('批量注册后台任务异常退出: batch_id={} error={}', normalized, exc)
+            finally:
+                current = cls._ACTIVE_BATCH_RUNNERS.get(normalized)
+                if current is asyncio.current_task():
+                    cls._ACTIVE_BATCH_RUNNERS.pop(normalized, None)
+
+        try:
+            task = asyncio.create_task(_runner())
+        except RuntimeError:
+            return False
+        cls._ACTIVE_BATCH_RUNNERS[normalized] = task
+        return True
 
     @staticmethod
     def _normalize_target_indexes(config: Dict[str, Any]) -> List[int]:
@@ -853,11 +1108,56 @@ class BatchRegisterService:
                 index_num = int(item)
             except (TypeError, ValueError):
                 continue
-            if 1 <= index_num <= 7 and index_num not in indexes:
+            if 1 <= index_num <= 99 and index_num not in indexes:
                 indexes.append(index_num)
         if not indexes and config.get('accounts'):
-            indexes = list(range(1, min(len(config.get('accounts') or []), 7) + 1))
+            indexes = list(range(1, min(len(config.get('accounts') or []), 99) + 1))
         return indexes
+
+    @staticmethod
+    def _normalize_host_slot_index_map(config: Dict[str, Any]) -> Dict[int, int]:
+        raw_slots = dict((config.get('fresh_cloud') or {}).get('slot_index_map') or {})
+        if not raw_slots:
+            return {}
+
+        normalized: Dict[int, int] = {}
+        for target, local in raw_slots.items():
+            try:
+                target_index = int(target)
+                local_index = int(local)
+            except (TypeError, ValueError):
+                continue
+            if target_index >= 1 and local_index >= 1:
+                normalized[target_index] = local_index
+        return normalized
+
+    @staticmethod
+    def _normalize_slot_text_map(config: Dict[str, Any], key: str) -> Dict[int, str]:
+        raw_map = dict((config.get('fresh_cloud') or {}).get(key) or {})
+        normalized: Dict[int, str] = {}
+        for target, value in raw_map.items():
+            try:
+                target_index = int(target)
+            except (TypeError, ValueError):
+                continue
+            text = str(value or '').strip()
+            if target_index >= 1 and text:
+                normalized[target_index] = text
+        return normalized
+
+    @staticmethod
+    def _normalize_slot_binding_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
+        bindings: Dict[int, Dict[str, Any]] = {}
+        for item in list((config.get('fresh_cloud') or {}).get('slot_bindings') or []):
+            if not isinstance(item, dict):
+                continue
+            try:
+                slot_index = int(item.get('slot') or item.get('target_index'))
+            except (TypeError, ValueError):
+                continue
+            if slot_index >= 1:
+                bindings[slot_index] = dict(item)
+        return bindings
 
     @staticmethod
     def _extract_target_index(device: Any) -> Optional[int]:
@@ -965,6 +1265,7 @@ class BatchRegisterService:
 
         normalized: List[Dict[str, Any]] = []
         slot_count = len(target_indexes)
+        slot_index_map = cls._normalize_host_slot_index_map(config)
         for position, raw in enumerate(raw_plans, start=1):
             account_index_raw = raw.get('account_index')
             try:
@@ -987,11 +1288,23 @@ class BatchRegisterService:
                 wave_index = ((max(account_index, 1) - 1) // slot_count) + 1
 
             plan_key = str(raw.get('plan_key') or f'account-{account_index}').strip() or f'account-{account_index}'
-            device_name = str(raw.get('device_name') or f'导入坑位 {target_index} · 第 {wave_index} 波 · 账号 {account_index}').strip()
+            local_target_index = slot_index_map.get(int(target_index), int(target_index))
+            slot_binding_map = cls._normalize_slot_binding_map(config)
+            slot_host_map = cls._normalize_slot_text_map(config, 'slot_host_map')
+            slot_host_api_url_map = cls._normalize_slot_text_map(config, 'slot_host_api_url_map')
+            slot_binding = slot_binding_map.get(int(target_index), {})
+            host_ip = str(raw.get('host_ip') or slot_binding.get('host_ip') or slot_binding.get('device_ip') or slot_host_map.get(int(target_index), '') or '').strip()
+            host_api_url = str(raw.get('host_api_url') or slot_binding.get('host_api_url') or slot_host_api_url_map.get(int(target_index), '') or '').strip()
+            device_name = str(raw.get('device_name') or f'导入坑位 {local_target_index} · 第 {wave_index} 波 · 账号 {account_index}').strip()
 
             raw['plan_key'] = plan_key
             raw['account_index'] = account_index
             raw['target_index'] = target_index
+            raw['local_target_index'] = local_target_index
+            if host_ip:
+                raw['host_ip'] = host_ip
+            if host_api_url:
+                raw['host_api_url'] = host_api_url
             raw['wave_index'] = wave_index
             raw['device_name'] = device_name
             normalized.append(raw)
@@ -1075,6 +1388,20 @@ class BatchRegisterService:
         payload['plan_key'] = self._extract_plan_key(device)
         payload['tags'] = getattr(device, 'tags', None)
         payload['remark'] = getattr(device, 'remark', None)
+        tags = getattr(device, 'tags', None)
+        if isinstance(tags, dict):
+            host_api_url = str(tags.get('host_api_url') or '').strip()
+            host_ip = str(tags.get('host_ip') or '').strip()
+            api_port = tags.get('api_port')
+            adb_port = tags.get('adb_port')
+            if host_api_url:
+                payload['host_api_url'] = host_api_url
+            if host_ip:
+                payload['host_ip'] = host_ip
+            if api_port not in (None, ''):
+                payload['api_port'] = api_port
+            if adb_port not in (None, ''):
+                payload['adb_port'] = adb_port
         return payload
 
     @staticmethod
@@ -1205,8 +1532,7 @@ class BatchRegisterService:
         pipeline_config['sms_operator'] = str(pipeline_config.get('sms_operator') or 'any').strip() or 'any'
         pipeline_config['registration_script'] = 'optimized'
         workflow_mode = self._workflow_mode(base_config)
-        reuse_existing_registered = bool(base_config.get('allow_reuse_registered_cloud'))
-        resume_default = not (workflow_mode != 'fresh_cloud' and reuse_existing_registered)
+        resume_default = workflow_mode == 'fresh_cloud' or bool(base_config.get('website_backup_slot_register'))
         pipeline_config['resume_enabled'] = bool(base_config.get('resume_enabled', resume_default))
         target_index: Optional[int] = None
         if workflow_mode == 'fresh_cloud':
@@ -1215,7 +1541,7 @@ class BatchRegisterService:
                 {
                     key: deepcopy(value)
                     for key, value in fresh_cloud.items()
-                    if key != 'target_indexes'
+                    if key not in {'target_indexes', 'slot_index_map'}
                 }
             )
             pipeline_config['use_fresh_cloud'] = True
@@ -1224,7 +1550,31 @@ class BatchRegisterService:
             ).get('target_index') or device.get('target_index')
             if target_index is None:
                 raise RuntimeError('fresh cloud 任务缺少 target_index')
-            pipeline_config['target_index'] = int(target_index)
+            local_target_index = (account_plan or {}).get('local_target_index')
+            if local_target_index is None:
+                local_target_index = self._normalize_host_slot_index_map(base_config).get(int(target_index), int(target_index))
+            slot_binding = self._normalize_slot_binding_map(base_config).get(int(target_index), {})
+            slot_host_map = self._normalize_slot_text_map(base_config, 'slot_host_map')
+            slot_host_api_url_map = self._normalize_slot_text_map(base_config, 'slot_host_api_url_map')
+            target_host_ip = str(
+                (account_plan or {}).get('host_ip')
+                or slot_binding.get('host_ip')
+                or slot_binding.get('device_ip')
+                or slot_host_map.get(int(target_index), '')
+                or ''
+            ).strip()
+            target_host_api_url = str(
+                (account_plan or {}).get('host_api_url')
+                or slot_binding.get('host_api_url')
+                or slot_host_api_url_map.get(int(target_index), '')
+                or ''
+            ).strip()
+            pipeline_config['target_index'] = int(local_target_index)
+            pipeline_config['virtual_target_index'] = int(target_index)
+            if target_host_ip:
+                pipeline_config['host_ip'] = target_host_ip
+            if target_host_api_url:
+                pipeline_config['host_api_url'] = target_host_api_url
             if bool(pipeline_config.get('assign_proxy_before_register')):
                 pipeline_config.setdefault('allow_proxy_fallback_without_speedtest', False)
         else:
@@ -1234,6 +1584,28 @@ class BatchRegisterService:
                 target_index = int(raw_target_index) if raw_target_index not in (None, '') else None
             except Exception:
                 target_index = None
+            plan_context = dict(account_plan or {})
+            if target_index is None:
+                try:
+                    plan_target_index = plan_context.get('target_index')
+                    target_index = int(plan_target_index) if plan_target_index not in (None, '') else None
+                except Exception:
+                    target_index = None
+            target_host_ip = str(plan_context.get('host_ip') or device.get('host_ip') or '').strip()
+            target_host_api_url = str(plan_context.get('host_api_url') or device.get('host_api_url') or '').strip()
+            target_cloud_name = str(
+                plan_context.get('cloud_name')
+                or device.get('cloud_name')
+                or device.get('device_name')
+                or ''
+            ).strip()
+            if target_host_ip:
+                pipeline_config['host_ip'] = target_host_ip
+            if target_host_api_url:
+                pipeline_config['host_api_url'] = target_host_api_url
+            if target_cloud_name:
+                pipeline_config['cloud_name'] = target_cloud_name
+                pipeline_config['device_name'] = target_cloud_name
 
         pipeline_config['checkpoint_key'] = self._build_checkpoint_key(
             batch_id=batch_id,
@@ -1266,7 +1638,13 @@ class BatchRegisterService:
             if existing_excludes:
                 pipeline_config['exclude_proxy_ips'] = existing_excludes
             pipeline_config.setdefault('require_new_proxy_ip', True)
-            if str(pipeline_config.get('proxy_provider') or 'benfuip').strip().lower() == 'canghaiip':
+            provider_name = str(pipeline_config.get('proxy_provider') or 'benfuip').strip().lower()
+            if provider_name == 'benfuip':
+                fixed_ipid = self._configured_benfu_ipid_for_slot(target_index, config=base_config)
+                if fixed_ipid:
+                    pipeline_config['benfuip_ipids'] = [fixed_ipid]
+                    pipeline_config.setdefault('benfuip_live_exchange', True)
+            if provider_name == 'canghaiip':
                 target_slot = target_index or pipeline_config.get('target_index') or device.get('target_index')
                 if target_slot not in (None, ''):
                     pipeline_config['canghaiip_inventory_slot'] = int(target_slot)
@@ -1302,6 +1680,10 @@ class BatchRegisterService:
             defaults.get('post_register_profile'),
             account_plan.get('profile'),
         )
+        merged_backup = self._merge_stage_plan(
+            defaults.get('post_register_backup'),
+            account_plan.get('backup'),
+        )
         merged_publish = self._merge_stage_plan(
             defaults.get('post_register_publish'),
             account_plan.get('publish'),
@@ -1310,6 +1692,8 @@ class BatchRegisterService:
             defaults.get('post_register_nurture'),
             account_plan.get('nurture'),
         )
+        if merged_backup and self._plan_enabled(merged_backup):
+            pipeline_config['post_register_backup'] = merged_backup
         if merged_profile and self._plan_enabled(merged_profile):
             pipeline_config['post_register_profile'] = merged_profile
         if merged_nurture and self._plan_enabled(merged_nurture):
@@ -1379,6 +1763,18 @@ class BatchRegisterService:
         return ' · '.join(extras)
 
     def _summarize_workflow(self, config: Dict[str, Any], device_payloads: List[Dict[str, Any]]) -> str:
+        if bool(config.get('website_backup_slot_register')):
+            slots = []
+            for item in device_payloads:
+                value = item.get('target_index')
+                if value is None:
+                    continue
+                text = str(value)
+                if text not in slots:
+                    slots.append(text)
+            slot_text = ','.join(slots) if slots else '--'
+            wave_total = max((int(item.get('wave_index') or 0) for item in device_payloads), default=1)
+            return f'来源 备份坑位注册 · 坑位 {slot_text} · 波次 {wave_total} · 账号 {len(device_payloads)}'
         if self._workflow_mode(config) == 'fresh_cloud':
             slots = []
             for item in device_payloads:
@@ -1413,7 +1809,7 @@ class BatchRegisterService:
             fresh_cloud_config['total_account_count'] = len(normalized_accounts)
             fresh_cloud_config['total_waves'] = max((int(item.get('wave_index') or 0) for item in normalized_accounts), default=1)
             multi_slot_target_count = max(len(target_indexes), 1)
-            safe_parallel = min(multi_slot_target_count, 2)
+            safe_parallel = multi_slot_target_count
 
             try:
                 configured_register_concurrent = int(config.get('concurrent') or 1)
@@ -1477,6 +1873,7 @@ class BatchRegisterService:
             raise ValueError("没有可用的在线设备")
 
         device_payloads = [self._build_device_payload(device) for device in devices]
+        self._ensure_website_backup_slot_parallel(config, device_payloads)
         slot_hints: List[int] = []
         for item in [*device_payloads, *(config.get('accounts') or [])]:
             if not isinstance(item, dict):
@@ -1640,9 +2037,10 @@ class BatchRegisterService:
                 await self._run_device_payloads(batch_id, device_payloads, config, account_plan_map)
             )
 
-        cancelled_count = sum(1 for item in normalized_results if item.get('cancelled'))
-        success_count = sum(1 for item in normalized_results if item.get('success'))
-        failed_count = sum(1 for item in normalized_results if not item.get('success') and not item.get('cancelled'))
+        progress_counts = await self._load_batch_progress_counts(batch_id)
+        cancelled_count = progress_counts['cancelled_count']
+        success_count = progress_counts['success_count']
+        failed_count = progress_counts['failed_count']
         final_status = 'cancelled' if self._is_cancel_requested(batch_id) else ('failed' if success_count == 0 and failed_count > 0 else 'completed')
         await self._update_batch_status(
             batch_id,
@@ -1670,6 +2068,32 @@ class BatchRegisterService:
             'cancelled': cancelled_count,
             'results': normalized_results,
             'flow_steps': get_registration_flow_steps(),
+        }
+
+    async def _load_batch_progress_counts(self, batch_id: str) -> Dict[str, int]:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT
+                        COUNT(*) AS total_count,
+                        SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success_count,
+                        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
+                        SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
+                        SUM(CASE WHEN status IN ('pending', 'running') THEN 1 ELSE 0 END) AS unfinished_count
+                    FROM task_progress
+                    WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                    """
+                ),
+                {'batch_id': batch_id},
+            )
+            row = result.fetchone()
+        return {
+            'total_count': int((row[0] if row else 0) or 0),
+            'success_count': int((row[1] if row else 0) or 0),
+            'failed_count': int((row[2] if row else 0) or 0),
+            'cancelled_count': int((row[3] if row else 0) or 0),
+            'unfinished_count': int((row[4] if row else 0) or 0),
         }
 
     @staticmethod
@@ -1797,14 +2221,27 @@ class BatchRegisterService:
         logger.info(f"开始注册: device_id={device_id}, device_name={device_name}")
 
         await self._set_device_runtime_status(device_id, '批量注册', 'running')
-        bootstrap_message = '准备导入并启动新云机' if workflow_mode == 'fresh_cloud' else '准备启动注册脚本'
-        await self._update_task_progress(batch_id, device_id, 'running', 3, bootstrap_message)
+        existing_progress = await self._load_current_device_progress(batch_id, device_id)
+        if existing_progress > 0:
+            self._device_progress_cache[(batch_id, device_id)] = max(
+                self._device_progress_cache.get((batch_id, device_id), 0),
+                existing_progress,
+            )
+        bootstrap_progress = self._coerce_int(config.get('_bootstrap_progress'), 3, minimum=3)
+        bootstrap_message = str(config.get('_bootstrap_message') or '').strip()
+        if not bootstrap_message:
+            bootstrap_message = '准备导入并启动新云机' if workflow_mode == 'fresh_cloud' else '准备启动注册脚本'
+        self._device_progress_cache[(batch_id, device_id)] = max(
+            self._device_progress_cache.get((batch_id, device_id), 0),
+            bootstrap_progress,
+        )
+        await self._update_task_progress(batch_id, device_id, 'running', bootstrap_progress, bootstrap_message)
         await self._append_task_step_log(
             batch_id,
             device_id,
             stage='bootstrap',
             status='running',
-            progress=3,
+            progress=bootstrap_progress,
             message=bootstrap_message,
             payload={'device_name': device_name, 'workflow_mode': workflow_mode, 'target_index': device.get('target_index')},
         )
@@ -1819,7 +2256,10 @@ class BatchRegisterService:
 
         async def handle_event(event: Dict[str, Any]) -> None:
             event_type = event.get('type')
-            progress = int(event.get('progress') or self._device_progress_cache.get((batch_id, device_id), 0))
+            cached_progress = int(self._device_progress_cache.get((batch_id, device_id), 0) or 0)
+            raw_progress = int(event.get('progress') or cached_progress)
+            allow_progress_decrease = bool(config.get('_resume_after_restart') or recovery_history)
+            progress = raw_progress if allow_progress_decrease else max(raw_progress, cached_progress)
             message = str(event.get('message') or event.get('title') or '').strip()
             stage = str(event.get('stage') or event.get('title') or event.get('message') or '').strip() or None
             if self._should_refresh_watchdog_from_event(event):
@@ -1831,7 +2271,11 @@ class BatchRegisterService:
 
             if event_type == 'stage':
                 self._device_progress_cache[(batch_id, device_id)] = progress
-                mapped_status = 'failed' if event.get('status') == 'failed' else ('success' if progress >= 100 else 'running')
+                event_status = str(event.get('status') or '').strip().lower()
+                if event_status == 'failed':
+                    mapped_status = 'failed'
+                else:
+                    mapped_status = 'running'
                 if mapped_status == 'failed':
                     feedback_state['last_failure_stage'] = stage
                     feedback_state['last_failure_reason'] = message
@@ -1844,7 +2288,14 @@ class BatchRegisterService:
                     message=message,
                     payload=event,
                 )
-                await self._update_task_progress(batch_id, device_id, mapped_status, progress, message)
+                await self._update_task_progress(
+                    batch_id,
+                    device_id,
+                    mapped_status,
+                    progress,
+                    message,
+                    allow_progress_decrease=allow_progress_decrease,
+                )
                 await push_task_progress_update(batch_id, {
                     'device_id': device_id,
                     'device_name': device_name,
@@ -1876,7 +2327,14 @@ class BatchRegisterService:
                     message=message,
                     payload=event,
                 )
-                await self._update_task_progress(batch_id, device_id, 'running', progress, message)
+                await self._update_task_progress(
+                    batch_id,
+                    device_id,
+                    'running',
+                    progress,
+                    message,
+                    allow_progress_decrease=allow_progress_decrease,
+                )
 
         max_attempts = 1 + self._coerce_int(config.get('retry_times'), 1, minimum=0)
         final_result: Optional[Dict[str, Any]] = None
@@ -1907,12 +2365,15 @@ class BatchRegisterService:
                     if attempt_index == 1
                     else f'自动恢复完成，开始第 {attempt_index}/{max_attempts} 次尝试'
                 )
+                attempt_progress = max(self._device_progress_cache.get((batch_id, device_id), bootstrap_progress), bootstrap_progress)
+                if recovery_history:
+                    attempt_progress = min(attempt_progress, 12)
                 await self._append_task_step_log(
                     batch_id,
                     device_id,
                     stage='attempt',
                     status='running',
-                    progress=max(self._device_progress_cache.get((batch_id, device_id), 3), 3),
+                    progress=attempt_progress,
                     message=attempt_message,
                     payload={'attempt_index': attempt_index, 'max_attempts': max_attempts},
                 )
@@ -1920,14 +2381,15 @@ class BatchRegisterService:
                     batch_id,
                     device_id,
                     'running',
-                    max(self._device_progress_cache.get((batch_id, device_id), 3), 3),
+                    attempt_progress,
                     attempt_message,
+                    allow_progress_decrease=bool(recovery_history),
                 )
                 await push_task_progress_update(batch_id, {
                     'device_id': device_id,
                     'device_name': device_name,
                     'status': 'running',
-                    'progress': max(self._device_progress_cache.get((batch_id, device_id), 3), 3),
+                    'progress': attempt_progress,
                     'message': attempt_message,
                     'stage': 'attempt',
                     'title': '执行尝试',
@@ -2202,13 +2664,31 @@ class BatchRegisterService:
     ) -> str:
         registration = dict(result.get('registration') or {})
         target = dict(result.get('device') or {})
+        target_cloud_name = str(((target.get('cloud') or {}).get('name') or target.get('device_name') or '')).strip()
+        fallback_name_clean = str(fallback_name or '').strip()
+        preserved_name = ''
+        if self._should_preserve_device_display_name(target_cloud_name):
+            preserved_name = target_cloud_name
+        elif self._should_preserve_device_display_name(fallback_name_clean):
+            preserved_name = fallback_name_clean
+        if preserved_name:
+            if fallback_name_clean != preserved_name:
+                async with AsyncSessionLocal() as db:
+                    await DeviceManager.update_device(
+                        db,
+                        device_id,
+                        {
+                            'device_name': preserved_name,
+                        },
+                    )
+            return preserved_name
         preferred_name = (
             str(registration.get('xhs_user_id') or '').strip()
-            or str(((target.get('cloud') or {}).get('name') or target.get('device_name') or '')).strip()
-            or str(fallback_name or '').strip()
+            or target_cloud_name
+            or fallback_name_clean
         )
         if not preferred_name:
-            return str(fallback_name or '').strip()
+            return fallback_name_clean
 
         async with AsyncSessionLocal() as db:
             await DeviceManager.update_device(
@@ -2219,6 +2699,14 @@ class BatchRegisterService:
                 },
             )
         return preferred_name
+
+    @staticmethod
+    def _should_preserve_device_display_name(device_name: Any) -> bool:
+        normalized = str(device_name or '').strip().lower()
+        return (
+            normalized.startswith('xhs-regbackup-slot')
+            or bool(re.match(r'^xhs-reg(?:-[a-z0-9]+)*-slot\d+$', normalized))
+        )
 
     async def _resolve_task_progress_id(self, session: AsyncSession, batch_id: str, device_id: int) -> Optional[int]:
         cache_key = (batch_id, device_id)
@@ -2241,6 +2729,22 @@ class BatchRegisterService:
             return None
         self._task_progress_id_cache[cache_key] = int(row[0])
         return int(row[0])
+
+    async def _load_current_device_progress(self, batch_id: str, device_id: int) -> int:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT progress
+                    FROM task_progress
+                    WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                      AND device_id = :device_id
+                    """
+                ),
+                {'batch_id': batch_id, 'device_id': device_id},
+            )
+            row = result.fetchone()
+        return int((row[0] if row else 0) or 0)
 
     async def _append_task_step_log(
         self,
@@ -2321,6 +2825,7 @@ class BatchRegisterService:
                 set_clauses.append('started_at = COALESCE(started_at, CURRENT_TIMESTAMP)')
             if status in {'completed', 'failed', 'cancelled'}:
                 set_clauses.append('completed_at = CURRENT_TIMESTAMP')
+                set_clauses.append('running_count = 0')
 
             await db.execute(
                 text(
@@ -2332,6 +2837,48 @@ class BatchRegisterService:
                 ),
                 params,
             )
+            if status in {'completed', 'failed', 'cancelled'}:
+                await db.execute(
+                    text(
+                        """
+                        UPDATE task_progress
+                        SET status = CASE
+                                WHEN status IN ('pending', 'running') THEN :task_progress_status
+                                ELSE status
+                            END,
+                            completed_at = CASE
+                                WHEN status IN ('pending', 'running') THEN COALESCE(completed_at, CURRENT_TIMESTAMP)
+                                ELSE completed_at
+                            END,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                        """
+                    ),
+                    {
+                        'batch_id': batch_id,
+                        'task_progress_status': 'cancelled' if status == 'cancelled' else 'failed',
+                    },
+                )
+                await db.execute(
+                    text(
+                        """
+                        UPDATE devices
+                        SET current_task_status = :task_status,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id IN (
+                            SELECT device_id
+                            FROM task_progress
+                            WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                              AND device_id IS NOT NULL
+                        )
+                          AND COALESCE(current_task_status, '') IN ('pending', 'running')
+                        """
+                    ),
+                    {
+                        'batch_id': batch_id,
+                        'task_status': 'cancelled' if status == 'cancelled' else 'failed',
+                    },
+                )
             await db.commit()
             await cache_service.delete(f'batch:progress:{batch_id}')
 
@@ -2342,8 +2889,33 @@ class BatchRegisterService:
         status: str,
         progress: int,
         message: str = '',
+        *,
+        allow_progress_decrease: bool = False,
     ):
         async with AsyncSessionLocal() as db:
+            current_result = await db.execute(
+                text(
+                    """
+                    SELECT tp.status, tp.progress, bt.status
+                    FROM task_progress tp
+                    JOIN batch_tasks bt ON bt.id = tp.task_id
+                    WHERE bt.batch_id = :batch_id
+                      AND tp.device_id = :device_id
+                    """
+                ),
+                {'batch_id': batch_id, 'device_id': device_id},
+            )
+            current_row = current_result.fetchone()
+            current_status = str((current_row[0] if current_row else '') or '').strip().lower()
+            current_progress = int((current_row[1] if current_row else 0) or 0)
+            batch_status = str((current_row[2] if current_row else '') or '').strip().lower()
+            if batch_status in {'completed', 'failed', 'cancelled'}:
+                return
+            if current_status == 'success' and status != 'success':
+                return
+            if status == 'running' and not allow_progress_decrease:
+                progress = max(int(progress or 0), current_progress)
+
             set_clauses = [
                 'status = :status',
                 'progress = :progress',
@@ -2359,6 +2931,7 @@ class BatchRegisterService:
             }
             if status == 'running':
                 set_clauses.append('started_at = COALESCE(started_at, CURRENT_TIMESTAMP)')
+                set_clauses.append('completed_at = NULL')
             if status in {'success', 'failed', 'cancelled'}:
                 set_clauses.append('completed_at = CURRENT_TIMESTAMP')
 
@@ -2373,11 +2946,21 @@ class BatchRegisterService:
                 ),
                 params,
             )
-            await self._refresh_batch_counters(db, batch_id)
+            await self._refresh_batch_counters(
+                db,
+                batch_id,
+                allow_progress_decrease=allow_progress_decrease,
+            )
             await db.commit()
             await cache_service.delete(f'batch:progress:{batch_id}')
 
-    async def _refresh_batch_counters(self, db: AsyncSession, batch_id: str):
+    async def _refresh_batch_counters(
+        self,
+        db: AsyncSession,
+        batch_id: str,
+        *,
+        allow_progress_decrease: bool = False,
+    ):
         result = await db.execute(
             text(
                 """
@@ -2386,7 +2969,11 @@ class BatchRegisterService:
                     SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success_count,
                     SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
                     SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) AS running_count,
-                    AVG(COALESCE(progress, 0)) AS progress_percentage
+                    AVG(CASE
+                        WHEN status = 'success' THEN 100
+                        WHEN status = 'failed' THEN 100
+                        ELSE COALESCE(progress, 0)
+                    END) AS progress_percentage
                 FROM task_progress
                 WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
                 """
@@ -2394,6 +2981,14 @@ class BatchRegisterService:
             {'batch_id': batch_id},
         )
         row = result.fetchone()
+        previous_result = await db.execute(
+            text("SELECT progress_percentage FROM batch_tasks WHERE batch_id = :batch_id"),
+            {'batch_id': batch_id},
+        )
+        previous_row = previous_result.fetchone()
+        previous_progress = float(previous_row[0] or 0) if previous_row and previous_row[0] is not None else 0.0
+        next_progress = float(row[4]) if row and row[4] is not None else 0.0
+        progress_percentage = next_progress if allow_progress_decrease else max(previous_progress, next_progress)
         await db.execute(
             text(
                 """
@@ -2413,9 +3008,504 @@ class BatchRegisterService:
                 'success_count': row[1] or 0,
                 'failed_count': row[2] or 0,
                 'running_count': row[3] or 0,
-                'progress_percentage': float(row[4]) if row and row[4] is not None else 0,
+                'progress_percentage': progress_percentage,
             },
         )
+
+    @classmethod
+    def _extract_successful_registration_from_log_file(cls, log_file_path: Any) -> Dict[str, Any]:
+        path_text = str(log_file_path or "").strip()
+        if not path_text:
+            return {}
+        path = Path(path_text).expanduser()
+        if not path.is_absolute():
+            path = cls._PROJECT_ROOT / path
+        if not path.exists() or not path.is_file():
+            return {}
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except Exception:
+            return {}
+        for line in reversed(lines):
+            if "RESULT_JSON:" not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except Exception:
+                event = {}
+            message = str((event or {}).get("message") or line)
+            if "RESULT_JSON:" not in message:
+                continue
+            try:
+                payload = json.loads(message.split("RESULT_JSON:", 1)[1].strip())
+            except Exception:
+                continue
+            if isinstance(payload, dict) and bool(payload.get("success")):
+                return payload
+        return {}
+
+    @classmethod
+    def _registration_success_from_checkpoint(cls, checkpoint_path: Path) -> Dict[str, Any]:
+        payload = cls._load_json_file(checkpoint_path)
+        stages = payload.get("stages") if isinstance(payload.get("stages"), dict) else {}
+        registration = stages.get("registration") if isinstance(stages, dict) else {}
+        if not isinstance(registration, dict) or registration.get("status") != "success":
+            return {}
+        data = registration.get("data")
+        return data if isinstance(data, dict) and bool(data.get("success", True)) else {}
+
+    @classmethod
+    def _checkpoint_has_final_result(cls, checkpoint_path: Path) -> bool:
+        payload = cls._load_json_file(checkpoint_path)
+        stages = payload.get("stages") if isinstance(payload.get("stages"), dict) else {}
+        final_result = stages.get("final_result") if isinstance(stages, dict) else {}
+        return isinstance(final_result, dict) and str(final_result.get("status") or "").strip() in {"success", "failed"}
+
+    async def _find_recoverable_registration_result(
+        self,
+        *,
+        db: AsyncSession,
+        batch_id: str,
+        config: Dict[str, Any],
+        device: Dict[str, Any],
+        account_plan: Optional[Dict[str, Any]] = None,
+    ) -> tuple[Dict[str, Any], Optional[Path]]:
+        pipeline_config = self._build_pipeline_config(
+            batch_id=batch_id,
+            device=device,
+            base_config=config,
+            account_plan=account_plan,
+        )
+        checkpoint_key = str(pipeline_config.get("checkpoint_key") or "").strip()
+        checkpoint_path = self._checkpoint_path_for_key(checkpoint_key, pipeline_config) if checkpoint_key else None
+        if checkpoint_path and checkpoint_path.exists():
+            checkpoint_result = self._registration_success_from_checkpoint(checkpoint_path)
+            if checkpoint_result:
+                return checkpoint_result, checkpoint_path
+
+        log_result = await db.execute(
+            text(
+                """
+                SELECT payload
+                FROM task_progress_logs
+                WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                  AND device_id = :device_id
+                  AND stage = 'log'
+                  AND payload LIKE '%RESULT_JSON:%'
+                ORDER BY id DESC
+                LIMIT 20
+                """
+            ),
+            {'batch_id': batch_id, 'device_id': int(device.get('id'))},
+        )
+        for (payload_text,) in log_result.fetchall():
+            payload = self._load_progress_payload(payload_text)
+            result = self._registration_result_from_payload(payload)
+            if result:
+                return result, checkpoint_path
+
+        log_file = self._resolve_latest_registration_log_file(device)
+        file_result = self._extract_successful_registration_from_log_file(log_file)
+        if file_result:
+            return file_result, checkpoint_path
+
+        account = await self._find_recent_account_for_recovery(db, device=device)
+        if account:
+            return account, checkpoint_path
+        return {}, checkpoint_path
+
+    async def _batch_has_recoverable_registration_progress(
+        self,
+        *,
+        batch_id: str,
+    ) -> bool:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT 1
+                    FROM task_progress
+                    WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                      AND status IN ('pending', 'running')
+                      AND (
+                        progress >= :min_progress
+                        OR message LIKE '%注册成功%'
+                        OR message LIKE '%更新昵称%'
+                        OR message LIKE '%头像%'
+                      )
+                    LIMIT 1
+                    """
+                ),
+                {
+                    'batch_id': batch_id,
+                    'min_progress': self._POST_REGISTER_RECOVERY_MIN_PROGRESS,
+                },
+            )
+            return result.fetchone() is not None
+
+    @staticmethod
+    def _load_progress_payload(value: Any) -> Dict[str, Any]:
+        if isinstance(value, dict):
+            return value
+        try:
+            payload = json.loads(str(value or ""))
+        except Exception:
+            return {}
+        return payload if isinstance(payload, dict) else {}
+
+    @staticmethod
+    def _registration_result_from_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+        candidates: List[Any] = [payload]
+        message = str(payload.get("message") or "").strip()
+        if "RESULT_JSON:" in message:
+            try:
+                candidates.append(json.loads(message.split("RESULT_JSON:", 1)[1].strip()))
+            except Exception:
+                pass
+        for key in ("result", "registration"):
+            if isinstance(payload.get(key), dict):
+                candidates.append(payload.get(key))
+        for candidate in candidates:
+            if isinstance(candidate, dict) and bool(candidate.get("success")) and (
+                candidate.get("registration_phone") or candidate.get("sms_phone") or candidate.get("xhs_user_id")
+            ):
+                return dict(candidate)
+        return {}
+
+    @classmethod
+    def _resolve_latest_registration_log_file(cls, device: Dict[str, Any]) -> Optional[Path]:
+        log_dir = cls._PROJECT_ROOT / "run-logs" / "registrations"
+        if not log_dir.exists():
+            return None
+        names = [
+            str(device.get("device_name") or "").strip(),
+            str(device.get("cloud_name") or "").strip(),
+        ]
+        candidates: List[Path] = []
+        for name in names:
+            if not name:
+                continue
+            safe = cls._safe_checkpoint_label(name)
+            candidates.extend(log_dir.glob(f"*_{safe}.jsonl"))
+        if not candidates:
+            return None
+        return max(candidates, key=lambda item: item.stat().st_mtime)
+
+    async def _find_recent_account_for_recovery(
+        self,
+        db: AsyncSession,
+        *,
+        device: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        device_ids = {int(device.get("id"))} if device.get("id") is not None else set()
+        target_index = device.get("target_index")
+        if target_index is not None:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT id FROM devices
+                    WHERE device_name LIKE :slot_name
+                       OR remark LIKE :target_marker
+                    """
+                ),
+                {
+                    'slot_name': f'%slot{int(target_index)}%',
+                    'target_marker': f'%target_index={int(target_index)}%',
+                },
+            )
+            device_ids.update(int(row[0]) for row in result.fetchall() if row[0] is not None)
+        if not device_ids:
+            return {}
+        placeholders = ",".join(f":device_id_{index}" for index, _ in enumerate(device_ids))
+        params = {f"device_id_{index}": device_id for index, device_id in enumerate(device_ids)}
+        result = await db.execute(
+            text(
+                f"""
+                SELECT phone, sms_phone, nickname, xhs_user_id
+                FROM accounts
+                WHERE device_id IN ({placeholders})
+                  AND COALESCE(xhs_user_id, '') != ''
+                ORDER BY updated_at DESC, id DESC
+                LIMIT 1
+                """
+            ),
+            params,
+        )
+        row = result.fetchone()
+        if not row:
+            return {}
+        phone = str(row[0] or row[1] or "").strip()
+        return {
+            "success": True,
+            "registration_phone": phone,
+            "sms_phone": str(row[1] or phone).strip(),
+            "nickname": str(row[2] or "").strip(),
+            "xhs_user_id": str(row[3] or "").strip(),
+            "recovered_from_account_record": True,
+        }
+
+    async def _ensure_recovery_checkpoint_registration(
+        self,
+        *,
+        checkpoint_path: Optional[Path],
+        registration_result: Dict[str, Any],
+        device: Dict[str, Any],
+    ) -> None:
+        if checkpoint_path is None:
+            return
+        checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = self._load_json_file(checkpoint_path)
+        payload.setdefault("version", 1)
+        stages = payload.get("stages") if isinstance(payload.get("stages"), dict) else {}
+        stages["registration"] = {
+            "status": "success",
+            "updated_at": datetime.now().isoformat(timespec="seconds"),
+            "data": registration_result,
+        }
+        api_port = device.get("api_port") or device.get("port")
+        adb_port = device.get("adb_port")
+        if adb_port in (None, ""):
+            try:
+                normalized_api_port = int(api_port)
+                if normalized_api_port % 100 == 1:
+                    adb_port = normalized_api_port - 1
+            except Exception:
+                adb_port = None
+        if not isinstance(payload.get("target"), dict):
+            payload["target"] = {
+                "device_name": device.get("device_name"),
+                "host_ip": device.get("host_ip") or device.get("ip_address"),
+                "runtime_ip": device.get("ip_address"),
+                "api_port": api_port,
+                "adb_port": adb_port,
+                "api_version": device.get("api_version") or "v3",
+                "v3_bridged_mode": bool(device.get("v3_bridged_mode")),
+            }
+        else:
+            target = dict(payload.get("target") or {})
+            target["host_ip"] = target.get("host_ip") or device.get("host_ip") or device.get("ip_address")
+            target["runtime_ip"] = target.get("runtime_ip") or device.get("ip_address")
+            target["api_port"] = target.get("api_port") or api_port
+            target["adb_port"] = target.get("adb_port") or adb_port
+            target["api_version"] = target.get("api_version") or device.get("api_version") or "v3"
+            payload["target"] = target
+        payload["stages"] = stages
+        payload["updated_at"] = datetime.now().isoformat(timespec="seconds")
+        temp_path = checkpoint_path.with_suffix(".tmp")
+        temp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp_path.replace(checkpoint_path)
+
+    async def _schedule_post_register_recovery(
+        self,
+        *,
+        batch_id: str,
+        device_id: int,
+    ) -> bool:
+        if batch_id in self._RECOVERY_BATCH_TASKS and not self._RECOVERY_BATCH_TASKS[batch_id].done():
+            return True
+
+        async def runner() -> None:
+            try:
+                await self._run_post_register_recovery(batch_id=batch_id, device_id=device_id)
+            finally:
+                self._RECOVERY_BATCH_TASKS.pop(batch_id, None)
+
+        task = asyncio.create_task(runner())
+        self._RECOVERY_BATCH_TASKS[batch_id] = task
+        return True
+
+    async def _run_post_register_recovery(self, *, batch_id: str, device_id: int) -> None:
+        async with AsyncSessionLocal() as db:
+            config_result = await db.execute(
+                text("SELECT config FROM batch_tasks WHERE batch_id = :batch_id"),
+                {'batch_id': batch_id},
+            )
+            config_row = config_result.fetchone()
+            if not config_row:
+                return
+            config = self._load_progress_payload(config_row[0])
+            device = await DeviceManager.get_device(db, device_id)
+            if device is None:
+                return
+            service = BatchRegisterService(db)
+            device_payload = service._build_device_payload(device)
+            account_plan_map = service._build_account_plan_map([device_payload], config)
+            account_plan = account_plan_map.get(int(device_id))
+            registration_result, checkpoint_path = await service._find_recoverable_registration_result(
+                db=db,
+                batch_id=batch_id,
+                config=config,
+                device=device_payload,
+                account_plan=account_plan,
+            )
+            if not registration_result:
+                return
+            await service._ensure_recovery_checkpoint_registration(
+                checkpoint_path=checkpoint_path,
+                registration_result=registration_result,
+                device=device_payload,
+            )
+            await service._append_task_step_log(
+                batch_id,
+                device_id,
+                stage='post_register_recovery',
+                status='running',
+                progress=80,
+                message='检测到注册已成功，服务重启后自动恢复注册后资料/备份',
+                payload={
+                    'registration': registration_result,
+                    'checkpoint_path': str(checkpoint_path) if checkpoint_path else None,
+                },
+            )
+            await service._update_task_progress(batch_id, device_id, 'running', 80, '自动恢复注册后资料/备份')
+            recovery_config = deepcopy(config)
+            recovery_config['resume_enabled'] = True
+            recovery_config['retry_times'] = 0
+            recovery_config['assign_proxy_before_register'] = False
+            recovery_config['reset_app_before_register'] = False
+            recovery_config['one_click_new_device_before_register'] = False
+            recovery_config['single_switch_model_on_existing_device'] = False
+            recovery_config['preclear_existing_device_before_prepare'] = False
+            recovery_config['skip_switch_model_on_existing_device'] = True
+            recovery_config['device_restart_attempts'] = 0
+            recovery_config['device_ready_timeout_seconds'] = min(
+                self._coerce_int(recovery_config.get('device_ready_timeout_seconds'), 90, minimum=30),
+                90,
+            )
+            recovery_config['host_api_url'] = (
+                str(device_payload.get('host_api_url') or '').strip()
+                or f"http://{str(device_payload.get('host_ip') or device_payload.get('ip_address') or '').strip()}:8000"
+            )
+            recovery_config['_bootstrap_progress'] = 80
+            recovery_config['_bootstrap_message'] = '自动恢复注册后资料/备份'
+
+            result = await service._register_single_device(
+                batch_id,
+                device_payload,
+                recovery_config,
+                account_plan=account_plan,
+            )
+            recovered_registered = bool(registration_result.get('success'))
+            recovery_failed = not bool(result.get('success'))
+            final_status = 'completed' if recovered_registered else 'failed'
+            success_count = 1 if recovered_registered else 0
+            failed_count = 0 if recovered_registered else 1
+            if recovery_failed and recovered_registered:
+                recovery_message = (
+                    '注册已成功；注册后资料/备份补跑失败，原因：'
+                    + str(result.get('error') or '设备暂时不可用')
+                )
+                await service._append_task_step_log(
+                    batch_id,
+                    device_id,
+                    stage='post_register_recovery',
+                    status='failed',
+                    progress=80,
+                    message=recovery_message,
+                    payload={
+                        'registration': registration_result,
+                        'recovery_result': result,
+                        'checkpoint_path': str(checkpoint_path) if checkpoint_path else None,
+                    },
+                )
+                await service._update_task_progress(
+                    batch_id,
+                    device_id,
+                    'success',
+                    100,
+                    recovery_message,
+                )
+            await service._update_batch_status(
+                batch_id,
+                final_status,
+                success_count=success_count,
+                failed_count=failed_count,
+            )
+
+    async def _mark_recovered_registration_success(
+        self,
+        db: AsyncSession,
+        *,
+        task_id: int,
+        batch_id: str,
+        device_id: int,
+        progress: int,
+        previous_message: str,
+        registration_result: Dict[str, Any],
+        checkpoint_path: Optional[Path],
+        recovery_scheduled: bool,
+    ) -> None:
+        xhs_user_id = str(registration_result.get("xhs_user_id") or "").strip()
+        phone = str(registration_result.get("registration_phone") or registration_result.get("sms_phone") or "").strip()
+        message = (
+            "注册已成功，服务重启打断了注册后资料/备份；"
+            + ("已自动继续收尾" if recovery_scheduled else "已先完成注册结果收尾，注册后动作可补跑")
+        )
+        if xhs_user_id:
+            message += f"（小红书号 {xhs_user_id}）"
+        elif phone:
+            message += f"（手机号 {phone}）"
+        payload = {
+            "reconciled": True,
+            "reason": "registered_before_restart",
+            "previous_message": previous_message,
+            "registration": registration_result,
+            "checkpoint_path": str(checkpoint_path) if checkpoint_path else None,
+            "post_register_recovery_scheduled": recovery_scheduled,
+        }
+        await db.execute(
+            text(
+                """
+                INSERT INTO task_progress_logs (
+                    task_progress_id, task_id, device_id, stage, status, progress, message, payload, created_at, updated_at
+                )
+                VALUES (
+                    (SELECT id FROM task_progress WHERE task_id = :task_id AND device_id = :device_id),
+                    :task_id,
+                    :device_id,
+                    'registered_before_restart',
+                    'success',
+                    :progress,
+                    :message,
+                    :payload,
+                    CURRENT_TIMESTAMP,
+                    CURRENT_TIMESTAMP
+                )
+                """
+            ),
+            {
+                'task_id': task_id,
+                'device_id': int(device_id),
+                'progress': max(int(progress or 0), self._POST_REGISTER_RECOVERY_MIN_PROGRESS),
+                'message': message[:500],
+                'payload': self._dump_json(payload),
+            },
+        )
+        if not recovery_scheduled:
+            await db.execute(
+                text(
+                    """
+                    UPDATE task_progress
+                    SET status = 'success',
+                        progress = 100,
+                        message = :message,
+                        completed_at = CURRENT_TIMESTAMP,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE task_id = :task_id AND device_id = :device_id
+                    """
+                ),
+                {'task_id': task_id, 'device_id': int(device_id), 'message': message[:500]},
+            )
+            await db.execute(
+                text(
+                    """
+                    UPDATE devices
+                    SET current_task_status = 'success'
+                    WHERE id = :device_id
+                    """
+                ),
+                {'device_id': int(device_id)},
+            )
 
     async def _reconcile_stale_batch_if_needed(
         self,
@@ -2435,7 +3525,10 @@ class BatchRegisterService:
             return False
 
         idle_seconds = (datetime.utcnow() - updated_dt).total_seconds()
-        if idle_seconds < self._STALE_BATCH_TASK_SECONDS:
+        has_recoverable_registration_progress = await self._batch_has_recoverable_registration_progress(
+            batch_id=batch_id,
+        )
+        if idle_seconds < self._STALE_BATCH_TASK_SECONDS and not has_recoverable_registration_progress:
             return False
 
         idle_minutes = max(1, int(idle_seconds // 60))
@@ -2454,12 +3547,22 @@ class BatchRegisterService:
                 return False
             task_id = int(task_id_row[0])
 
+            task_config_result = await db.execute(
+                text("SELECT config FROM batch_tasks WHERE id = :task_id"),
+                {'task_id': task_id},
+            )
+            task_config_row = task_config_result.fetchone()
+            task_config = self._load_progress_payload(task_config_row[0] if task_config_row else {})
+
             running_rows_result = await db.execute(
                 text(
                     """
-                    SELECT device_id, progress, message
-                    FROM task_progress
-                    WHERE task_id = :task_id AND status IN ('pending', 'running')
+                    SELECT tp.device_id, tp.progress, tp.message,
+                           d.device_name, d.ip_address, d.port, d.api_version,
+                           d.v3_bridged_mode, d.remark, d.tags
+                    FROM task_progress tp
+                    LEFT JOIN devices d ON d.id = tp.device_id
+                    WHERE tp.task_id = :task_id AND tp.status IN ('pending', 'running')
                     """
                 ),
                 {'task_id': task_id},
@@ -2468,7 +3571,80 @@ class BatchRegisterService:
             if not running_rows:
                 return False
 
-            for device_id, progress, previous_message in running_rows:
+            recovered_any = False
+            recovery_scheduled_any = False
+            failed_any = False
+            for row in running_rows:
+                device_id, progress, previous_message = row[0], row[1], row[2]
+                device_payload = {
+                    'id': int(device_id),
+                    'device_name': row[3],
+                    'ip_address': row[4],
+                    'port': row[5],
+                    'api_version': row[6],
+                    'v3_bridged_mode': bool(row[7]),
+                    'remark': row[8],
+                    'tags': self._load_progress_payload(row[9]),
+                }
+                device_payload['target_index'] = self._extract_target_index(device_payload)
+                device_payload['wave_index'] = self._extract_wave_index(device_payload)
+                device_payload['account_index'] = self._extract_account_index(device_payload)
+                device_payload['plan_key'] = self._extract_plan_key(device_payload)
+                if isinstance(device_payload.get('tags'), dict):
+                    tags = device_payload['tags']
+                    for source, target_key in (
+                        ('host_api_url', 'host_api_url'),
+                        ('host_ip', 'host_ip'),
+                        ('api_port', 'api_port'),
+                        ('adb_port', 'adb_port'),
+                    ):
+                        if tags.get(source) not in (None, ''):
+                            device_payload[target_key] = tags.get(source)
+
+                account_plan_map = self._build_account_plan_map([device_payload], task_config)
+                account_plan = account_plan_map.get(int(device_id))
+                recovery_result: Dict[str, Any] = {}
+                checkpoint_path: Optional[Path] = None
+                if int(progress or 0) >= self._POST_REGISTER_RECOVERY_MIN_PROGRESS or '注册成功' in str(previous_message or ''):
+                    recovery_result, checkpoint_path = await self._find_recoverable_registration_result(
+                        db=db,
+                        batch_id=batch_id,
+                        config=task_config,
+                        device=device_payload,
+                        account_plan=account_plan,
+                    )
+                if recovery_result:
+                    await self._ensure_recovery_checkpoint_registration(
+                        checkpoint_path=checkpoint_path,
+                        registration_result=recovery_result,
+                        device=device_payload,
+                    )
+                    should_schedule_recovery = bool(
+                        checkpoint_path
+                        and not self._checkpoint_has_final_result(checkpoint_path)
+                    )
+                    recovery_scheduled = False
+                    if should_schedule_recovery:
+                        recovery_scheduled = await self._schedule_post_register_recovery(
+                            batch_id=batch_id,
+                            device_id=int(device_id),
+                        )
+                    await self._mark_recovered_registration_success(
+                        db,
+                        task_id=task_id,
+                        batch_id=batch_id,
+                        device_id=int(device_id),
+                        progress=int(progress or 0),
+                        previous_message=str(previous_message or '').strip(),
+                        registration_result=recovery_result,
+                        checkpoint_path=checkpoint_path,
+                        recovery_scheduled=recovery_scheduled,
+                    )
+                    recovered_any = True
+                    recovery_scheduled_any = recovery_scheduled_any or recovery_scheduled
+                    continue
+
+                failed_any = True
                 await db.execute(
                     text(
                         """
@@ -2533,15 +3709,207 @@ class BatchRegisterService:
                     {'device_id': int(device_id)},
                 )
 
+            if recovery_scheduled_any:
+                await self._refresh_batch_counters(db, batch_id)
+            else:
+                success_count_result = await db.execute(
+                    text("SELECT COUNT(*) FROM task_progress WHERE task_id = :task_id AND status = 'success'"),
+                    {'task_id': task_id},
+                )
+                success_count = int((success_count_result.fetchone() or [0])[0] or 0)
+                failed_count_result = await db.execute(
+                    text("SELECT COUNT(*) FROM task_progress WHERE task_id = :task_id AND status = 'failed'"),
+                    {'task_id': task_id},
+                )
+                failed_count = int((failed_count_result.fetchone() or [0])[0] or 0)
+                final_status = 'completed' if recovered_any and success_count > 0 and not failed_any else 'failed'
+                summary_marker = (
+                    '注册已成功，重启后已自动完成收尾'
+                    if final_status == 'completed'
+                    else '任务长时间无更新，已自动失败，可补跑'
+                )
+                await db.execute(
+                    text(
+                        """
+                        UPDATE batch_tasks
+                        SET status = :status,
+                            success_count = :success_count,
+                            failed_count = :failed_count,
+                            running_count = 0,
+                            progress_percentage = 100,
+                            summary = CASE
+                                WHEN summary LIKE '%' || :summary_marker || '%' THEN summary
+                                ELSE COALESCE(summary, '') || CASE WHEN summary IS NULL OR summary = '' THEN '' ELSE ' · ' END || :summary_marker
+                            END,
+                            completed_at = CURRENT_TIMESTAMP,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = :task_id
+                        """
+                    ),
+                    {
+                        'task_id': task_id,
+                        'status': final_status,
+                        'success_count': success_count,
+                        'failed_count': failed_count,
+                        'summary_marker': summary_marker,
+                    },
+                )
+            await db.commit()
+
+        await cache_service.delete(f'batch:progress:{batch_id}')
+        if recovery_scheduled_any:
+            logger.warning("检测到批量注册任务重启中断，已自动恢复注册后动作: batch_id=%s", batch_id)
+        elif recovered_any:
+            logger.warning("检测到批量注册任务重启中断，注册已成功并已自动收尾: batch_id=%s", batch_id)
+        else:
+            logger.warning("检测到批量注册任务长时间无更新，已自动标记失败: batch_id=%s", batch_id)
+        return True
+
+    async def _load_unfinished_device_ids_for_batch(self, batch_id: str) -> List[int]:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT DISTINCT tp.device_id
+                    FROM task_progress tp
+                    JOIN devices d ON d.id = tp.device_id
+                    WHERE tp.task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                      AND tp.status IN ('pending', 'running')
+                      AND tp.device_id IS NOT NULL
+                    ORDER BY tp.id ASC
+                    """
+                ),
+                {'batch_id': batch_id},
+            )
+            return [int(row[0]) for row in result.fetchall() if row[0] is not None]
+
+    async def _count_restart_resume_rounds(self, batch_id: str) -> int:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT COALESCE(MAX(resume_count), 0)
+                    FROM (
+                        SELECT COUNT(*) AS resume_count
+                        FROM task_progress_logs
+                        WHERE task_id = (SELECT id FROM batch_tasks WHERE batch_id = :batch_id)
+                          AND stage = 'restart_resume'
+                          AND device_id IS NOT NULL
+                        GROUP BY device_id
+                    )
+                    """
+                ),
+                {'batch_id': batch_id},
+            )
+            row = result.fetchone()
+        return int((row[0] if row else 0) or 0)
+
+    async def _mark_unfinished_devices_resume_limit(self, batch_id: str, resume_rounds: int) -> bool:
+        reason = (
+            f'服务已自动接回 {resume_rounds} 次，但剩余坑位仍未继续完成，'
+            '系统已停止反复接回并标记失败；可在结果中心补跑失败坑位'
+        )
+        summary_marker = '自动接回次数达到上限，剩余坑位已标记失败可补跑'
+        async with AsyncSessionLocal() as db:
+            task_id_result = await db.execute(
+                text("SELECT id FROM batch_tasks WHERE batch_id = :batch_id"),
+                {'batch_id': batch_id},
+            )
+            task_id_row = task_id_result.fetchone()
+            if not task_id_row:
+                return False
+            task_id = int(task_id_row[0])
+            rows_result = await db.execute(
+                text(
+                    """
+                    SELECT id, device_id, progress, message
+                    FROM task_progress
+                    WHERE task_id = :task_id
+                      AND status IN ('pending', 'running')
+                      AND device_id IS NOT NULL
+                    """
+                ),
+                {'task_id': task_id},
+            )
+            rows = rows_result.fetchall()
+            if not rows:
+                return False
+            for progress_id, device_id, progress, previous_message in rows:
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO task_progress_logs (
+                            task_progress_id, task_id, device_id, stage, status, progress, message, payload, created_at, updated_at
+                        )
+                        VALUES (
+                            :task_progress_id, :task_id, :device_id, 'restart_resume_limit', 'failed',
+                            :progress, :message, :payload, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                        )
+                        """
+                    ),
+                    {
+                        'task_progress_id': int(progress_id),
+                        'task_id': task_id,
+                        'device_id': int(device_id),
+                        'progress': int(progress or 0),
+                        'message': reason[:500],
+                        'payload': self._dump_json(
+                            {
+                                'reason': 'restart_resume_limit',
+                                'resume_rounds': int(resume_rounds),
+                                'previous_message': str(previous_message or '').strip(),
+                            }
+                        ),
+                    },
+                )
+                await db.execute(
+                    text(
+                        """
+                        UPDATE task_progress
+                        SET status = 'failed',
+                            message = :message,
+                            completed_at = CURRENT_TIMESTAMP,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = :progress_id
+                        """
+                    ),
+                    {'progress_id': int(progress_id), 'message': reason[:500]},
+                )
+                await db.execute(
+                    text(
+                        """
+                        UPDATE devices
+                        SET current_task_status = 'failed'
+                        WHERE id = :device_id
+                        """
+                    ),
+                    {'device_id': int(device_id)},
+                )
+
+            await self._refresh_batch_counters(db, batch_id)
+            counts_result = await db.execute(
+                text(
+                    """
+                    SELECT
+                        SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success_count,
+                        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count
+                    FROM task_progress
+                    WHERE task_id = :task_id
+                    """
+                ),
+                {'task_id': task_id},
+            )
+            counts = counts_result.fetchone()
+            success_count = int((counts[0] if counts else 0) or 0)
+            failed_count = int((counts[1] if counts else 0) or 0)
+            final_status = 'completed' if success_count > 0 else 'failed'
             await db.execute(
                 text(
                     """
                     UPDATE batch_tasks
-                    SET status = 'failed',
-                        failed_count = (
-                            SELECT COUNT(*) FROM task_progress
-                            WHERE task_id = :task_id AND status = 'failed'
-                        ),
+                    SET status = :status,
+                        success_count = :success_count,
+                        failed_count = :failed_count,
                         running_count = 0,
                         progress_percentage = 100,
                         summary = CASE
@@ -2555,20 +3923,204 @@ class BatchRegisterService:
                 ),
                 {
                     'task_id': task_id,
-                    'summary_marker': '任务长时间无更新，已自动失败，可补跑',
+                    'status': final_status,
+                    'success_count': success_count,
+                    'failed_count': failed_count,
+                    'summary_marker': summary_marker,
                 },
             )
             await db.commit()
-
         await cache_service.delete(f'batch:progress:{batch_id}')
-        logger.warning("检测到批量注册任务长时间无更新，已自动标记失败: batch_id=%s", batch_id)
         return True
+
+    async def _mark_interrupted_batch_resume_scheduled(self, batch_id: str) -> None:
+        message = '服务重启后已自动接回未完成注册任务'
+        summary_marker = '服务重启后自动接回'
+        async with AsyncSessionLocal() as db:
+            task_id_result = await db.execute(
+                text("SELECT id FROM batch_tasks WHERE batch_id = :batch_id"),
+                {'batch_id': batch_id},
+            )
+            task_id_row = task_id_result.fetchone()
+            if not task_id_row:
+                return
+            task_id = int(task_id_row[0])
+            rows_result = await db.execute(
+                text(
+                    """
+                    SELECT id, device_id, progress, message
+                    FROM task_progress
+                    WHERE task_id = :task_id
+                      AND status IN ('pending', 'running')
+                      AND device_id IS NOT NULL
+                    """
+                ),
+                {'task_id': task_id},
+            )
+            rows = rows_result.fetchall()
+            for progress_id, device_id, progress, previous_message in rows:
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO task_progress_logs (
+                            task_progress_id, task_id, device_id, stage, status, progress, message, payload, created_at, updated_at
+                        )
+                        VALUES (
+                            :task_progress_id, :task_id, :device_id, 'restart_resume', 'running',
+                            :progress, :message, :payload, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                        )
+                        """
+                    ),
+                    {
+                        'task_progress_id': int(progress_id),
+                        'task_id': task_id,
+                        'device_id': int(device_id),
+                        'progress': int(progress or 0),
+                        'message': message,
+                        'payload': self._dump_json(
+                            {
+                                'reason': 'service_restarted',
+                                'previous_message': str(previous_message or '').strip(),
+                            }
+                        ),
+                    },
+                )
+                await db.execute(
+                    text(
+                        """
+                        UPDATE task_progress
+                        SET status = 'running',
+                            message = :message,
+                            started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = :progress_id
+                        """
+                    ),
+                    {
+                        'progress_id': int(progress_id),
+                        'message': message,
+                    },
+                )
+            await db.execute(
+                text(
+                    """
+                    UPDATE batch_tasks
+                    SET status = 'running',
+                        running_count = (
+                            SELECT COUNT(*)
+                            FROM task_progress
+                            WHERE task_id = :task_id AND status = 'running'
+                        ),
+                        summary = CASE
+                            WHEN summary LIKE '%' || :summary_marker || '%' THEN summary
+                            ELSE COALESCE(summary, '') || CASE WHEN summary IS NULL OR summary = '' THEN '' ELSE ' · ' END || :summary_marker
+                        END,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = :task_id
+                    """
+                ),
+                {
+                    'task_id': task_id,
+                    'summary_marker': summary_marker,
+                },
+            )
+            await db.commit()
+        await cache_service.delete(f'batch:progress:{batch_id}')
+
+    @classmethod
+    async def recover_interrupted_batches(cls, *, limit: int = 20) -> int:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT batch_id, config
+                    FROM batch_tasks
+                    WHERE task_type = 'register'
+                      AND status IN ('pending', 'running')
+                    ORDER BY updated_at ASC, created_at ASC
+                    LIMIT :limit
+                    """
+                ),
+                {'limit': int(limit)},
+            )
+            rows = result.fetchall()
+
+        recovered = 0
+        service = cls(db=None)  # type: ignore[arg-type]
+        for batch_id, config_payload in rows:
+            normalized_batch_id = str(batch_id or '').strip()
+            if not normalized_batch_id or cls._has_active_worker(normalized_batch_id):
+                continue
+            config = deepcopy(service._load_progress_payload(config_payload))
+            if not config:
+                continue
+            device_ids = await service._load_unfinished_device_ids_for_batch(normalized_batch_id)
+            if not device_ids:
+                continue
+            resume_rounds = await service._count_restart_resume_rounds(normalized_batch_id)
+            if resume_rounds >= cls._MAX_RESTART_RESUME_COUNT:
+                if await service._mark_unfinished_devices_resume_limit(normalized_batch_id, resume_rounds):
+                    logger.warning(
+                        "批量注册自动接回达到上限，已收口剩余坑位: batch_id={} rounds={}",
+                        normalized_batch_id,
+                        resume_rounds,
+                    )
+                    recovered += 1
+                continue
+            config['resume_enabled'] = True
+            config['_resume_after_restart'] = True
+            config['_bootstrap_message'] = '服务重启后自动接回未完成注册任务'
+            if cls.schedule_batch_runner(normalized_batch_id, device_ids, config):
+                await service._mark_interrupted_batch_resume_scheduled(normalized_batch_id)
+                recovered += 1
+        return recovered
+
+    @classmethod
+    async def reconcile_stale_register_batches(cls, *, limit: int = 20) -> int:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                text(
+                    """
+                    SELECT batch_id, status, updated_at
+                    FROM batch_tasks
+                    WHERE task_type = 'register'
+                      AND status IN ('pending', 'running')
+                      AND updated_at <= datetime('now', :stale_modifier)
+                    ORDER BY updated_at ASC
+                    LIMIT :limit
+                    """
+                ),
+                {
+                    'stale_modifier': f'-{int(cls._STALE_BATCH_TASK_SECONDS)} seconds',
+                    'limit': int(limit),
+                },
+            )
+            rows = result.fetchall()
+
+        reconciled_count = 0
+        service = cls(db=None)  # type: ignore[arg-type]
+        for batch_id, status, updated_at in rows:
+            try:
+                reconciled = await service._reconcile_stale_batch_if_needed(
+                    batch_id=str(batch_id),
+                    status=str(status),
+                    updated_at=updated_at,
+                )
+            except Exception as exc:
+                logger.warning("启动恢复批量注册任务失败: batch_id=%s error=%s", batch_id, exc)
+                continue
+            if reconciled:
+                reconciled_count += 1
+        return reconciled_count
 
     async def get_batch_task_status(self, batch_id: str) -> Optional[Dict[str, Any]]:
         cached = await cache_service.get_batch_progress(batch_id)
         if cached:
             cached.setdefault('flow_steps', get_registration_flow_steps())
-            return cached
+            cached_status = str(cached.get('status') or '').strip().lower()
+            if cached_status not in {'pending', 'running'} or self._has_active_worker(batch_id) or self.db is None:
+                return cached
+            await cache_service.delete(f'batch:progress:{batch_id}')
 
         result = await self.db.execute(
             text(
@@ -2619,7 +4171,57 @@ class BatchRegisterService:
             'created_at': self._serialize_datetime(row[9]),
             'started_at': self._serialize_datetime(row[10]),
             'completed_at': self._serialize_datetime(row[11]),
+            'updated_at': self._serialize_datetime(row[12]),
             'flow_steps': get_registration_flow_steps(),
         }
         await cache_service.cache_batch_progress(batch_id, task_status)
         return task_status
+
+
+async def run_batch_register_task(batch_id: str, device_ids: List[int], config: Dict[str, Any]) -> None:
+    """Run a batch-register task from the service layer so runners can be tracked."""
+    async with AsyncSessionLocal() as session:
+        batch_service = BatchRegisterService(session)
+        devices = []
+        for device_id in device_ids:
+            device = await DeviceManager.get_device(session, int(device_id))
+            if device:
+                devices.append(device)
+
+        if not devices:
+            logger.warning("批量注册后台执行跳过，未找到设备: batch_id={}", batch_id)
+            await batch_service._update_batch_status(batch_id, 'failed', success_count=0, failed_count=0)
+            return
+
+        await batch_service.execute_batch_register(batch_id, devices, config)
+
+
+async def start_batch_register_reconcile_scheduler() -> None:
+    settings = get_settings()
+    if not bool(getattr(settings, "BATCH_REGISTER_STALE_RECONCILE_ENABLED", True)):
+        while True:
+            await asyncio.sleep(3600)
+
+    startup_delay_seconds = max(
+        int(getattr(settings, "BATCH_REGISTER_STALE_RECONCILE_STARTUP_DELAY_SECONDS", 20) or 20),
+        0,
+    )
+    interval_seconds = max(
+        int(getattr(settings, "BATCH_REGISTER_STALE_RECONCILE_INTERVAL_SECONDS", 60) or 60),
+        15,
+    )
+    await asyncio.sleep(startup_delay_seconds)
+
+    while True:
+        try:
+            recovered_running = await BatchRegisterService.recover_interrupted_batches()
+            if recovered_running:
+                logger.warning("批量注册中断任务已自动接回: {}", recovered_running)
+            recovered = await BatchRegisterService.reconcile_stale_register_batches()
+            if recovered:
+                logger.warning("批量注册悬挂任务巡检已收口: {}", recovered)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("批量注册悬挂任务巡检失败: {}", exc)
+        await asyncio.sleep(interval_seconds)

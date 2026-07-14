@@ -1,0 +1,131 @@
+{
+  "extends": "./xhs_register_backup_standard.json",
+  "name": "xhs-register-backup-device2-slots8-12",
+  "total_jobs": 5,
+  "pipeline": {
+    "host_api_url": "http://192.168.2.156:8000",
+    "dynamic_single_switch_model_selection": true,
+    "allow_online_model_fallback": true,
+    "online_model_fallback_mode": "always",
+    "online_model_android_version": "16",
+    "allow_online_model_alternate": true,
+    "prefer_configured_online_models": true,
+    "single_switch_candidate_models": [
+      "25019PNF3C_16",
+      "24129PN74C_16",
+      "25113PN0EC_16",
+      "24122RKC7C_16",
+      "PKB110_16",
+      "PKC110_16",
+      "PKR110_16",
+      "V2408A_16",
+      "SM-F7660_16"
+    ],
+    "online_model_candidate_names": [
+      "25019PNF3C_16",
+      "24129PN74C_16",
+      "25113PN0EC_16",
+      "24122RKC7C_16",
+      "PKB110_16",
+      "PKC110_16",
+      "PKR110_16",
+      "V2408A_16",
+      "SM-F7660_16"
+    ],
+    "single_switch_alternate_local_models": [
+      "25019PNF3C_16",
+      "24129PN74C_16",
+      "25113PN0EC_16",
+      "24122RKC7C_16",
+      "PKB110_16",
+      "PKC110_16",
+      "PKR110_16",
+      "V2408A_16",
+      "SM-F7660_16"
+    ],
+    "same_resolution_candidate_models": [
+      "25019PNF3C_16",
+      "24129PN74C_16",
+      "25113PN0EC_16",
+      "24122RKC7C_16",
+      "PKB110_16",
+      "PKC110_16",
+      "PKR110_16",
+      "V2408A_16",
+      "SM-F7660_16"
+    ],
+    "enforce_same_resolution_candidate_models": false,
+    "exclude_foldable_models": false,
+    "local_model": ""
+  },
+  "slot_bindings": [
+    {
+      "slot": 8,
+      "local_index": 1,
+      "order_id": 3738310,
+      "name": "device2-slot-08-live",
+      "device_name": "xhs-reg-device2-slot1",
+      "device_ip": "192.168.2.156",
+      "host_api_url": "http://192.168.2.156:8000",
+      "api_port": 30001,
+      "adb_port": 30000,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 9,
+      "local_index": 2,
+      "order_id": 3738311,
+      "name": "device2-slot-09-live",
+      "device_name": "xhs-reg-device2-slot2",
+      "device_ip": "192.168.2.156",
+      "host_api_url": "http://192.168.2.156:8000",
+      "api_port": 30101,
+      "adb_port": 30100,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 10,
+      "local_index": 3,
+      "order_id": 3738312,
+      "name": "device2-slot-10-live",
+      "device_name": "xhs-reg-device2-slot3",
+      "device_ip": "192.168.2.156",
+      "host_api_url": "http://192.168.2.156:8000",
+      "api_port": 30201,
+      "adb_port": 30200,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 11,
+      "local_index": 4,
+      "order_id": 3738313,
+      "name": "device2-slot-11-live",
+      "device_name": "xhs-reg-device2-slot4",
+      "device_ip": "192.168.2.156",
+      "host_api_url": "http://192.168.2.156:8000",
+      "api_port": 30301,
+      "adb_port": 30300,
+      "api_version": "v3",
+      "ensure_running": true
+    },
+    {
+      "slot": 12,
+      "local_index": 5,
+      "order_id": 3738314,
+      "name": "device2-slot-12-live",
+      "device_name": "xhs-reg-device2-slot5",
+      "device_ip": "192.168.2.156",
+      "host_api_url": "http://192.168.2.156:8000",
+      "api_port": 30401,
+      "adb_port": 30400,
+      "api_version": "v3",
+      "ensure_running": true
+    }
+  ],
+  "scheduler": {
+    "reserved_slots": []
+  }
+}

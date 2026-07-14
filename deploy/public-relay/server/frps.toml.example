@@ -1,0 +1,11 @@
+bindPort = 7000
+proxyBindAddr = "127.0.0.1"
+allowPorts = [{ single = 18080 }]
+maxPortsPerClient = 1
+
+auth.method = "token"
+auth.token = "replace-with-a-long-random-token"
+
+log.to = "/var/log/frp/frps.log"
+log.level = "info"
+log.maxDays = 7

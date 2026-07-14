@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+
+FROM local/myt-dobox:q14-pmclean-clean-plaininit-v8-20260713 AS source
+
+FROM local/codex-alpine-ext4:3.20.10 AS patcher
+
+COPY --from=source /super.img /work/super.img
+COPY q14-services-package-manager-clean.jar /work/services.jar
+
+RUN set -eux; \
+    test "$(dd if=/work/super.img bs=1 skip=1049656 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "53ef"; \
+    test "$(dd if=/work/super.img bs=1 skip=3179283512 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "53ef"; \
+    dd if=/work/super.img bs=4096 count=256 2>/dev/null | sha256sum > /work/super-metadata.before; \
+    dd if=/work/super.img bs=4096 skip=776192 2>/dev/null | sha256sum > /work/vendor-tail.before; \
+    dd if=/work/super.img of=/work/system.img bs=4096 skip=256 count=775707; \
+    /usr/sbin/debugfs -w -R "rm /system/framework/services.jar" /work/system.img; \
+    /usr/sbin/debugfs -w -R "write /work/services.jar /system/framework/services.jar" /work/system.img; \
+    /usr/sbin/debugfs -w -R "sif /system/framework/services.jar mode 0100644" /work/system.img; \
+    /usr/sbin/debugfs -w -R "sif /system/framework/services.jar uid 0" /work/system.img; \
+    /usr/sbin/debugfs -w -R "sif /system/framework/services.jar gid 0" /work/system.img; \
+    /usr/sbin/debugfs -w -R "ea_set /system/framework/services.jar security.selinux u:object_r:system_file:s0" /work/system.img; \
+    /usr/sbin/debugfs -w -R "rm /system/framework/oat/arm64/services.art" /work/system.img; \
+    /usr/sbin/debugfs -w -R "rm /system/framework/oat/arm64/services.odex" /work/system.img; \
+    /usr/sbin/debugfs -w -R "rm /system/framework/oat/arm64/services.vdex" /work/system.img; \
+    e2fsck -fy /work/system.img; \
+    /usr/sbin/debugfs -R "dump /system/framework/services.jar /work/services.verified.jar" /work/system.img; \
+    echo "4955508bd5e574671de585fa7f1ca885db94da9ebf6f5c8bdeccdc44f6a1f7eb  /work/services.verified.jar" | sha256sum -c -; \
+    /usr/sbin/debugfs -R "stat /system/framework/oat/arm64/services.odex" /work/system.img 2>&1 | grep -q "File not found"; \
+    dd if=/work/system.img of=/work/super.img bs=4096 seek=256 conv=notrunc; \
+    dd if=/work/super.img bs=4096 count=256 2>/dev/null | sha256sum > /work/super-metadata.after; \
+    dd if=/work/super.img bs=4096 skip=776192 2>/dev/null | sha256sum > /work/vendor-tail.after; \
+    cmp /work/super-metadata.before /work/super-metadata.after; \
+    cmp /work/vendor-tail.before /work/vendor-tail.after; \
+    rm -f /work/system.img /work/services.jar /work/services.verified.jar \
+      /work/super-metadata.before /work/super-metadata.after \
+      /work/vendor-tail.before /work/vendor-tail.after
+
+FROM local/myt-dobox:q14-pmclean-clean-plaininit-v8-20260713
+
+COPY --from=patcher /work/super.img /super.img
+
+LABEL myt.v3.q14.package_manager_clean="framework-services-jar" \
+      myt.v3.q14.package_manager_clean.version="2" \
+      myt.v3.q14.package_manager_clean.behavior="native-package-enumeration-disable-custom-fake-hidden-package-loader"

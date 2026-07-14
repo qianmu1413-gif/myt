@@ -18,7 +18,9 @@ RESULT_PREFIX = 'RESULT_JSON:'
 OPTIMIZED_SCRIPT_PATH = ROOT_DIR / 'xiaohongshu_register_optimized.py'
 DEFAULT_LOCAL_CAPTCHA_AI_URL = 'http://127.0.0.1:18081/solve'
 COUNTRY_CODE_MAP = {
+    '+1': 'unitedstates',
     '+61': 'australia',
+    '+31': 'netherlands',
     '+44': 'england',
     '+351': 'portugal',
     '+212': 'morocco',
@@ -70,6 +72,35 @@ def resolve_sms_country(config: Dict[str, Any]) -> str:
     if config.get('country_code'):
         return COUNTRY_CODE_MAP.get(str(config.get('country_code')), normalize_xhs_sms_country(None, provider))
     return normalize_xhs_sms_country(config.get('country') or None, provider)
+
+
+def _split_config_list(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple, set)):
+        raw_items = value
+    else:
+        raw_items = str(value or '').split(',')
+    items: list[str] = []
+    for raw in raw_items:
+        text = str(raw or '').strip()
+        if text and text not in items:
+            items.append(text)
+    return items
+
+
+def resolve_grizzly_country_candidates(config: Dict[str, Any], settings: Any) -> list[str]:
+    candidates = _split_config_list(
+        config.get('grizzly_sms_country_candidates')
+        or config.get('grizzlysms_country_candidates')
+        or config.get('sms_country_candidates')
+    )
+    normalized: list[str] = []
+    for item in candidates:
+        country = normalize_xhs_sms_country(item, 'grizzly_sms')
+        if country not in normalized:
+            normalized.append(country)
+    return normalized
 
 
 
@@ -124,9 +155,10 @@ def build_registration_command(device: Dict[str, Any], config: Dict[str, Any]) -
     sms_provider = resolve_sms_provider(config.get('sms_platform') or config.get('sms_provider'))
     sms_country = resolve_sms_country(config)
     sms_operator = str(config.get('sms_operator') or config.get('operator') or 'any').strip() or 'any'
+    settings = get_settings()
     grizzly_country = normalize_xhs_sms_country(config.get('sms_country') or config.get('country'), 'grizzly_sms')
     fivesim_country = normalize_xhs_sms_country(config.get('fivesim_country') or config.get('sms_country') or None, 'fivesim')
-    settings = get_settings()
+    grizzly_candidates = resolve_grizzly_country_candidates(config, settings)
     provider_specific_key = (
         config.get('grizzlysms_api_key')
         if sms_provider == 'grizzly_sms'
@@ -143,6 +175,10 @@ def build_registration_command(device: Dict[str, Any], config: Dict[str, Any]) -
     env['SMS_PROVIDER'] = sms_provider
     env['XHS_SMS_PROVIDER'] = sms_provider
     env['GRIZZLYSMS_COUNTRY'] = grizzly_country
+    if grizzly_candidates:
+        env['GRIZZLYSMS_COUNTRY_CANDIDATES'] = ",".join(grizzly_candidates)
+    else:
+        env.pop('GRIZZLYSMS_COUNTRY_CANDIDATES', None)
     env['FIVESIM_COUNTRY'] = fivesim_country
     env['XHS_SMS_OPERATOR'] = sms_operator
     if sms_provider == 'fivesim':
@@ -159,6 +195,8 @@ def build_registration_command(device: Dict[str, Any], config: Dict[str, Any]) -
             fallback_items.append('grizzly_sms')
         if fallback_items:
             env['XHS_SMS_PROVIDER_FALLBACKS'] = ",".join(dict.fromkeys(fallback_items))
+    else:
+        env.pop('XHS_SMS_PROVIDER_FALLBACKS', None)
     captcha_solver = str(config.get('captcha_solver') or settings.XHS_CAPTCHA_SOLVER or 'jshook').strip().lower()
     captcha_solver_uses_jshook = captcha_solver in {'jshook', 'openai', 'hybrid'}
     jshook_command = str(

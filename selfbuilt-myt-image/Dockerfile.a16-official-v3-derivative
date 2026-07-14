@@ -1,0 +1,24 @@
+ARG BASE_IMAGE=registry.cn-guangzhou.aliyuncs.com/mytos/dobox:Q16_16_Xiaomi_25019PNF3C_gms-xp_202606041648
+
+FROM ${BASE_IMAGE}
+
+ARG MYT_IMAGE_DATE=selfbuilt
+ARG MYT_IMAGE_M=Q16
+ARG MYT_DERIVATIVE_NAME=selfbuilt-a16-official-v3
+
+LABEL d="${MYT_IMAGE_DATE}" \
+      m="${MYT_IMAGE_M}" \
+      v="3" \
+      org.opencontainers.image.title="${MYT_DERIVATIVE_NAME}" \
+      org.opencontainers.image.base.name="${BASE_IMAGE}" \
+      org.opencontainers.image.description="Self-built Moyunteng Android 16 image derived from the official V3 base without replacing init, vendor, data, RIL, or telephony plumbing."
+
+COPY rootfs/usr/local/bin/myt-v3-entrypoint.sh /usr/local/bin/myt-v3-entrypoint.sh
+COPY rootfs/usr/local/bin/myt-v3-runtime-fix.sh /usr/local/bin/myt-v3-runtime-fix.sh
+COPY rootfs/system/bin/myt-v3-health-fix.sh /system/bin/myt-v3-health-fix.sh
+COPY rootfs/system/bin/myt-phone-baseline.sh /system/bin/myt-phone-baseline.sh
+COPY rootfs/system/etc/init/myt-v3-health-fix.rc /system/etc/init/myt-v3-health-fix.rc
+
+EXPOSE 5555 9082 9083 10000 10006 10007 10008
+
+ENTRYPOINT ["/system/bin/sh", "/usr/local/bin/myt-v3-entrypoint.sh", "ro.setupwizard.mode=DISABLED"]

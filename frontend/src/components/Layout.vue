@@ -174,7 +174,8 @@ import {
   Bell,
   Refresh,
   Setting,
-  User
+  User,
+  Warning
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
@@ -202,6 +203,7 @@ const navigationSections = [
       { path: '/batch-register', label: '注册', caption: '批次', hint: '启动注册。', icon: DocumentCopy },
       { path: '/account-ops', label: '发布', caption: '下发', hint: '批量发布。', icon: Opportunity },
       { path: '/content-studio', label: '内容', caption: '工坊', hint: '生成内容。', icon: EditPen },
+      { path: '/false-note-reports', label: '举报', caption: '核验', hint: '整理举报。', icon: Warning },
       { path: '/nurturing', label: '养号', caption: '节奏', hint: '推进养号。', icon: Opportunity }
     ]
   },
@@ -209,6 +211,7 @@ const navigationSections = [
     label: '资源支撑',
     items: [
       { path: '/devices', label: '云机', caption: '资源', hint: '管理云机。', icon: Monitor },
+      { path: '/device-slots', label: '坑位', caption: '订单', hint: '维护设备坑位。', icon: Platform },
       { path: '/accounts', label: '资产', caption: '账号', hint: '查看账号。', icon: User },
       { path: '/tasks', label: '任务', caption: '执行', hint: '查看任务。', icon: DataAnalysis },
       { path: '/backups', label: '备份', caption: '恢复', hint: '管理备份。', icon: FolderOpened },
@@ -553,7 +556,7 @@ onBeforeUnmount(() => {
   min-height: 100svh;
   height: 100svh;
   background: linear-gradient(180deg, #f5f7fb 0%, #f2f4f8 52%, #eef2f6 100%);
-  color: #0f172a;
+  color: #eef2f7;
   overflow: hidden;
 }
 
@@ -593,7 +596,7 @@ onBeforeUnmount(() => {
   gap: 18px;
   padding: 0 22px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255,255,255,0.84);
   backdrop-filter: blur(24px);
 }
 
@@ -611,7 +614,7 @@ onBeforeUnmount(() => {
 }
 
 .shell-appbar__subtitle {
-  color: #64748b;
+  color: rgba(226, 232, 240, 0.72);
   font-size: 11px;
   font-weight: 600;
 }
@@ -624,7 +627,7 @@ onBeforeUnmount(() => {
   font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #0f172a;
+  color: #eef2f7;
 }
 
 .shell-appbar__actions {
@@ -644,8 +647,8 @@ onBeforeUnmount(() => {
   padding: 0 14px;
   border-radius: 8px;
   border: 1px solid rgba(32, 36, 33, 0.1);
-  background: #ffffff;
-  color: #202421;
+  background: rgba(255,255,255,0.96);
+  color: #eef2f7;
   cursor: pointer;
   font-size: 11px;
   font-weight: 700;
@@ -701,7 +704,7 @@ onBeforeUnmount(() => {
   gap: 16px;
   padding: 18px 0 18px;
   border-right: 1px solid rgba(148, 163, 184, 0.12);
-  background: rgba(255, 255, 255, 0.56);
+  background: rgba(255,255,255,0.84);
   backdrop-filter: blur(22px);
   overflow: hidden;
   z-index: 30;
@@ -726,8 +729,8 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.16);
-  background: rgba(255, 255, 255, 0.72);
-  color: #64748b;
+  background: rgba(255,255,255,0.84);
+  color: rgba(226, 232, 240, 0.72);
   font-size: 11px;
   font-weight: 700;
   display: inline-flex;
@@ -810,7 +813,7 @@ onBeforeUnmount(() => {
 
 .shell-nav__head span {
   display: block;
-  color: #959a91;
+  color: rgba(226, 232, 240, 0.64);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0;
@@ -833,9 +836,9 @@ onBeforeUnmount(() => {
 }
 
 .shell-nav__link:hover {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255,255,255,0.96);
   border-color: rgba(148, 163, 184, 0.16);
-  color: #0f172a;
+  color: #eef2f7;
 }
 
 .shell-nav__link.active {
@@ -888,7 +891,7 @@ onBeforeUnmount(() => {
   min-height: 58px;
   padding: 0 12px;
   border-radius: 10px;
-  border: 1px solid rgba(32, 36, 33, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.12);
   background: rgba(255, 255, 255, 0.78);
   color: inherit;
   cursor: pointer;
@@ -901,9 +904,9 @@ onBeforeUnmount(() => {
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: #eef7f3;
+  background: rgba(255,255,255,0.92);
   border: 1px solid rgba(31, 122, 104, 0.12);
-  color: #1f7a68;
+  color: #cfe5ff;
   font-size: 10px;
   font-weight: 700;
   flex: 0 0 38px;
@@ -918,13 +921,13 @@ onBeforeUnmount(() => {
   display: block;
   font-size: 13px;
   font-weight: 700;
-  color: #202421;
+  color: #eef2f7;
 }
 
 .shell-profile__copy small {
   display: block;
   margin-top: 3px;
-  color: #959a91;
+  color: rgba(226, 232, 240, 0.64);
   font-size: 10px;
   font-weight: 600;
 }
@@ -940,7 +943,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(248, 250, 252, 0.88));
+  background: linear-gradient(180deg, rgba(255,255,255,0.72), rgba(245,247,250,0.96));
 }
 
 .shell-topbar {
@@ -948,7 +951,7 @@ onBeforeUnmount(() => {
   height: 72px;
   padding: 0 28px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-  background: rgba(255, 255, 255, 0.46);
+  background: rgba(255,255,255,0.92);
   backdrop-filter: blur(20px);
 }
 
@@ -976,13 +979,13 @@ onBeforeUnmount(() => {
 }
 
 .shell-route-copy span {
-  color: #8a8f86;
+  color: rgba(226, 232, 240, 0.64);
   font-size: 11px;
   font-weight: 800;
 }
 
 .shell-route-copy strong {
-  color: #0f172a;
+  color: #eef2f7;
   font-size: 20px;
   line-height: 1;
   font-weight: 800;
@@ -995,7 +998,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #74796f;
+  color: rgba(226, 232, 240, 0.64);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1006,9 +1009,9 @@ onBeforeUnmount(() => {
   min-height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid rgba(32, 36, 33, 0.08);
-  background: #ffffff;
-  color: #74796f;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: rgba(255,255,255,0.96);
+  color: rgba(226, 232, 240, 0.64);
   font-size: 11px;
   font-weight: 900;
   letter-spacing: 0;
@@ -1022,8 +1025,8 @@ onBeforeUnmount(() => {
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid rgba(31, 122, 104, 0.18);
-  background: rgba(235, 248, 243, 0.94);
-  color: #1f7a68;
+  background: rgba(138, 180, 255, 0.12);
+  color: #cfe5ff;
   font-size: 11px;
   font-weight: 800;
 }
@@ -1051,7 +1054,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
-  color: #74796f;
+  color: rgba(226, 232, 240, 0.64);
   cursor: pointer;
 }
 
@@ -1072,7 +1075,7 @@ onBeforeUnmount(() => {
   height: 38px;
   border-radius: 12px;
   border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255,255,255,0.92);
   padding: 0;
 }
 
@@ -1086,7 +1089,7 @@ onBeforeUnmount(() => {
   height: 2px;
   margin: 4px auto;
   border-radius: 999px;
-  background: #0f172a;
+  background: #eef2f7;
 }
 
 .shell-body {
@@ -1312,7 +1315,7 @@ onBeforeUnmount(() => {
     padding: 12px 0 14px;
     border: 1px solid rgba(148, 163, 184, 0.18);
     border-radius: 22px;
-    box-shadow: 0 28px 52px -32px rgba(15, 23, 42, 0.3);
+    box-shadow: 0 28px 52px -32px rgba(0, 0, 0, 0.36);
     z-index: 80;
   }
 

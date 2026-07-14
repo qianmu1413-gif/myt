@@ -1,0 +1,10 @@
+ARG BASE_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/cnflysky/redroid-rk3588:lineage-20-linuxarm64
+
+FROM ${BASE_IMAGE}
+ARG MYT_IMAGE_DATE=selfbuilt
+ARG MYT_IMAGE_M=Q13
+LABEL d="${MYT_IMAGE_DATE}" m="${MYT_IMAGE_M}" v="3"
+
+EXPOSE 5555 9082 9083 10000 10006 10007 10008
+
+ENTRYPOINT ["/init", "androidboot.hardware=redroid", "androidboot.redroid_gpu_mode=mali"]

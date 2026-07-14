@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from typing import Any, Optional
 import re
+from urllib.parse import urlparse
 
 from loguru import logger
 from sqlalchemy.exc import IntegrityError
@@ -20,10 +21,54 @@ from app.models.slot import Slot
 from app.services.device_manager import DeviceManager
 from app.services.moyunteng_endpoint_resolver import resolve_host_api_config
 from app.services.moyunteng_host_api import MoyuntengHostAPI
+from app.services.register_slot_binding_service import collect_register_slot_bindings
+
+
+def _binding_global_slot(host_ip: Any, local_index: Any) -> Optional[int]:
+    host = str(host_ip or "").strip()
+    try:
+        local = int(local_index)
+    except Exception:
+        return None
+    if not host or local <= 0:
+        return None
+    for binding in collect_register_slot_bindings():
+        if not isinstance(binding, dict):
+            continue
+        binding_host = str(binding.get("host_ip") or binding.get("device_ip") or "").strip()
+        if binding_host != host:
+            continue
+        try:
+            binding_local = int(binding.get("local_index") or binding.get("index_num") or 0)
+        except Exception:
+            binding_local = 0
+        if binding_local == local:
+            try:
+                return int(binding.get("slot") or binding.get("target_index") or 0) or None
+            except Exception:
+                return None
+    return None
 
 
 class SlotRuntimeService:
     PRIVATE_IP_RE = re.compile(r"^172\.(1[6-9]|2\d|3[0-1])\.")
+
+    @classmethod
+    def resolve_global_slot_index(
+        cls,
+        host_ip: Any,
+        local_index: Any,
+        *,
+        fallback: Optional[int] = None,
+    ) -> Optional[int]:
+        global_index = _binding_global_slot(host_ip, local_index)
+        if global_index is not None:
+            return global_index
+        try:
+            fallback_value = int(fallback) if fallback is not None else None
+        except Exception:
+            fallback_value = None
+        return fallback_value if fallback_value and fallback_value > 0 else None
 
     @staticmethod
     def _has_inventory_proxy(raw_item: Optional[dict[str, Any]]) -> bool:
@@ -108,17 +153,20 @@ class SlotRuntimeService:
 
     @classmethod
     def _select_preferred_slots(cls, slots: list[Slot]) -> list[Slot]:
-        selected: dict[int, Slot] = {}
+        selected: dict[tuple[str, int], Slot] = {}
         for slot in slots:
-            key = int(getattr(slot, "index_num", 0) or 0)
+            key = (
+                str(getattr(slot, "host_ip", "") or "").strip(),
+                int(getattr(slot, "index_num", 0) or 0),
+            )
             current = selected.get(key)
             if current is None or cls._slot_rank(slot) > cls._slot_rank(current):
                 selected[key] = slot
         return sorted(
             selected.values(),
             key=lambda item: (
-                int(getattr(item, "index_num", 0) or 0),
                 str(getattr(item, "host_ip", "") or ""),
+                int(getattr(item, "index_num", 0) or 0),
                 int(getattr(item, "id", 0) or 0),
             ),
         )
@@ -136,7 +184,9 @@ class SlotRuntimeService:
 
         if instance.local_device_id:
             current = device_by_id.get(int(instance.local_device_id))
-            if current:
+            current_host_ip = str(getattr(current, "ip_address", "") or "").strip() if current else ""
+            instance_host_ip = str(getattr(instance, "host_ip", "") or "").strip()
+            if current and (not instance_host_ip or current_host_ip == instance_host_ip):
                 return current
 
         provider_id = str(getattr(instance, "cloud_provider_id", "") or "").strip()
@@ -147,10 +197,11 @@ class SlotRuntimeService:
         for device in devices:
             device_provider_id = str(getattr(device, "device_id", "") or "").strip()
             device_port = int(getattr(device, "port", 0) or 0)
+            device_host_ip = str(getattr(device, "ip_address", "") or "").strip()
             if provider_id and device_provider_id == provider_id:
                 candidates.append(device)
                 continue
-            if api_port and device_port == api_port:
+            if api_port and device_port == api_port and (not host_ip or device_host_ip == host_ip):
                 candidates.append(device)
 
         if not candidates:
@@ -185,6 +236,74 @@ class SlotRuntimeService:
         endpoint = resolve_host_api_config()
         return endpoint.base_url, endpoint.host_ip, endpoint.timeout
 
+    @staticmethod
+    def _host_ip_from_url(value: Any) -> str:
+        text = str(value or "").strip()
+        if not text:
+            return ""
+        try:
+            return str(urlparse(text).hostname or "").strip()
+        except Exception:
+            return ""
+
+    @classmethod
+    async def _discover_host_api_targets(cls, db: AsyncSession) -> list[tuple[str, str, int]]:
+        default_timeout = 20
+        candidates: list[tuple[str, str, int]] = []
+
+        def add(host_api_url: Any, host_ip: Any = "", timeout: Optional[int] = None) -> None:
+            api_url = str(host_api_url or "").strip().rstrip("/")
+            ip = str(host_ip or "").strip() or cls._host_ip_from_url(api_url)
+            if not api_url and ip:
+                api_url = f"http://{ip}:8000"
+            if not api_url:
+                return
+            if not ip:
+                ip = cls._host_ip_from_url(api_url)
+            if not ip:
+                return
+            if not cls._is_private_like_ip(ip):
+                return
+            url_host = cls._host_ip_from_url(api_url)
+            if url_host and not cls._is_private_like_ip(url_host):
+                api_url = f"http://{ip}:8000"
+            key = (api_url, ip)
+            if any((existing_url, existing_ip) == key for existing_url, existing_ip, _ in candidates):
+                return
+            candidates.append((api_url, ip, max(3, min(int(timeout or default_timeout or 20), 5))))
+
+        try:
+            default_api_url, default_host_ip, default_timeout = await cls._resolve_host_api()
+            add(default_api_url, default_host_ip, default_timeout)
+        except RuntimeError as exc:
+            logger.debug("默认运行拓扑宿主未配置，继续从坑位配置发现宿主: {}", exc)
+
+        for binding in collect_register_slot_bindings():
+            if not isinstance(binding, dict):
+                continue
+            add(
+                binding.get("host_api_url"),
+                binding.get("host_ip") or binding.get("device_ip"),
+                default_timeout,
+            )
+
+        try:
+            for model in (Slot, CloudInstance, Device):
+                result = await db.execute(select(model))
+                for item in result.scalars().all():
+                    host_ip = str(
+                        getattr(item, "host_ip", None)
+                        or getattr(item, "ip_address", None)
+                        or ""
+                    ).strip()
+                    if not host_ip or not cls._is_private_like_ip(host_ip):
+                        continue
+                    add(f"http://{host_ip}:8000", host_ip, default_timeout)
+        except Exception as exc:
+            logger.debug("从数据库补充运行拓扑宿主失败，继续使用配置宿主: {}", exc)
+
+        return candidates
+
     @classmethod
     async def _get_or_create_slot(cls, db: AsyncSession, *, host_ip: str, index_num: int) -> tuple[Slot, bool]:
         result = await db.execute(
@@ -200,15 +319,6 @@ class SlotRuntimeService:
                 if not slot.slot_name:
                     slot.slot_name = cls._slot_name(index_num)
                 return slot, False
-
-        if candidates:
-            slot = max(candidates, key=cls._slot_rank)
-            if str(getattr(slot, "host_ip", "") or "").strip() != host_ip:
-                slot.host_ip = host_ip
-                slot.slot_code = cls._slot_code(host_ip, index_num)
-            if not slot.slot_name:
-                slot.slot_name = cls._slot_name(index_num)
-            return slot, False
 
         slot = Slot(
             slot_code=cls._slot_code(host_ip, index_num),
@@ -337,6 +447,10 @@ class SlotRuntimeService:
         device = None
         if getattr(instance, "local_device_id", None):
             device = await DeviceManager.get_device(db, int(instance.local_device_id))
+            device_host_ip = str(getattr(device, "ip_address", "") or "").strip() if device else ""
+            instance_host_ip = str(getattr(instance, "host_ip", "") or "").strip()
+            if instance_host_ip and device_host_ip and device_host_ip != instance_host_ip:
+                device = None
         has_bound_account = bool(getattr(device, "current_account_id", None))
         has_proxy = cls._has_inventory_proxy(raw_item) or bool(str(getattr(device, "proxy_ip", "") or "").strip())
         is_temporary = cls._is_temporary_cloud_name(getattr(instance, "cloud_name", None))
@@ -361,6 +475,10 @@ class SlotRuntimeService:
         device = None
         if getattr(instance, "local_device_id", None):
             device = await DeviceManager.get_device(db, int(instance.local_device_id))
+            device_host_ip = str(getattr(device, "ip_address", "") or "").strip() if device else ""
+            instance_host_ip = str(getattr(instance, "host_ip", "") or "").strip()
+            if instance_host_ip and device_host_ip and device_host_ip != instance_host_ip:
+                device = None
         metadata = getattr(instance, "metadata_json", None)
         if isinstance(metadata, str):
             try:
@@ -394,6 +512,11 @@ class SlotRuntimeService:
             return None
 
         device = await DeviceManager.get_device(db, int(instance.local_device_id))
+        device_host_ip = str(getattr(device, "ip_address", "") or "").strip() if device else ""
+        instance_host_ip = str(getattr(instance, "host_ip", "") or "").strip()
+        if instance_host_ip and device_host_ip and device_host_ip != instance_host_ip:
+            await cls._close_current_bindings_for_slot(db, slot_id=int(slot.id), ended_at=now)
+            return None
         account_id = getattr(device, "current_account_id", None)
         if not account_id:
             await cls._close_current_bindings_for_slot(db, slot_id=int(slot.id), ended_at=now)
@@ -495,6 +618,7 @@ class SlotRuntimeService:
         db: AsyncSession,
         *,
         active_instance_by_slot: dict[int, CloudInstance],
+        synced_host_ips: Optional[set[str]] = None,
     ) -> int:
         result = await db.execute(select(CloudInstance))
         instances = result.scalars().all()
@@ -502,6 +626,10 @@ class SlotRuntimeService:
         for instance in instances:
             if not instance.slot_id:
                 continue
+            if synced_host_ips is not None:
+                host_ip = str(getattr(instance, "host_ip", "") or "").strip()
+                if host_ip not in synced_host_ips:
+                    continue
             active_instance = active_instance_by_slot.get(int(instance.slot_id))
             should_run = bool(active_instance and int(active_instance.id) == int(instance.id))
             if bool(instance.is_running) != should_run:
@@ -546,10 +674,11 @@ class SlotRuntimeService:
             select(Slot).order_by(Slot.index_num.asc(), Slot.updated_at.desc(), Slot.created_at.desc(), Slot.id.desc())
         )
         slots = result.scalars().all()
-        grouped: dict[int, list[Slot]] = {}
+        grouped: dict[tuple[str, int], list[Slot]] = {}
         for slot in slots:
             index_num = int(getattr(slot, "index_num", 0) or 0)
-            grouped.setdefault(index_num, []).append(slot)
+            host_ip = str(getattr(slot, "host_ip", "") or "").strip()
+            grouped.setdefault((host_ip, index_num), []).append(slot)
 
         merged_count = 0
         for same_index_slots in grouped.values():
@@ -601,77 +730,95 @@ class SlotRuntimeService:
 
     @classmethod
     async def sync_runtime_topology(cls, db: AsyncSession) -> dict[str, Any]:
-        host_api: Optional[MoyuntengHostAPI] = None
         now = cls._now()
+        host_apis: list[MoyuntengHostAPI] = []
         try:
-            api_url, host_ip, timeout = await cls._resolve_host_api()
-            host_api = MoyuntengHostAPI(base_url=api_url, timeout=timeout)
-            payload = await host_api.list_android_clouds()
-            items = MoyuntengHostAPI.extract_items(payload)
+            host_targets = await cls._discover_host_api_targets(db)
             created_slots = 0
             created_instances = 0
             updated_instances = 0
             running_slots = 0
-            seen_provider_ids: set[str] = set()
+            synced_host_count = 0
+            failed_host_count = 0
+            host_errors: dict[str, str] = {}
+            seen_provider_ids_by_host: dict[str, set[str]] = {}
+            synced_host_ips: set[str] = set()
 
             slot_map: dict[int, Slot] = {}
             running_by_slot: dict[int, CloudInstance] = {}
             running_meta_by_slot: dict[int, dict[str, Any]] = {}
 
-            for raw_item in items:
-                index_value = raw_item.get("indexNum") or raw_item.get("index")
+            for api_url, host_ip, timeout in host_targets:
+                host_api = MoyuntengHostAPI(base_url=api_url, timeout=timeout)
+                host_apis.append(host_api)
                 try:
-                    index_num = int(index_value)
-                except Exception:
-                    logger.debug("跳过没有 indexNum 的云机实例: {}", raw_item)
+                    payload = await host_api.list_android_clouds()
+                    items = MoyuntengHostAPI.extract_items(payload)
+                    synced_host_count += 1
+                    synced_host_ips.add(host_ip)
+                    seen_provider_ids_by_host.setdefault(host_ip, set())
+                except Exception as exc:
+                    failed_host_count += 1
+                    host_errors[host_ip] = str(exc)
+                    logger.warning("同步云机主机失败: host_ip={} api_url={} error={}", host_ip, api_url, exc)
                     continue
 
-                provider_id = str(raw_item.get("id") or raw_item.get("device_id") or raw_item.get("name") or "").strip()
-                if provider_id:
-                    seen_provider_ids.add(provider_id)
+                for raw_item in items:
+                    index_value = raw_item.get("indexNum") or raw_item.get("index")
+                    try:
+                        index_num = int(index_value)
+                    except Exception:
+                        logger.debug("跳过没有 indexNum 的云机实例: {}", raw_item)
+                        continue
 
-                slot, created_slot = await cls._get_or_create_slot(db, host_ip=host_ip, index_num=index_num)
-                if slot.id not in slot_map:
-                    if created_slot:
-                        created_slots += 1
-                    slot_map[int(slot.id)] = slot
+                    provider_id = str(raw_item.get("id") or raw_item.get("device_id") or raw_item.get("name") or "").strip()
+                    if provider_id:
+                        seen_provider_ids_by_host.setdefault(host_ip, set()).add(provider_id)
 
-                instance_before = await db.execute(
-                    select(CloudInstance).where(
-                        CloudInstance.cloud_provider_id == str(raw_item.get("id") or "").strip()
+                    slot, created_slot = await cls._get_or_create_slot(db, host_ip=host_ip, index_num=index_num)
+                    if slot.id not in slot_map:
+                        if created_slot:
+                            created_slots += 1
+                        slot_map[int(slot.id)] = slot
+
+                    instance_before = await db.execute(
+                        select(CloudInstance).where(
+                            CloudInstance.cloud_provider_id == str(raw_item.get("id") or "").strip()
+                        )
                     )
-                )
-                existed = instance_before.scalars().first() is not None
-                instance = await cls._upsert_cloud_instance(db, slot=slot, raw_item=raw_item, host_ip=host_ip)
-                if existed:
-                    updated_instances += 1
-                else:
-                    created_instances += 1
-
-                if instance.is_running:
-                    previous = running_by_slot.get(int(slot.id))
-                    if previous is None:
-                        running_by_slot[int(slot.id)] = instance
-                        running_meta_by_slot[int(slot.id)] = dict(raw_item)
+                    existed = instance_before.scalars().first() is not None
+                    instance = await cls._upsert_cloud_instance(db, slot=slot, raw_item=raw_item, host_ip=host_ip)
+                    if existed:
+                        updated_instances += 1
                     else:
-                        previous_raw = running_meta_by_slot.get(int(slot.id)) or {}
-                        previous_rank = await cls._running_instance_rank(
-                            db,
-                            instance=previous,
-                            raw_item=previous_raw,
-                        )
-                        new_rank = await cls._running_instance_rank(
-                            db,
-                            instance=instance,
-                            raw_item=raw_item,
-                        )
-                        if new_rank >= previous_rank:
+                        created_instances += 1
+
+                    if instance.is_running:
+                        previous = running_by_slot.get(int(slot.id))
+                        if previous is None:
                             running_by_slot[int(slot.id)] = instance
                             running_meta_by_slot[int(slot.id)] = dict(raw_item)
+                        else:
+                            previous_raw = running_meta_by_slot.get(int(slot.id)) or {}
+                            previous_rank = await cls._running_instance_rank(
+                                db,
+                                instance=previous,
+                                raw_item=previous_raw,
+                            )
+                            new_rank = await cls._running_instance_rank(
+                                db,
+                                instance=instance,
+                                raw_item=raw_item,
+                            )
+                            if new_rank >= previous_rank:
+                                running_by_slot[int(slot.id)] = instance
+                                running_meta_by_slot[int(slot.id)] = dict(raw_item)
 
             slot_result = await db.execute(select(Slot))
             all_slots = slot_result.scalars().all()
             for slot in all_slots:
+                if str(getattr(slot, "host_ip", "") or "").strip() not in synced_host_ips:
+                    continue
                 active_instance = running_by_slot.get(int(slot.id))
                 if active_instance:
                     slot.active_cloud_instance_id = int(active_instance.id)
@@ -691,12 +838,15 @@ class SlotRuntimeService:
             normalized_instances = await cls._normalize_running_instances(
                 db,
                 active_instance_by_slot=running_by_slot,
+                synced_host_ips=synced_host_ips,
             )
-            deleted_instances = await cls._mark_missing_instances_deleted(
-                db,
-                host_ip=host_ip,
-                seen_provider_ids=seen_provider_ids,
-            )
+            deleted_instances = 0
+            for host_ip, seen_provider_ids in seen_provider_ids_by_host.items():
+                deleted_instances += await cls._mark_missing_instances_deleted(
+                    db,
+                    host_ip=host_ip,
+                    seen_provider_ids=seen_provider_ids,
+                )
 
             await db.commit()
             from app.services.account_binding_service import AccountBindingService
@@ -708,17 +858,29 @@ class SlotRuntimeService:
             from app.services.inbox_workbench_service import InboxWorkbenchService
 
             await InboxWorkbenchService.invalidate_cache()
+            preferred_slots = cls._select_preferred_slots(all_slots)
+            known_running_slots = sum(1 for slot in preferred_slots if getattr(slot, "active_cloud_instance_id", None))
+            message = f"已同步坑位拓扑：{len(preferred_slots)} 个坑位，{known_running_slots} 个运行中坑位"
+            if synced_host_count > 1 or failed_host_count:
+                message += f"，扫描 {synced_host_count} 台主机"
+            if failed_host_count:
+                message += f"，{failed_host_count} 台失败"
+            if not synced_host_count:
+                message = f"坑位拓扑同步失败：{failed_host_count} 台主机失败"
             return {
-                "success": True,
-                "message": f"已同步坑位拓扑：{len(all_slots)} 个坑位，{running_slots} 个运行中坑位",
-                "slot_count": len(all_slots),
-                "running_slot_count": running_slots,
+                "success": synced_host_count > 0,
+                "message": message,
+                "slot_count": len(preferred_slots),
+                "running_slot_count": known_running_slots,
                 "created_slot_count": created_slots,
                 "created_cloud_instance_count": created_instances,
                 "updated_cloud_instance_count": updated_instances,
                 "normalized_cloud_instance_count": normalized_instances,
                 "merged_slot_count": merged_slots,
                 "deleted_cloud_instance_count": deleted_instances,
+                "synced_host_count": synced_host_count,
+                "failed_host_count": failed_host_count,
+                "host_errors": host_errors,
             }
         except Exception as exc:
             await db.rollback()
@@ -734,9 +896,12 @@ class SlotRuntimeService:
                 "normalized_cloud_instance_count": 0,
                 "merged_slot_count": 0,
                 "deleted_cloud_instance_count": 0,
+                "synced_host_count": 0,
+                "failed_host_count": 0,
+                "host_errors": {},
             }
         finally:
-            if host_api is not None:
+            for host_api in host_apis:
                 await host_api.close()
 
     @classmethod
@@ -758,17 +923,31 @@ class SlotRuntimeService:
         devices = (await db.execute(select(Device))).scalars().all()
 
         cloud_by_id = {int(item.id): item for item in cloud_instances if item.id is not None}
+        latest_cloud_by_slot: dict[int, CloudInstance] = {}
+        for instance in sorted(
+            cloud_instances,
+            key=lambda item: (
+                bool(getattr(item, "is_running", False)),
+                getattr(item, "last_seen_at", None) or getattr(item, "updated_at", None) or getattr(item, "created_at", None),
+            ),
+        ):
+            if instance.slot_id is None:
+                continue
+            latest_cloud_by_slot[int(instance.slot_id)] = instance
         binding_by_slot = {int(item.slot_id): item for item in bindings if item.slot_id is not None}
         account_by_id = {int(item.id): item for item in accounts if item.id is not None}
         device_by_id = {int(item.id): item for item in devices if item.id is not None}
 
         rows: list[dict[str, Any]] = []
         for slot in slots:
+            local_index = int(getattr(slot, "index_num", 0) or 0)
+            target_index = _binding_global_slot(getattr(slot, "host_ip", None), local_index)
             active_cloud = cloud_by_id.get(int(slot.active_cloud_instance_id)) if slot.active_cloud_instance_id else None
+            known_cloud = active_cloud or latest_cloud_by_slot.get(int(slot.id))
             binding = binding_by_slot.get(int(slot.id))
             account = account_by_id.get(int(binding.account_id)) if binding and binding.account_id else None
-            device = cls._resolve_device_from_inventory(active_cloud, device_by_id=device_by_id, devices=devices)
-            resolved_local_device_id = int(device.id) if device and getattr(device, "id", None) is not None else getattr(active_cloud, "local_device_id", None)
+            device = cls._resolve_device_from_inventory(known_cloud, device_by_id=device_by_id, devices=devices)
+            resolved_local_device_id = int(device.id) if device and getattr(device, "id", None) is not None else getattr(known_cloud, "local_device_id", None)
             rows.append(
                 {
                     "id": slot.id,
@@ -776,21 +955,24 @@ class SlotRuntimeService:
                     "slot_name": slot.slot_name,
                     "host_ip": slot.host_ip,
                     "index_num": slot.index_num,
+                    "local_index": local_index,
+                    "target_index": target_index,
                     "enabled": bool(slot.enabled),
                     "last_runtime_seen_at": slot.last_runtime_seen_at,
                     "last_sync_status": slot.last_sync_status,
                     "active_cloud_instance_id": slot.active_cloud_instance_id,
                     "active_cloud": (
                         {
-                            "id": active_cloud.id,
-                            "cloud_name": active_cloud.cloud_name,
-                            "api_port": active_cloud.api_port,
-                            "runtime_ip": active_cloud.runtime_ip,
-                            "status": active_cloud.status,
-                            "is_running": bool(active_cloud.is_running),
+                            "id": known_cloud.id,
+                            "cloud_name": known_cloud.cloud_name,
+                            "api_port": known_cloud.api_port,
+                            "adb_port": known_cloud.adb_port,
+                            "runtime_ip": known_cloud.runtime_ip,
+                            "status": known_cloud.status,
+                            "is_running": bool(known_cloud.is_running),
                             "local_device_id": resolved_local_device_id,
                         }
-                        if active_cloud
+                        if known_cloud
                         else None
                     ),
                     "current_account": (
@@ -814,6 +996,8 @@ class SlotRuntimeService:
                             "proxy_ip": device.proxy_ip,
                             "proxy_region": device.proxy_region,
                             "port": device.port,
+                            "current_task_name": device.current_task_name,
+                            "current_task_status": device.current_task_status,
                         }
                         if device
                         else None
@@ -864,8 +1048,7 @@ class SlotRuntimeService:
         if not cloud_name:
             raise RuntimeError("当前云机实例缺少 cloud_name，无法执行生命周期操作")
 
-        api_url, host_ip, timeout = await cls._resolve_host_api()
-        resolved_host_ip = str(instance.host_ip or host_ip or "").strip() or host_ip
+        api_url, resolved_host_ip, timeout = DeviceManager._host_api_config_for_cloud_instance(instance)
         host_api = MoyuntengHostAPI(base_url=api_url, timeout=timeout)
 
         try:

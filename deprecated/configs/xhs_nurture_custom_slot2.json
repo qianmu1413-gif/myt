@@ -1,0 +1,51 @@
+{
+  "name": "xhs-nurture-custom-slot2",
+  "account_ids": [
+    19
+  ],
+  "concurrent": 1,
+  "duration_minutes": 8,
+  "search_task_time_slice_seconds": 120,
+  "target_notes_per_user": 1,
+  "search_max_scrolls": 16,
+  "search_scroll_speed_factor": 1.8,
+  "min_dwell_seconds": 4,
+  "max_dwell_seconds": 7,
+  "min_note_swipes": 1,
+  "max_note_swipes": 2,
+  "max_iterations": 5,
+  "iteration_gap_seconds": 1.5,
+  "max_consecutive_failures": 0,
+  "like": true,
+  "collect": true,
+  "search_tasks": [
+    {
+      "keyword": "建发朗云",
+      "target_users": [
+        "建发朗云置业顾问姜雪萍"
+      ],
+      "note_title_keywords": [
+        "社区里的咖啡店，治愈了我的精神内耗"
+      ]
+    },
+    {
+      "keyword": "苏州朗云",
+      "target_users": [
+        "苏州朗云",
+        "苏州朗云｜谢灯月"
+      ],
+      "note_title_keywords": [
+        "楼下树下咖啡"
+      ]
+    },
+    {
+      "keyword": "朗云",
+      "target_users": [
+        "苏州朗云｜段为"
+      ],
+      "note_title_keywords": [
+        "实景太能打了"
+      ]
+    }
+  ]
+}

@@ -18,6 +18,7 @@ from app.schemas.content_studio import (
 )
 from app.services.content_studio_service import ContentStudioService
 from app.services.spider_xhs_gateway import SpiderXHSGateway
+from app.services.xhs_hotspot_image_cache import materialize_note_image_fields
 
 
 class XHSHotspotService:
@@ -58,6 +59,48 @@ class XHSHotspotService:
             return int(float(str(value).strip()))
         except Exception:
             return 0
+
+    @classmethod
+    async def _materialize_hotspot_images(cls, hotspots: list[ContentHotspotNote]) -> None:
+        for hotspot in hotspots:
+            payload = await materialize_note_image_fields({
+                'cover_image_url': hotspot.cover_image_url,
+                'image_urls': cls._to_list(hotspot.image_urls_json),
+            })
+            hotspot.cover_image_url = payload.get('cover_image_url') or None
+            hotspot.image_urls_json = cls._to_list(payload.get('image_urls'))
+
+    @staticmethod
+    def _comment_preview_from_payload(
+        raw_meta: dict[str, Any],
+        raw_payload: dict[str, Any],
+        *,
+        fallback_id: Any,
+        limit: int = 3,
+    ) -> list[dict[str, Any]]:
+        preview = raw_meta.get('comment_preview') or raw_payload.get('comment_preview') or []
+        if not isinstance(preview, list):
+            return []
+        items: list[dict[str, Any]] = []
+        for index, item in enumerate(preview[:limit]):
+            if not isinstance(item, dict):
+                continue
+            items.append({
+                'id': str(item.get('id') or f'{fallback_id}-comment-{index}'),
+                'user_name': str(item.get('user_name') or item.get('nickname') or '热评用户').strip() or '热评用户',
+                'user_avatar_url': str(item.get('user_avatar_url') or item.get('avatar_url') or '').strip(),
+                'content': str(item.get('content') or '').strip(),
+                'like_count': int(item.get('like_count') or 0),
+                'time': str(item.get('time') or '').strip(),
+                'sub_comment_count': int(item.get('sub_comment_count') or 0),
+            })
+        return items
+
+    @classmethod
+    def _comment_preview_from_hotspot(cls, note: ContentHotspotNote, limit: int = 3) -> list[dict[str, Any]]:
+        raw_meta = note.source_meta_json if isinstance(note.source_meta_json, dict) else {}
+        raw_payload = note.raw_payload_json if isinstance(note.raw_payload_json, dict) else {}
+        return cls._comment_preview_from_payload(raw_meta, raw_payload, fallback_id=note.id, limit=limit)
 
     @classmethod
     def _compute_heat_score(cls, note: dict[str, Any]) -> int:
@@ -103,11 +146,11 @@ class XHSHotspotService:
             'top_hotspots': max(1, min(int(auto_config.get('top_hotspots', 3) or 3), 10)),
             'keywords': cls._clean_lines(cls._to_list(auto_config.get('keywords'))),
             'channels': cls._clean_lines(cls._to_list(auto_config.get('channels'))),
-            'keyword_limit': max(1, min(int(auto_config.get('keyword_limit', 6) or 6), 20)),
-            'channel_limit': max(1, min(int(auto_config.get('channel_limit', 6) or 6), 20)),
+            'keyword_limit': max(1, min(int(auto_config.get('keyword_limit', 60) or 60), 100)),
+            'channel_limit': max(1, min(int(auto_config.get('channel_limit', 60) or 60), 100)),
             'sort_type_choice': max(0, min(int(auto_config.get('sort_type_choice', 2) or 2), 4)),
             'note_time': max(0, min(int(auto_config.get('note_time', 0) or 0), 3)),
-            'force_detail': bool(auto_config.get('force_detail', True)),
+            'force_detail': bool(auto_config.get('force_detail', False)),
             'search_strategy': str(auto_config.get('search_strategy') or '').strip().lower() or None,
             'variant_count': max(1, min(int(auto_config.get('variant_count', 3) or 3), 5)),
             'word_limit': max(80, min(int(auto_config.get('word_limit', 300) or 300), 1200)),
@@ -143,6 +186,9 @@ class XHSHotspotService:
 
     @classmethod
     def serialize_note(cls, item: ContentHotspotNote) -> dict[str, Any]:
+        source_meta = cls._to_dict(item.source_meta_json)
+        raw_payload = cls._to_dict(item.raw_payload_json)
+        comments_preview = cls._to_list(source_meta.get('comment_preview') or raw_payload.get('comment_preview'))
         return {
             'id': item.id,
             'project_id': item.project_id,
@@ -161,9 +207,57 @@ class XHSHotspotService:
             'engagement': cls._to_dict(item.engagement_json),
             'tags': cls._to_list(item.tags_json),
             'source_meta': cls._to_dict(item.source_meta_json),
+            'comment_preview': comments_preview,
             'heat_score': int(item.heat_score or 0),
             'status': item.status or 'harvested',
             'published_at': item.published_at,
+            'created_at': item.created_at,
+            'updated_at': item.updated_at,
+        }
+
+    @classmethod
+    def serialize_reference_as_hotspot(cls, item: ContentReferenceNote) -> dict[str, Any]:
+        raw_payload = cls._to_dict(item.raw_payload_json)
+        source_meta = cls._to_dict(raw_payload.get('source_meta'))
+        nested_payload = cls._to_dict(raw_payload.get('raw_payload'))
+        engagement = cls._to_dict(item.engagement_json)
+        source_label = str(source_meta.get('source_label') or source_meta.get('query') or '对标库').strip() or '对标库'
+        comments_preview = cls._comment_preview_from_payload(
+            source_meta,
+            {**nested_payload, **raw_payload},
+            fallback_id=f'reference-{item.id}',
+        )
+        return {
+            'id': f'reference-{item.id}',
+            'project_id': item.project_id,
+            'job_id': None,
+            'imported_reference_id': item.id,
+            'reference_id': item.id,
+            'source_kind': 'reference',
+            'source_label': source_label,
+            'source_note_id': item.source_note_id,
+            'source_url': item.source_url,
+            'author_name': item.author_name,
+            'author_id': item.author_id,
+            'author_avatar_url': str(source_meta.get('author_avatar_url') or '').strip() or None,
+            'title': item.title or '',
+            'body_text': item.body_text or '',
+            'cover_image_url': item.cover_image_url,
+            'image_urls': cls._to_list(item.image_urls_json),
+            'engagement': engagement,
+            'tags': cls._to_list(item.tags_json),
+            'source_meta': source_meta,
+            'comment_preview': comments_preview,
+            'heat_score': cls._compute_heat_score(
+                {
+                    'image_urls': cls._to_list(item.image_urls_json),
+                    'engagement': engagement,
+                    'body_text': item.body_text or '',
+                    'published_at': source_meta.get('publish_time') or source_meta.get('published_at'),
+                }
+            ),
+            'status': item.fetch_status or 'fetched',
+            'published_at': source_meta.get('publish_time') or source_meta.get('published_at'),
             'created_at': item.created_at,
             'updated_at': item.updated_at,
         }
@@ -292,7 +386,7 @@ class XHSHotspotService:
                     keywords.append(text)
                 if len(keywords) >= 3:
                     break
-        if not channels:
+        if not channels and not keywords:
             channels = ['homefeed_recommend']
         return {
             'keywords': keywords[:6],
@@ -337,6 +431,18 @@ class XHSHotspotService:
             return 'https://' + url[len('http://'):]
         return url
 
+    @staticmethod
+    def _prefer_source_url(current: Any, incoming: Any) -> str:
+        current_url = str(current or '').strip()
+        incoming_url = str(incoming or '').strip()
+        if not incoming_url:
+            return current_url
+        if not current_url:
+            return incoming_url
+        if 'xsec_token=' in incoming_url and 'xsec_token=' not in current_url:
+            return incoming_url
+        return current_url
+
     @classmethod
     def _merge_source_meta(cls, current: dict[str, Any], incoming: dict[str, Any], source_label: Optional[str]) -> dict[str, Any]:
         labels = set(cls._to_list(current.get('labels')))
@@ -345,16 +451,50 @@ class XHSHotspotService:
             labels.add(source_label)
         merged = {**current, **incoming}
         merged['labels'] = sorted(item for item in labels if item)
+        account_sources: list[dict[str, Any]] = []
+        for item in [*cls._to_list(current.get('account_sources')), *cls._to_list(incoming.get('account_sources'))]:
+            if not isinstance(item, dict):
+                continue
+            key = str(item.get('key') or '').strip()
+            if key and not any(existing.get('key') == key for existing in account_sources):
+                account_sources.append({
+                    'key': key,
+                    'name': str(item.get('name') or key).strip() or key,
+                })
+        if account_sources:
+            merged['account_sources'] = account_sources
         return merged
 
     @classmethod
-    def _apply_note_payload(cls, existing: ContentHotspotNote, raw: dict[str, Any], *, job_id: Optional[int] = None) -> None:
+    def _note_has_full_detail(cls, note: ContentHotspotNote) -> bool:
+        has_body = bool(str(note.body_text or '').strip())
+        has_images = bool(cls._to_list(note.image_urls_json))
+        if not (has_body and has_images):
+            return False
+        engagement = cls._to_dict(note.engagement_json)
+        if cls._parse_count(engagement.get('comment_count') or engagement.get('commentCount')) <= 0:
+            return True
+        source_meta = cls._to_dict(note.source_meta_json)
+        if cls._to_list(source_meta.get('comment_preview')):
+            return True
+        return False
+
+    @classmethod
+    def _apply_note_payload(
+        cls,
+        existing: ContentHotspotNote,
+        raw: dict[str, Any],
+        *,
+        job_id: Optional[int] = None,
+    ) -> None:
         source_note_id = str(raw.get('source_note_id') or '').strip() or None
         image_urls = [cls._normalize_asset_url(item) for item in cls._to_list(raw.get('image_urls')) if cls._normalize_asset_url(item)]
 
         if job_id is not None:
             existing.job_id = job_id
-        existing.source_note_id = source_note_id
+        if source_note_id:
+            existing.source_note_id = source_note_id
+        existing.source_url = cls._prefer_source_url(existing.source_url, raw.get('source_url'))
         existing.source_kind = str(raw.get('source_kind') or existing.source_kind or 'search').strip() or 'search'
         existing.source_label = str(raw.get('source_label') or existing.source_label or '').strip() or None
         existing.author_name = str(raw.get('author_name') or existing.author_name or '').strip() or None
@@ -363,16 +503,21 @@ class XHSHotspotService:
         existing.body_text = str(raw.get('body_text') or existing.body_text or '').strip()
         existing.cover_image_url = cls._normalize_asset_url(raw.get('cover_image_url') or (image_urls[0] if image_urls else existing.cover_image_url or '')) or None
         existing.image_urls_json = image_urls or cls._to_list(existing.image_urls_json)
-        existing.engagement_json = {
-            **cls._to_dict(existing.engagement_json),
-            **cls._to_dict(raw.get('engagement')),
-        }
+        engagement = cls._to_dict(existing.engagement_json)
+        for key, value in cls._to_dict(raw.get('engagement')).items():
+            if cls._parse_count(value) > 0 or cls._parse_count(engagement.get(key)) <= 0:
+                engagement[key] = value
+        existing.engagement_json = engagement
         existing.tags_json = [str(item).strip() for item in cls._to_list(raw.get('tags')) if str(item).strip()] or cls._to_list(existing.tags_json)
         existing.source_meta_json = cls._merge_source_meta(
             cls._to_dict(existing.source_meta_json),
             cls._to_dict(raw.get('source_meta')),
             existing.source_label,
         )
+        if cls._to_list(raw.get('comment_preview')):
+            source_meta = cls._to_dict(existing.source_meta_json)
+            source_meta['comment_preview'] = cls._to_list(raw.get('comment_preview'))
+            existing.source_meta_json = source_meta
         if raw.get('raw_payload'):
             existing.raw_payload_json = cls._to_dict(raw.get('raw_payload'))
         existing.heat_score = cls._compute_heat_score(
@@ -398,11 +543,81 @@ class XHSHotspotService:
         existing.status = 'imported' if existing.imported_reference_id else 'harvested'
 
     @classmethod
-    async def list_project_hotspots(cls, db: AsyncSession, project_id: int, limit: int = 60) -> Optional[dict[str, Any]]:
+    def _apply_hotspot_to_reference(cls, reference: ContentReferenceNote, hotspot: ContentHotspotNote) -> None:
+        source_meta = cls._to_dict(hotspot.source_meta_json)
+        raw_payload = cls._to_dict(hotspot.raw_payload_json)
+        comment_preview = cls._to_list(source_meta.get('comment_preview') or raw_payload.get('comment_preview'))
+        hotspot_images = cls._to_list(hotspot.image_urls_json)
+        hotspot_engagement = cls._to_dict(hotspot.engagement_json)
+        hotspot_tags = cls._to_list(hotspot.tags_json)
+        existing_raw = cls._to_dict(reference.raw_payload_json)
+        existing_meta = cls._to_dict(existing_raw.get('source_meta'))
+        existing_payload = cls._to_dict(existing_raw.get('raw_payload'))
+        existing_comments = cls._to_list(existing_raw.get('comment_preview') or existing_meta.get('comment_preview') or existing_payload.get('comment_preview'))
+
+        if str(hotspot.author_name or '').strip():
+            reference.author_name = hotspot.author_name
+        if str(hotspot.author_id or '').strip():
+            reference.author_id = hotspot.author_id
+        if str(hotspot.title or '').strip():
+            reference.title = hotspot.title or ''
+        if str(hotspot.body_text or '').strip():
+            reference.body_text = hotspot.body_text or ''
+        if str(hotspot.cover_image_url or '').strip():
+            reference.cover_image_url = hotspot.cover_image_url
+        if hotspot_images:
+            reference.image_urls_json = hotspot_images
+        engagement = cls._to_dict(reference.engagement_json)
+        for key, value in hotspot_engagement.items():
+            if cls._parse_count(value) > 0 or cls._parse_count(engagement.get(key)) <= 0:
+                engagement[key] = value
+        reference.engagement_json = engagement
+        if hotspot_tags:
+            reference.tags_json = hotspot_tags
+        final_comments = comment_preview or existing_comments
+        reference.raw_payload_json = {
+            'hotspot_id': hotspot.id,
+            'source_meta': {**existing_meta, **source_meta},
+            'raw_payload': raw_payload or existing_payload,
+        }
+        if final_comments:
+            reference.raw_payload_json['comment_preview'] = final_comments
+        has_detail = bool(str(reference.body_text or '').strip() or cls._to_list(reference.image_urls_json) or str(reference.author_name or '').strip())
+        reference.fetch_status = 'fetched' if has_detail else (reference.fetch_status or 'placeholder')
+        if has_detail:
+            reference.fetch_error = None
+
+    @classmethod
+    def _note_identity_key(cls, item: dict[str, Any]) -> str:
+        source_note_id = str(item.get('source_note_id') or '').strip()
+        if source_note_id:
+            return f'note:{source_note_id}'
+        source_url = str(item.get('source_url') or '').strip()
+        if source_url:
+            return f'url:{source_url}'
+        return f'id:{item.get("id")}'
+
+    @classmethod
+    def _note_sort_key(cls, item: dict[str, Any]) -> tuple[int, int, datetime, str]:
+        engagement = cls._to_dict(item.get('engagement'))
+        comment_count = cls._parse_count(engagement.get('comment_count') or engagement.get('commentCount'))
+        heat_score = cls._parse_count(item.get('heat_score'))
+        updated_at = cls._parse_datetime(item.get('updated_at')) or cls._parse_datetime(item.get('created_at')) or datetime.min.replace(tzinfo=timezone.utc)
+        return comment_count, heat_score, updated_at, str(item.get('id') or '')
+
+    @classmethod
+    async def list_project_hotspots(
+        cls,
+        db: AsyncSession,
+        project_id: int,
+        limit: int = 300,
+        *,
+        include_references: bool = True,
+    ) -> Optional[dict[str, Any]]:
         project = await db.get(ContentProject, project_id)
         if not project:
             return None
-        hotspot_limit = max(1, min(int(limit or 60), 120))
+        hotspot_limit = max(1, min(int(limit or 300), 1000))
         notes = (
             await db.execute(
                 select(ContentHotspotNote)
@@ -411,6 +626,41 @@ class XHSHotspotService:
                 .limit(hotspot_limit)
             )
         ).scalars().all()
+        hotspot_items = [cls.serialize_note(item) for item in notes]
+        reference_items: list[dict[str, Any]] = []
+        if include_references:
+            references = (
+                await db.execute(
+                    select(ContentReferenceNote)
+                    .where(ContentReferenceNote.project_id == project_id)
+                    .order_by(desc(ContentReferenceNote.updated_at), desc(ContentReferenceNote.created_at), desc(ContentReferenceNote.id))
+                    .limit(hotspot_limit)
+                )
+            ).scalars().all()
+            reference_items = [cls.serialize_reference_as_hotspot(item) for item in references]
+
+        merged_by_key: dict[str, dict[str, Any]] = {}
+        for item in hotspot_items:
+            merged_by_key[cls._note_identity_key(item)] = item
+        for item in reference_items:
+            key = cls._note_identity_key(item)
+            existing = merged_by_key.get(key)
+            if existing is None:
+                merged_by_key[key] = item
+                continue
+            if not existing.get('imported_reference_id') and item.get('imported_reference_id'):
+                existing['imported_reference_id'] = item.get('imported_reference_id')
+            for field in ('author_avatar_url',):
+                if not existing.get(field) and item.get(field):
+                    existing[field] = item.get(field)
+            existing_meta = cls._to_dict(existing.get('source_meta'))
+            incoming_meta = cls._to_dict(item.get('source_meta'))
+            if incoming_meta:
+                existing['source_meta'] = {**incoming_meta, **existing_meta}
+            if not cls._to_list(existing.get('comment_preview')) and cls._to_list(item.get('comment_preview')):
+                existing['comment_preview'] = cls._to_list(item.get('comment_preview'))
+
+        items = sorted(merged_by_key.values(), key=cls._note_sort_key, reverse=True)[:hotspot_limit]
         jobs = (
             await db.execute(
                 select(ContentHotspotJob)
@@ -427,16 +677,20 @@ class XHSHotspotService:
                 ContentHotspotNote.imported_reference_id.is_not(None),
             )
         )
+        reference_count = await db.scalar(select(func.count()).select_from(ContentReferenceNote).where(ContentReferenceNote.project_id == project_id))
         max_heat_score = await db.scalar(
             select(func.max(ContentHotspotNote.heat_score)).where(ContentHotspotNote.project_id == project_id)
         )
         return {
             'project_id': project_id,
-            'items': [cls.serialize_note(item) for item in notes],
+            'items': items,
             'jobs': [cls.serialize_job(item) for item in jobs],
             'summary': {
                 'total': int(total_count or 0),
                 'imported': int(imported_count or 0),
+                'references': int(reference_count or 0),
+                'displayed': len(items),
+                'merged_reference_count': len(reference_items),
                 'max_heat_score': int(max_heat_score or 0),
             },
             'defaults': cls._default_queries(
@@ -445,6 +699,7 @@ class XHSHotspotService:
             ),
             'available_channels': cls._to_list(cls._to_dict(latest_job.result_summary_json).get('available_channels')) if latest_job else [],
             'last_auth': cls._to_dict(cls._to_dict(latest_job.result_summary_json).get('auth')) if latest_job else {},
+            'harvest_accounts': SpiderXHSGateway.configured_accounts(),
         }
 
     @classmethod
@@ -467,6 +722,7 @@ class XHSHotspotService:
                 'note_time': payload.note_time,
                 'force_detail': payload.force_detail,
                 'search_strategy': payload.search_strategy,
+                'account_keys': cls._clean_lines(payload.account_keys),
             },
         )
         db.add(job)
@@ -483,6 +739,7 @@ class XHSHotspotService:
                 note_time=payload.note_time,
                 force_detail=payload.force_detail,
                 search_strategy=payload.search_strategy,
+                account_keys=cls._clean_lines(payload.account_keys),
             )
             notes = cls._to_list(harvest.get('notes'))
             note_ids = [str(item.get('source_note_id') or '').strip() for item in notes if str(item.get('source_note_id') or '').strip()]
@@ -535,9 +792,10 @@ class XHSHotspotService:
             await db.commit()
             await db.refresh(job)
             ordered_items = sorted(saved_items, key=lambda item: (int(item.heat_score or 0), item.updated_at or item.created_at), reverse=True)
+            serialized_items = [cls.serialize_note(item) for item in ordered_items]
             return {
                 'job': cls.serialize_job(job),
-                'items': [cls.serialize_note(item) for item in ordered_items],
+                'items': serialized_items,
                 'summary': summary,
             }
         except Exception as exc:
@@ -590,14 +848,41 @@ class XHSHotspotService:
         detail_result = await SpiderXHSGateway.hydrate_hotspot_details(notes=payload_notes)
         hydrated_notes = cls._to_list(detail_result.get('notes'))
         by_url = {str(item.get('source_url') or '').strip(): item for item in hydrated_notes if str(item.get('source_url') or '').strip()}
+        by_note_id = {
+            str(item.get('source_note_id') or '').strip(): item
+            for item in hydrated_notes
+            if str(item.get('source_note_id') or '').strip()
+        }
 
         updated_items: list[ContentHotspotNote] = []
         for hotspot in hotspots:
-            raw = by_url.get(str(hotspot.source_url or '').strip())
+            raw = by_url.get(str(hotspot.source_url or '').strip()) or by_note_id.get(str(hotspot.source_note_id or '').strip())
             if not raw:
                 continue
             cls._apply_note_payload(hotspot, raw)
             updated_items.append(hotspot)
+
+        synced_reference_count = 0
+        imported_items = [item for item in updated_items if item.imported_reference_id]
+        if imported_items:
+            await cls._materialize_hotspot_images(imported_items)
+        reference_ids = [int(item.imported_reference_id) for item in updated_items if item.imported_reference_id]
+        if reference_ids:
+            references = (
+                await db.execute(
+                    select(ContentReferenceNote).where(
+                        ContentReferenceNote.project_id == project_id,
+                        ContentReferenceNote.id.in_(reference_ids),
+                    )
+                )
+            ).scalars().all()
+            by_reference_id = {int(item.id): item for item in references}
+            for hotspot in updated_items:
+                reference = by_reference_id.get(int(hotspot.imported_reference_id or 0))
+                if not reference:
+                    continue
+                cls._apply_hotspot_to_reference(reference, hotspot)
+                synced_reference_count += 1
 
         await db.commit()
         for item in updated_items:
@@ -606,17 +891,26 @@ class XHSHotspotService:
         summary = {
             **cls._to_dict(detail_result.get('summary')),
             'updated_count': len(updated_items),
+            'synced_reference_count': synced_reference_count,
             'errors': [str(item).strip() for item in cls._to_list(detail_result.get('errors')) if str(item).strip()],
             'auth': cls._to_dict(detail_result.get('auth')),
         }
+        serialized_items = [cls.serialize_note(item) for item in updated_items]
         return {
-            'items': [cls.serialize_note(item) for item in updated_items],
+            'items': serialized_items,
             'summary': summary,
         }
 
     @classmethod
     async def import_hotspots_as_references(cls, db: AsyncSession, payload: ContentHotspotImportRequest) -> dict[str, Any]:
         project = await db.get(ContentProject, payload.project_id)
+        if not project:
+            from app.services.content_studio_service import ContentStudioService
+
+            project = await ContentStudioService._ensure_default_project(db)
+            if not project:
+                raise ValueError(f'项目 {payload.project_id} 不存在')
+            payload = ContentHotspotImportRequest(project_id=int(project.id), hotspot_ids=payload.hotspot_ids)
         if not project:
             raise ValueError(f'项目 {payload.project_id} 不存在')
         hotspot_ids = [int(item) for item in payload.hotspot_ids if int(item) > 0]
@@ -633,6 +927,26 @@ class XHSHotspotService:
         ).scalars().all()
         if not hotspots:
             raise ValueError('未找到可导入的热点记录')
+
+        if payload.hydrate_missing:
+            missing_ids = [int(item.id) for item in hotspots if not cls._note_has_full_detail(item)]
+            if missing_ids:
+                await cls.hydrate_project_hotspots(
+                    db,
+                    payload.project_id,
+                    missing_ids,
+                    limit=len(missing_ids),
+                )
+                hotspots = (
+                    await db.execute(
+                        select(ContentHotspotNote).where(
+                            ContentHotspotNote.project_id == payload.project_id,
+                            ContentHotspotNote.id.in_(hotspot_ids),
+                        )
+                    )
+                ).scalars().all()
+
+        await cls._materialize_hotspot_images(hotspots)
 
         note_ids = [item.source_note_id for item in hotspots if item.source_note_id]
         urls = [item.source_url for item in hotspots if item.source_url]
@@ -665,21 +979,7 @@ class XHSHotspotService:
                 imported_count += 1
             else:
                 existing_count += 1
-            reference.author_name = hotspot.author_name
-            reference.author_id = hotspot.author_id
-            reference.title = hotspot.title or ''
-            reference.body_text = hotspot.body_text or ''
-            reference.cover_image_url = hotspot.cover_image_url
-            reference.image_urls_json = cls._to_list(hotspot.image_urls_json)
-            reference.engagement_json = cls._to_dict(hotspot.engagement_json)
-            reference.tags_json = cls._to_list(hotspot.tags_json)
-            reference.raw_payload_json = {
-                'hotspot_id': hotspot.id,
-                'source_meta': cls._to_dict(hotspot.source_meta_json),
-                'raw_payload': cls._to_dict(hotspot.raw_payload_json),
-            }
-            reference.fetch_status = 'fetched'
-            reference.fetch_error = None
+            cls._apply_hotspot_to_reference(reference, hotspot)
             references.append(reference)
 
         await db.commit()

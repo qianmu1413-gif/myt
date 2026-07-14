@@ -1,0 +1,40 @@
+FROM local/myt-dobox:q14-official-timens-v4-20260713
+COPY init-wrapper /init
+COPY myt-v3-runtime-fix.sh /usr/local/bin/myt-v3-runtime-fix.sh
+COPY myt-phone-baseline.sh /usr/local/bin/myt-phone-baseline.sh
+ENV MYT_ANDROID_INIT=/init.redroid \
+    MYT_ALLOW_TIMENS_ANDROID_INIT=0 \
+    MYT_ANDROID_ARGV0=/init \
+    MYT_FILTER_INIT_ARGS=0 \
+    MYT_DISABLE_DEFAULT_INIT_ARGS=1 \
+    MYT_PREINIT_MODEL_DATA_FIX=0 \
+    MYT_PREINIT_OAID_FIX=1 \
+    MYT_PREINIT_OAID_POLICY=vivo-16-lower-hex \
+    MYT_PREINIT_PACKAGE_CATALOG_FIX=1 \
+    MYT_PREINIT_PREPARE_STORAGE=0 \
+    MYT_PREINIT_STATE_DIR=0 \
+    MYT_PREINIT_STORAGE_KEEPER=0 \
+    MYT_RUNTIME_FIX_SRC=/usr/local/bin/myt-v3-runtime-fix.sh \
+    MYT_PHONE_BASELINE_SRC=/usr/local/bin/myt-phone-baseline.sh \
+    MYT_PHONE_BASELINE_DISABLED=1 \
+    MYT_XHS_BASELINES_DISABLED=1 \
+    MYT_PREINIT_PHONE_BASELINE=0 \
+    MYT_PREINIT_XHS_PUSH_PORT_GUARD=0 \
+    MYT_PREINIT_XHS_COMPONENT_BASELINE=0 \
+    MYT_PREINIT_XHS_MEDIA_ACCESS_BASELINE=0 \
+    MYT_PREINIT_XHS_CONTEXT_ACCESS_BASELINE=0 \
+    MYT_PREINIT_XHS_MEDIA_RESIDUE_CLEANUP=0 \
+    MYT_PREINIT_RUNTIME_FIX=1 \
+    MYT_PREINIT_RUNTIME_FIX_KEEPER=1 \
+    MYT_PREINIT_XHS_PRELOAD=0 \
+    MYT_PREINIT_AGENT=0 \
+    MYT_ANDROID_STAGE_RUNTIME_FIX_KEEPER=0 \
+    MYT_BOOT_TIMELINE_FIX=0
+LABEL myt.v3.package_catalog_fix="preinit-remove-simulated-system-apps" \
+      myt.v3.package_catalog_fix_version="1" \
+      myt.v3.time_namespace_fix="disabled-ordinary-android-init" \
+      myt.v3.oaid_preinit_fix="canonical-per-instance-16-lower-hex" \
+      myt.v3.runtime_fix="embedded-preinit-staged" \
+      myt.v3.phone_local_surface_baseline="disabled-by-default" \
+      myt.v3.xhs_auto_grants="disabled-by-default" \
+      myt.v3.xhs_push_guard="disabled-by-default"

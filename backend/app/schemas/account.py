@@ -90,6 +90,8 @@ class AccountResponse(BaseModel):
     bound_device_name: Optional[str] = None
     current_slot_id: Optional[int] = None
     current_slot_name: Optional[str] = None
+    current_slot_index: Optional[int] = None
+    current_local_index: Optional[int] = None
     current_cloud_instance_id: Optional[int] = None
     current_cloud_name: Optional[str] = None
     current_runtime_device_id: Optional[int] = None
@@ -151,6 +153,7 @@ class AccountOverviewRuntimePreview(BaseModel):
     slot_id: Optional[int] = None
     slot_name: Optional[str] = None
     slot_index: Optional[int] = None
+    local_index: Optional[int] = None
     cloud_instance_id: Optional[int] = None
     cloud_name: Optional[str] = None
     device_id: Optional[int] = None
@@ -182,6 +185,8 @@ class AccountOverviewItem(BaseModel):
     tags: list[str] = Field(default_factory=list)
     remark: Optional[str] = None
     is_running: bool = False
+    register_date: Optional[datetime] = None
+    created_at: Optional[datetime] = None
     profile_synced_at: Optional[datetime] = None
     last_profile_source_at: Optional[datetime] = None
     last_login: Optional[datetime] = None
@@ -196,6 +201,7 @@ class AccountOverviewItem(BaseModel):
     current_slot_id: Optional[int] = None
     current_slot_name: Optional[str] = None
     current_slot_index: Optional[int] = None
+    current_local_index: Optional[int] = None
     current_cloud_instance_id: Optional[int] = None
     current_cloud_name: Optional[str] = None
     current_device_id: Optional[int] = None

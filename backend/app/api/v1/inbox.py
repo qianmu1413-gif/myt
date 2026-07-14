@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.schemas.inbox import (
+    InboxConversationReadResponse,
     InboxConversationMessagesResponse,
     InboxSeatDetailResponse,
     InboxWorkbenchResponse,
@@ -57,6 +58,17 @@ async def get_inbox_conversation_messages(
     db: AsyncSession = Depends(get_db),
 ):
     payload = await InboxWorkbenchService.get_conversation_messages(db, conversation_id, limit=limit)
+    if not payload:
+        raise HTTPException(status_code=404, detail=f"会话 {conversation_id} 不存在")
+    return payload
+
+
+@router.post("/conversations/{conversation_id}/mark-read", response_model=InboxConversationReadResponse)
+async def mark_inbox_conversation_read(
+    conversation_id: int,
+    db: AsyncSession = Depends(get_db),
+):
+    payload = await InboxWorkbenchService.mark_conversation_read(db, conversation_id)
     if not payload:
         raise HTTPException(status_code=404, detail=f"会话 {conversation_id} 不存在")
     return payload

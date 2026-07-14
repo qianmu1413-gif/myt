@@ -1,0 +1,14 @@
+.git
+docs
+scripts
+*.md
+*.tar
+*.tar.gz
+tmp
+dist
+build/*
+!build/.keep
+!build/init-wrapper
+!build/myt-agent
+!build/myt-agent-dataonly
+!build/myt-a14-dataonly-entrypoint

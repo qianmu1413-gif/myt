@@ -23,7 +23,6 @@ from app.services.kuaidaili_api import (
     KuaiDaiLiConfigError,
     build_kuaidaili_client_from_settings,
 )
-from app.services.xhs_avatar_provider import XHSAvatarProvider
 from app.services.xhs_nickname_generator import XHSNicknameGenerator
 from app.services.xhs_persona_service import XHSPersonaService
 from app.services.xhs_profile_manager import XHSProfileManager
@@ -143,6 +142,7 @@ async def batch_update_xhs_profile(
                 gender=gender,
                 age_range=age_range,
                 keyword_text=keyword_text,
+                remember_history=True,
             )
             nicknames = [str(item.get("nickname") or "").strip() or None for item in persona_batch]
             avatar_candidates = [item.get("avatar") for item in persona_batch]
@@ -152,23 +152,24 @@ async def batch_update_xhs_profile(
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"自动生成人设失败: {exc}") from exc
     else:
         try:
-            nicknames = XHSNicknameGenerator.generate_batch(
-                count=len(parsed_ids),
-                mode=normalized_nickname_mode,
-                nickname_prefix=nickname_prefix,
-                nickname_start=nickname_start,
-                nickname_width=nickname_width,
-                custom_nicknames=custom_nicknames,
-                gender=gender,
-                age_range=age_range,
-                keyword_text=keyword_text,
-            ) if should_generate_nickname else [None] * len(parsed_ids)
+                nicknames = XHSNicknameGenerator.generate_batch(
+                    count=len(parsed_ids),
+                    mode=normalized_nickname_mode,
+                    nickname_prefix=nickname_prefix,
+                    nickname_start=nickname_start,
+                    nickname_width=nickname_width,
+                    custom_nicknames=custom_nicknames,
+                    gender=gender,
+                    age_range=age_range,
+                    keyword_text=keyword_text,
+                    remember_history=True,
+                ) if should_generate_nickname else [None] * len(parsed_ids)
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
         if normalized_avatar_mode == "auto":
             try:
-                avatar_candidates = XHSAvatarProvider.fetch_batch(
+                avatar_candidates = XHSPersonaService.generate_avatar_batch(
                     count=len(parsed_ids),
                     gender=gender,
                     age_range=age_range,

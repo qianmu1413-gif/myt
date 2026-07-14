@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import hashlib
+import json
 import re
 import socket
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import unquote_plus
 
 from loguru import logger
 from sqlalchemy import or_, select
@@ -16,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.models.account import Account, AccountStatus
+from app.models.account_profile_observation import AccountProfileObservation
+from app.models.account_runtime_binding import AccountRuntimeBinding
+from app.models.cloud_instance import CloudInstance
 from app.models.device import Device
 from app.services.account_manager import AccountManager
 from app.services.account_profile_observation_service import AccountProfileObservationService
@@ -25,9 +31,15 @@ from app.services.xhs_message_center import XHSMessageCenterService
 from app.services.xhs_readonly_scan import XHSReadonlyScanService
 
 DEVICE_API_PRECHECK_TIMEOUT_SECONDS = 2.5
+STRICT_AVATAR_URL_RE = re.compile(r"^https?://[^\s\"'<>]+$", re.IGNORECASE)
 AUTO_CREATED_REMARK = "系统自动同步创建（只读资料）"
 AUTO_CREATED_TAGS = ["auto_synced", "readonly_profile"]
 AUTO_SYNC_PLACEHOLDER_PASSWORD = "__readonly_profile_sync__"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+BACKUP_MANIFEST_ROOTS = (
+    PROJECT_ROOT / "run-logs" / "xhs-app-backups" / "auto",
+    PROJECT_ROOT / "run-logs" / "xhs-app-backups" / "pre-restore",
+)
 
 
 class XHSAccountProfileSyncService:
@@ -163,18 +175,37 @@ class XHSAccountProfileSyncService:
 
     @staticmethod
     def _is_xhs_avatar_reference(value: Optional[str]) -> bool:
-        text = str(value or "").strip().lower()
+        text = html.unescape(str(value or "").strip()).lower()
         if not text:
+            return False
+        if text.startswith("/message-assets/") or "/run-logs/" in text:
+            return True
+        if not STRICT_AVATAR_URL_RE.fullmatch(text):
+            return False
+        if not any(token in text for token in ("avatar", "head", "icon", "portrait", "qlogo", "sns-avatar")):
             return False
         return any(
             token in text
             for token in (
-                "xhscdn.com/avatar/",
-                "rednotecdn.com/avatar/",
-                "/message-assets/message-center/remote-avatars/",
-                "/run-logs/message-center/remote-avatars/",
+                "xhscdn.com",
+                "rednotecdn.com",
+                "xiaohongshu.com",
             )
         )
+
+    @classmethod
+    def _sanitize_avatar_reference(cls, value: Optional[str]) -> Optional[str]:
+        text = str(value or "").strip()
+        if not text:
+            return None
+        text = html.unescape(unquote_plus(text)).strip()
+        if cls._is_xhs_avatar_reference(text):
+            return text
+        for candidate in re.findall(r"https?://[^\s\"'<>]+", text, flags=re.IGNORECASE):
+            candidate = candidate.rstrip(".,;)")
+            if cls._is_xhs_avatar_reference(candidate):
+                return candidate
+        return None
 
     @staticmethod
     def _is_avatar_candidate_path(value: Optional[str]) -> bool:
@@ -182,9 +213,157 @@ class XHSAccountProfileSyncService:
         return bool(text) and "/avatar-candidates/" in text
 
     @classmethod
+    def _is_placeholder_owner_name(cls, value: Any) -> bool:
+        text = str(value or "").strip()
+        return bool(text) and (
+            XHSReadonlyScanService.is_generated_owner_name(text)
+            or XHSReadonlyScanService.is_masked_owner_name(text)
+        )
+
+    @classmethod
+    def _account_needs_profile_refresh(cls, account: Optional[Account], *, stale_before: datetime) -> bool:
+        if account is None:
+            return True
+        profile_synced_at = cls._as_utc(getattr(account, "profile_synced_at", None))
+        display_name = cls._clean_text(getattr(account, "display_name", None))
+        nickname = cls._clean_text(getattr(account, "nickname", None))
+        xhs_user_id = cls._clean_text(getattr(account, "xhs_user_id", None))
+        has_real_name = bool(
+            (display_name and not cls._is_placeholder_owner_name(display_name))
+            or (nickname and not cls._is_placeholder_owner_name(nickname))
+        )
+        has_avatar = bool(
+            cls._is_xhs_avatar_reference(getattr(account, "avatar_url", None))
+            or cls._is_xhs_avatar_reference(getattr(account, "avatar_local_path", None))
+        )
+        return (
+            profile_synced_at is None
+            or profile_synced_at < stale_before
+            or not xhs_user_id
+            or not has_real_name
+            or not has_avatar
+        )
+
+    @classmethod
+    async def _latest_observation_for_device(
+        cls,
+        db: AsyncSession,
+        device_id: int,
+    ) -> Optional[tuple[AccountProfileObservation, Account]]:
+        result = await db.execute(
+            select(AccountProfileObservation, Account)
+            .join(Account, Account.id == AccountProfileObservation.account_id)
+            .where(AccountProfileObservation.device_id == int(device_id))
+            .order_by(AccountProfileObservation.observed_at.desc(), AccountProfileObservation.id.desc())
+            .limit(1)
+        )
+        row = result.first()
+        return (row[0], row[1]) if row else None
+
+    @classmethod
+    def _observation_needs_refresh(cls, observation: Optional[AccountProfileObservation], *, stale_before: datetime) -> bool:
+        if observation is None:
+            return True
+        observed_at = cls._as_utc(getattr(observation, "observed_at", None))
+        return observed_at is None or observed_at < stale_before
+
+    @classmethod
+    def _readonly_sync_dedupe_window_seconds(cls) -> int:
+        settings = get_settings()
+        online_max_age = max(int(getattr(settings, "INBOX_ONLINE_OBSERVATION_MAX_AGE_SECONDS", 300) or 300), 30)
+        discovery_max_age = max(
+            int(getattr(settings, "XHS_ACCOUNT_PROFILE_AUTO_DISCOVERY_MAX_AGE_SECONDS", 120) or 120),
+            10,
+        )
+        return max(min(60, online_max_age // 2, discovery_max_age // 2), 10)
+
+    @classmethod
+    def _manifest_profile_candidates(cls, payload: Any) -> list[dict[str, Any]]:
+        if not isinstance(payload, dict):
+            return []
+
+        candidates: list[dict[str, Any]] = []
+        source_snapshot = payload.get("source_xhs_snapshot") if isinstance(payload.get("source_xhs_snapshot"), dict) else {}
+        snapshot_profile = source_snapshot.get("owner_profile") if isinstance(source_snapshot.get("owner_profile"), dict) else {}
+        visible_summary = payload.get("visible_profile_summary") if isinstance(payload.get("visible_profile_summary"), dict) else {}
+        account_summary = payload.get("xhs_account_summary") if isinstance(payload.get("xhs_account_summary"), dict) else {}
+
+        candidates.append(
+            {
+                "owner_name": visible_summary.get("nickname") or account_summary.get("visible_owner_name") or payload.get("owner_name"),
+                "owner_user_id": payload.get("owner_user_id") or account_summary.get("owner_user_id") or snapshot_profile.get("owner_user_id"),
+                "owner_red_id": payload.get("owner_red_id") or account_summary.get("owner_red_id") or snapshot_profile.get("owner_red_id"),
+                "owner_internal_user_id": snapshot_profile.get("owner_internal_user_id"),
+                "owner_avatar_url": snapshot_profile.get("owner_avatar_url"),
+                "owner_avatar_local_path": snapshot_profile.get("owner_avatar_local_path"),
+            }
+        )
+        candidates.append(
+            {
+                "owner_name": snapshot_profile.get("owner_name") or payload.get("owner_name"),
+                "owner_user_id": snapshot_profile.get("owner_user_id") or payload.get("owner_user_id"),
+                "owner_red_id": snapshot_profile.get("owner_red_id") or payload.get("owner_red_id"),
+                "owner_internal_user_id": snapshot_profile.get("owner_internal_user_id"),
+                "owner_avatar_url": snapshot_profile.get("owner_avatar_url"),
+                "owner_avatar_local_path": snapshot_profile.get("owner_avatar_local_path"),
+            }
+        )
+        return candidates
+
+    @classmethod
+    def _backup_profile_score(cls, owner_profile: dict[str, Any], *, target_uid: Optional[str]) -> tuple[int, int, int]:
+        owner_profile = cls._normalize_owner_avatar_profile(owner_profile)
+        owner_red_id = cls._observed_numeric_owner_uid(owner_profile)
+        owner_name = cls._clean_text(owner_profile.get("owner_name"))
+        has_avatar = bool(
+            cls._is_xhs_avatar_reference(owner_profile.get("owner_avatar_url"))
+            or cls._is_xhs_avatar_reference(owner_profile.get("owner_avatar_local_path"))
+        )
+        return (
+            1 if target_uid and owner_red_id == target_uid else 0,
+            1 if owner_name and not cls._is_placeholder_owner_name(owner_name) else 0,
+            1 if has_avatar else 0,
+        )
+
+    @classmethod
+    def _find_backup_owner_profile(cls, *, target_uid: Optional[str], device_name: Optional[str]) -> Optional[dict[str, Any]]:
+        target_uid = cls._clean_text(target_uid)
+        device_name = cls._clean_text(device_name)
+        if not target_uid and not device_name:
+            return None
+
+        best_profile: Optional[dict[str, Any]] = None
+        best_rank: tuple[int, int, int, float] = (0, 0, 0, 0.0)
+        for root in BACKUP_MANIFEST_ROOTS:
+            if not root.exists():
+                continue
+            for manifest_path in root.glob("*.manifest.json"):
+                name = manifest_path.name
+                if target_uid and target_uid not in name:
+                    continue
+                if device_name and target_uid is None and device_name not in name:
+                    continue
+                try:
+                    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                for candidate in cls._manifest_profile_candidates(payload):
+                    profile = cls._normalize_owner_avatar_profile(candidate)
+                    score = cls._backup_profile_score(profile, target_uid=target_uid)
+                    if target_uid and score[0] <= 0:
+                        continue
+                    if not cls._is_syncable_profile(profile):
+                        continue
+                    rank = (*score, manifest_path.stat().st_mtime)
+                    if rank > best_rank:
+                        best_rank = rank
+                        best_profile = profile
+        return best_profile
+
+    @classmethod
     def _normalize_owner_avatar_profile(cls, owner_profile: dict[str, Any]) -> dict[str, Any]:
         normalized = dict(owner_profile or {})
-        avatar_url = str(normalized.get("owner_avatar_url") or "").strip() or None
+        avatar_url = cls._sanitize_avatar_reference(normalized.get("owner_avatar_url"))
         avatar_local_path = str(normalized.get("owner_avatar_local_path") or "").strip() or None
 
         if cls._is_avatar_candidate_path(avatar_url):
@@ -194,6 +373,9 @@ class XHSAccountProfileSyncService:
 
         if avatar_url:
             cached_url, cached_local_path = XHSMessageCenterService._cache_remote_avatar(avatar_url)
+            if AccountManager._is_quarantined_remote_avatar(cached_url) or AccountManager._is_quarantined_remote_avatar(cached_local_path):
+                cached_url = None
+                cached_local_path = None
             if cached_url or cached_local_path:
                 avatar_url = cached_url or avatar_url
                 avatar_local_path = cached_local_path or avatar_local_path
@@ -209,9 +391,27 @@ class XHSAccountProfileSyncService:
 
         if avatar_local_path and not cls._is_xhs_avatar_reference(avatar_local_path):
             avatar_local_path = None
+        if AccountManager._is_quarantined_remote_avatar(avatar_url):
+            avatar_url = None
+        if AccountManager._is_quarantined_remote_avatar(avatar_local_path):
+            avatar_local_path = None
 
         normalized["owner_avatar_url"] = avatar_url
         normalized["owner_avatar_local_path"] = avatar_local_path
+        return normalized
+
+    @classmethod
+    async def _drop_overused_owner_avatar(
+        cls,
+        db: AsyncSession,
+        owner_profile: dict[str, Any],
+    ) -> dict[str, Any]:
+        normalized = cls._normalize_owner_avatar_profile(owner_profile)
+        avatar_url = normalized.get("owner_avatar_url")
+        if not await AccountManager.remote_avatar_reached_share_limit(db, avatar_url):
+            return normalized
+        normalized["owner_avatar_url"] = None
+        normalized["owner_avatar_local_path"] = None
         return normalized
 
     @staticmethod
@@ -222,7 +422,7 @@ class XHSAccountProfileSyncService:
     @staticmethod
     def _is_numeric_owner_uid(value: Optional[str]) -> bool:
         text = str(value or "").strip()
-        return text.isdigit() and 5 <= len(text) <= 20
+        return text.isdigit() and 8 <= len(text) <= 20
 
     @classmethod
     def _clean_uid(cls, value: Any) -> Optional[str]:
@@ -262,6 +462,75 @@ class XHSAccountProfileSyncService:
         return candidates
 
     @classmethod
+    def _owner_profile_from_observation(cls, observation: Any) -> dict[str, Any]:
+        payload = getattr(observation, "payload_json", None)
+        if not isinstance(payload, dict):
+            payload = {}
+        return {
+            "owner_name": (
+                cls._clean_text(getattr(observation, "observed_display_name", None))
+                or cls._clean_text(getattr(observation, "observed_name", None))
+                or cls._clean_text(getattr(observation, "observed_nickname", None))
+            ),
+            "owner_user_id": cls._clean_uid(getattr(observation, "observed_xhs_user_id", None)),
+            "owner_red_id": cls._clean_uid(payload.get("owner_red_id")),
+            "owner_internal_user_id": cls._clean_uid(payload.get("owner_internal_user_id")),
+            "owner_avatar_url": cls._clean_text(getattr(observation, "avatar_url", None)),
+            "owner_avatar_local_path": cls._clean_text(getattr(observation, "avatar_local_path", None)),
+        }
+
+    @classmethod
+    def _owner_profile_from_account(cls, account: Optional[Account]) -> dict[str, Any]:
+        if not account:
+            return {}
+        return {
+            "owner_name": (
+                cls._clean_text(getattr(account, "display_name", None))
+                or cls._clean_text(getattr(account, "nickname", None))
+            ),
+            "owner_user_id": cls._clean_uid(getattr(account, "xhs_user_id", None)),
+            "owner_red_id": (
+                cls._clean_uid(getattr(account, "xhs_user_id", None))
+                if cls._is_numeric_owner_uid(getattr(account, "xhs_user_id", None))
+                else None
+            ),
+            "owner_internal_user_id": (
+                cls._clean_uid(getattr(account, "xhs_user_id", None))
+                if cls._is_hex_owner_uid(getattr(account, "xhs_user_id", None))
+                else None
+            ),
+            "owner_avatar_url": cls._clean_text(getattr(account, "avatar_url", None)),
+            "owner_avatar_local_path": cls._clean_text(getattr(account, "avatar_local_path", None)),
+        }
+
+    @classmethod
+    def _observation_matches_account(cls, observation: Any, account: Optional[Account]) -> bool:
+        if not observation or not account:
+            return False
+
+        account_uid = cls._clean_uid(getattr(account, "xhs_user_id", None))
+        if not account_uid:
+            return True
+
+        owner_profile = cls._owner_profile_from_observation(observation)
+        observed_numeric_uid = cls._observed_numeric_owner_uid(owner_profile)
+        observed_internal_uid = cls._observed_internal_owner_uid(owner_profile)
+        observed_uid = cls._clean_uid(owner_profile.get("owner_user_id"))
+
+        if cls._is_numeric_owner_uid(account_uid) and observed_numeric_uid:
+            return account_uid == observed_numeric_uid
+        if cls._is_hex_owner_uid(account_uid) and observed_internal_uid:
+            return account_uid == observed_internal_uid
+        if observed_uid:
+            if account_uid == observed_uid:
+                return True
+            if cls._is_numeric_owner_uid(account_uid) and cls._is_hex_owner_uid(observed_uid):
+                return True
+            if cls._is_hex_owner_uid(account_uid) and cls._is_numeric_owner_uid(observed_uid):
+                return True
+        return not any([observed_numeric_uid, observed_internal_uid, observed_uid])
+
+    @classmethod
     def _profile_confidence_score(cls, owner_profile: dict[str, Any]) -> int:
         score = 0
         owner_user_id = owner_profile.get("owner_user_id")
@@ -290,7 +559,19 @@ class XHSAccountProfileSyncService:
         return score
 
     @classmethod
+    def _has_observed_account_identity(cls, owner_profile: dict[str, Any]) -> bool:
+        owner_name = cls._clean_text(owner_profile.get("owner_name"))
+        return bool(
+            (owner_name and not cls._is_placeholder_owner_name(owner_name))
+            or cls._observed_numeric_owner_uid(owner_profile)
+            or cls._observed_internal_owner_uid(owner_profile)
+            or cls._clean_uid(owner_profile.get("owner_user_id"))
+        )
+
+    @classmethod
     def _is_syncable_profile(cls, owner_profile: dict[str, Any]) -> bool:
+        if not cls._has_observed_account_identity(owner_profile):
+            return False
         score = cls._profile_confidence_score(owner_profile)
         if score < 2:
             return False
@@ -310,21 +591,44 @@ class XHSAccountProfileSyncService:
         return bool(owner_name and cls._is_numeric_owner_uid(owner_profile.get("owner_user_id")))
 
     @classmethod
-    async def _load_target_devices(cls, device_id: Optional[int] = None) -> list[dict[str, Any]]:
+    async def _load_target_devices(
+        cls,
+        device_id: Optional[int] = None,
+        device_ids: Optional[list[int]] = None,
+    ) -> list[dict[str, Any]]:
         async with AsyncSessionLocal() as db:
-            if device_id is not None:
-                result = await db.execute(select(Device).where(Device.id == device_id))
+            requested_device_ids = [
+                int(item)
+                for item in (device_ids or ([] if device_id is None else [device_id]))
+                if item is not None
+            ]
+            if requested_device_ids:
+                result = await db.execute(select(Device).where(Device.id.in_(requested_device_ids)))
                 devices = result.scalars().all()
             else:
                 devices = await DeviceManager.resolve_active_runtime_devices(db)
                 if not devices:
-                    result = await db.execute(select(Device))
-                    devices = result.scalars().all()
+                    devices = (
+                        await db.execute(
+                            select(Device)
+                            .join(CloudInstance, CloudInstance.local_device_id == Device.id)
+                            .where(CloudInstance.is_running.is_(True))
+                            .order_by(Device.id.asc())
+                        )
+                    ).scalars().all()
 
             selected: list[dict[str, Any]] = []
+            account_ids = [int(device.current_account_id) for device in devices if device.current_account_id]
+            account_by_id: dict[int, Account] = {}
+            if account_ids:
+                accounts = (
+                    await db.execute(select(Account).where(Account.id.in_(account_ids)))
+                ).scalars().all()
+                account_by_id = {int(account.id): account for account in accounts if account.id is not None}
             for device in devices:
                 if not device.ip_address or not device.port:
                     continue
+                current_account = account_by_id.get(int(device.current_account_id)) if device.current_account_id else None
                 selected.append(
                     {
                         "id": device.id,
@@ -336,6 +640,11 @@ class XHSAccountProfileSyncService:
                         "v3_bridged_mode": bool(getattr(device, "v3_bridged_mode", False)),
                         "status": getattr(device.status, "value", str(device.status)).lower(),
                         "current_account_id": device.current_account_id,
+                        "current_account_uid": getattr(current_account, "xhs_user_id", None) if current_account else None,
+                        "current_account_name": (
+                            getattr(current_account, "display_name", None)
+                            or getattr(current_account, "nickname", None)
+                        ) if current_account else None,
                         "proxy_region": device.proxy_region,
                         "sim_phone": device.sim_phone,
                     }
@@ -373,11 +682,20 @@ class XHSAccountProfileSyncService:
                 except Exception:
                     pass
             owner_profile = cls._normalize_owner_avatar_profile(owner_profile)
+            if not cls._is_syncable_profile(owner_profile):
+                backup_profile = cls._find_backup_owner_profile(
+                    target_uid=device_payload.get("current_account_uid"),
+                    device_name=device_payload.get("device_name"),
+                )
+                if backup_profile:
+                    owner_profile = backup_profile
             has_profile = any(
                 owner_profile.get(key)
                 for key in ("owner_name", "owner_user_id", "owner_red_id", "owner_avatar_url", "owner_avatar_local_path")
             )
             warnings = list(readonly_result.warnings)
+            if owner_profile and cls._is_syncable_profile(owner_profile):
+                warnings.append("设备接口不可达，已使用本地备份资料回填")
             if not has_profile:
                 warnings = cls._append_missing_profile_warning(
                     warnings=warnings,
@@ -609,6 +927,18 @@ class XHSAccountProfileSyncService:
         return observed_numeric_uid not in expected_numeric_uids
 
     @classmethod
+    def _has_managed_identity_conflict(cls, account: Optional[Account], owner_profile: dict[str, Any]) -> bool:
+        if not account or not cls._is_managed_account(account):
+            return False
+        observed_numeric_uid = cls._observed_numeric_owner_uid(owner_profile)
+        account_uid = cls._clean_text(getattr(account, "xhs_user_id", None))
+        return bool(
+            observed_numeric_uid
+            and cls._is_numeric_owner_uid(account_uid)
+            and account_uid != observed_numeric_uid
+        )
+
+    @classmethod
     def _profile_candidate_score(
         cls,
         account: Optional[Account],
@@ -731,13 +1061,10 @@ class XHSAccountProfileSyncService:
             owner_profile=owner_profile,
         )
         if has_conflicting_numeric_identity:
-            if current_account and cls._is_managed_account(current_account):
-                return current_account, "conflict_current_account"
-            managed_same_device_accounts = [account for account in same_device_accounts if cls._is_managed_account(account)]
-            matched_managed_same_device = cls._pick_best_candidate(managed_same_device_accounts, device)
-            if matched_managed_same_device:
-                return matched_managed_same_device, "conflict_device_account"
-            return None, "conflict"
+            matched_conflict_account = await cls._find_existing_account_by_observed_identity(db, device, owner_profile)
+            if matched_conflict_account:
+                return matched_conflict_account, "conflict_existing_identity"
+            return None, "conflict_new_identity"
 
         observed_numeric_uid = cls._observed_numeric_owner_uid(owner_profile)
         if observed_numeric_uid:
@@ -822,6 +1149,49 @@ class XHSAccountProfileSyncService:
                 return matched_uid_account, "xhs_user_id"
 
         return None, "none"
+
+    @classmethod
+    async def _find_existing_account_by_observed_identity(
+        cls,
+        db: AsyncSession,
+        device: Device,
+        owner_profile: dict[str, Any],
+    ) -> Optional[Account]:
+        candidates: list[Account] = []
+        scores: dict[int, int] = {}
+
+        for uid in cls._owner_uid_candidates(owner_profile, include_internal=False):
+            result = await db.execute(
+                select(Account)
+                .where(Account.xhs_user_id == uid)
+                .order_by(Account.updated_at.desc(), Account.id.desc())
+            )
+            for account in result.scalars().all():
+                if account.id is None:
+                    continue
+                candidates.append(account)
+                scores[int(account.id)] = max(
+                    scores.get(int(account.id), 0),
+                    cls._profile_candidate_score(account, owner_profile),
+                )
+
+        owner_name = cls._clean_text(owner_profile.get("owner_name"))
+        if owner_name and not cls._is_placeholder_owner_name(owner_name):
+            result = await db.execute(
+                select(Account)
+                .where(or_(Account.display_name == owner_name, Account.nickname == owner_name))
+                .order_by(Account.updated_at.desc(), Account.id.desc())
+            )
+            for account in result.scalars().all():
+                if account.id is None:
+                    continue
+                score = cls._profile_candidate_score(account, owner_profile)
+                if score < 95:
+                    continue
+                candidates.append(account)
+                scores[int(account.id)] = max(scores.get(int(account.id), 0), score)
+
+        return cls._pick_best_candidate(candidates, device, scores)
 
     @classmethod
     def _resolve_canonical_xhs_user_id(
@@ -977,18 +1347,120 @@ class XHSAccountProfileSyncService:
             account.device_id = None
 
     @classmethod
+    async def _clear_previous_device_binding(
+        cls,
+        db: AsyncSession,
+        *,
+        device: Device,
+        keep_account_id: int,
+    ) -> None:
+        previous_account_id = getattr(device, "current_account_id", None)
+        if not previous_account_id or int(previous_account_id) == int(keep_account_id):
+            return
+        previous_account = await db.get(Account, int(previous_account_id))
+        if previous_account and getattr(previous_account, "device_id", None) == device.id:
+            previous_account.device_id = None
+
+    @classmethod
+    async def _sync_current_runtime_binding(
+        cls,
+        db: AsyncSession,
+        *,
+        device: Device,
+        account: Account,
+    ) -> None:
+        if not device.id or not account.id:
+            return
+        running_cloud = (
+            await db.execute(
+                select(CloudInstance)
+                .where(
+                    CloudInstance.local_device_id == int(device.id),
+                    CloudInstance.is_running.is_(True),
+                )
+                .order_by(CloudInstance.updated_at.desc(), CloudInstance.id.desc())
+                .limit(1)
+            )
+        ).scalars().first()
+        if not running_cloud or not getattr(running_cloud, "slot_id", None):
+            return
+
+        now = cls._now()
+        current_bindings = (
+            await db.execute(
+                select(AccountRuntimeBinding).where(
+                    AccountRuntimeBinding.is_current.is_(True),
+                    (
+                        (AccountRuntimeBinding.account_id == int(account.id))
+                        | (AccountRuntimeBinding.slot_id == int(running_cloud.slot_id))
+                    ),
+                )
+            )
+        ).scalars().all()
+        active_binding: Optional[AccountRuntimeBinding] = None
+        for binding in current_bindings:
+            if (
+                int(binding.account_id) == int(account.id)
+                and int(binding.slot_id) == int(running_cloud.slot_id)
+                and int(binding.cloud_instance_id or 0) == int(running_cloud.id)
+            ):
+                active_binding = binding
+                continue
+            binding.is_current = False
+            binding.ended_at = now
+
+        metadata = {
+            "source": "readonly_profile_sync",
+            "local_device_id": int(device.id),
+            "device_ip": getattr(device, "ip_address", None),
+            "proxy_ip": getattr(device, "proxy_ip", None),
+            "proxy_region": getattr(device, "proxy_region", None),
+            "runtime_ip": getattr(running_cloud, "runtime_ip", None),
+            "host_ip": getattr(running_cloud, "host_ip", None),
+        }
+        if active_binding is None:
+            db.add(
+                AccountRuntimeBinding(
+                    account_id=int(account.id),
+                    slot_id=int(running_cloud.slot_id),
+                    cloud_instance_id=int(running_cloud.id),
+                    bind_reason="readonly_profile_sync",
+                    is_current=True,
+                    confidence=95,
+                    started_at=now,
+                    metadata_json=metadata,
+                )
+            )
+        else:
+            active_binding.is_current = True
+            active_binding.ended_at = None
+            active_binding.confidence = max(int(active_binding.confidence or 0), 95)
+            active_binding.metadata_json = metadata
+
+        account.last_runtime_slot_id = int(running_cloud.slot_id)
+        account.last_runtime_cloud_id = int(running_cloud.id)
+        account.data_freshness = "realtime"
+
+    @classmethod
     async def _upsert_account_profile(
         cls,
         db: AsyncSession,
         device: Device,
         owner_profile: dict[str, Any],
     ) -> tuple[Optional[Account], str]:
+        owner_profile = await cls._drop_overused_owner_avatar(db, owner_profile)
         matched_account, match_reason = await cls._find_matching_account(db, device, owner_profile)
         if matched_account:
+            previous_device_id = matched_account.device_id
+            await cls._clear_previous_device_binding(db, device=device, keep_account_id=int(matched_account.id))
             payload = cls._build_account_payload(device=device, owner_profile=owner_profile, existing_account=matched_account)
             for key, value in payload.items():
                 if hasattr(matched_account, key) and value is not None:
                     setattr(matched_account, key, value)
+            if AccountManager._is_quarantined_remote_avatar(matched_account.avatar_url):
+                matched_account.avatar_url = None
+            if AccountManager._is_quarantined_remote_avatar(matched_account.avatar_local_path):
+                matched_account.avatar_local_path = None
             if (
                 not owner_profile.get("owner_avatar_url")
                 and not owner_profile.get("owner_avatar_local_path")
@@ -1000,7 +1472,6 @@ class XHSAccountProfileSyncService:
             ):
                 matched_account.avatar_url = None
                 matched_account.avatar_local_path = None
-            previous_device_id = matched_account.device_id
             device.current_account_id = matched_account.id
             if matched_account.device_id != device.id:
                 matched_account.device_id = device.id
@@ -1011,6 +1482,7 @@ class XHSAccountProfileSyncService:
                     if previous_device and previous_device.current_account_id == matched_account.id:
                         previous_device.current_account_id = None
             await cls._release_conflicting_auto_accounts(db, device_id=device.id, keep_account_id=matched_account.id)
+            await cls._sync_current_runtime_binding(db, device=device, account=matched_account)
             await db.commit()
             await db.refresh(matched_account)
             await db.refresh(device)
@@ -1029,8 +1501,10 @@ class XHSAccountProfileSyncService:
         await db.commit()
         await db.refresh(account)
         logger.info("自动同步创建账号成功: {} -> {}", phone, owner_profile.get("owner_user_id") or device.device_name)
+        await cls._clear_previous_device_binding(db, device=device, keep_account_id=int(account.id))
         device.current_account_id = account.id
         await cls._release_conflicting_auto_accounts(db, device_id=device.id, keep_account_id=account.id)
+        await cls._sync_current_runtime_binding(db, device=device, account=account)
         await db.commit()
         await db.refresh(device)
         await db.refresh(account)
@@ -1060,16 +1534,23 @@ class XHSAccountProfileSyncService:
                 "owner_profile": owner_profile,
                 "stats": snapshot.get("stats") or {},
             }
-        if not any(owner_profile.get(key) for key in ("owner_name", "owner_user_id", "owner_red_id", "owner_avatar_url", "owner_avatar_local_path")):
+        if not cls._has_observed_account_identity(owner_profile):
             return {
                 "device_id": device.id,
                 "device_name": device.device_name,
                 "success": False,
-                "warnings": snapshot.get("warnings") or ["未提取到可回填的账号资料"],
+                "warnings": snapshot.get("warnings") or ["未提取到当前小红书账号身份"],
                 "owner_profile": owner_profile,
                 "stats": snapshot.get("stats") or {},
             }
 
+        current_account = await cls._get_current_account(db, device)
+        if current_account and not cls._is_managed_account(current_account):
+            current_profile = cls._owner_profile_from_account(current_account)
+            if cls._is_syncable_profile(current_profile) and not cls._is_syncable_profile(owner_profile):
+                owner_profile = cls._merge_owner_profile(current_profile, owner_profile)
+
+        owner_profile = await cls._drop_overused_owner_avatar(db, owner_profile)
         account, action = await cls._upsert_account_profile(db, device, owner_profile)
         await AccountProfileObservationService.record_observation(
             db,
@@ -1083,6 +1564,7 @@ class XHSAccountProfileSyncService:
                 "owner_red_id": owner_profile.get("owner_red_id"),
                 "owner_internal_user_id": owner_profile.get("owner_internal_user_id"),
             },
+            dedupe_window_seconds=cls._readonly_sync_dedupe_window_seconds(),
         )
         await db.commit()
         await db.refresh(account)
@@ -1100,9 +1582,14 @@ class XHSAccountProfileSyncService:
         }
 
     @classmethod
-    async def run_sync(cls, *, device_id: Optional[int] = None) -> dict[str, Any]:
+    async def run_sync(
+        cls,
+        *,
+        device_id: Optional[int] = None,
+        device_ids: Optional[list[int]] = None,
+    ) -> dict[str, Any]:
         async with cls._sync_lock:
-            devices = await cls._load_target_devices(device_id=device_id)
+            devices = await cls._load_target_devices(device_id=device_id, device_ids=device_ids)
             if not devices:
                 return {
                     "success": False,
@@ -1110,12 +1597,32 @@ class XHSAccountProfileSyncService:
                     "results": [],
                 }
 
-            results: list[dict[str, Any]] = []
-            for device_payload in devices:
+            settings = get_settings()
+            max_concurrency = max(
+                min(
+                    int(getattr(settings, "XHS_ACCOUNT_PROFILE_SYNC_MAX_CONCURRENCY", 4) or 4),
+                    len(devices),
+                    8,
+                ),
+                1,
+            )
+            semaphore = asyncio.Semaphore(max_concurrency)
+
+            async def extract_one_device(device_payload: dict[str, Any]) -> dict[str, Any]:
+                async with semaphore:
+                    return await asyncio.to_thread(cls._extract_profile_snapshot, device_payload)
+
+            if len(devices) == 1:
+                device_payload = devices[0]
                 snapshot = await asyncio.to_thread(cls._extract_profile_snapshot, device_payload)
                 async with AsyncSessionLocal() as db:
-                    persisted = await cls._persist_snapshot(db, device_payload, snapshot)
-                results.append(persisted)
+                    results = [await cls._persist_snapshot(db, device_payload, snapshot)]
+            else:
+                snapshots = await asyncio.gather(*(extract_one_device(device_payload) for device_payload in devices))
+                results = []
+                for device_payload, snapshot in zip(devices, snapshots):
+                    async with AsyncSessionLocal() as db:
+                        results.append(await cls._persist_snapshot(db, device_payload, snapshot))
 
             async with AsyncSessionLocal() as db:
                 from app.services.account_binding_service import AccountBindingService
@@ -1131,6 +1638,27 @@ class XHSAccountProfileSyncService:
             success_count = len([item for item in results if item.get("success")])
             created_count = len([item for item in results if str(item.get("action") or "") == "created"])
             updated_count = len([item for item in results if str(item.get("action") or "").startswith("updated:")])
+            if success_count > 0:
+                try:
+                    from app.api.v1.websocket import push_message_center_update
+
+                    await push_message_center_update(
+                        {
+                            "mode": "profile_sync",
+                            "trigger": "account_profile_sync",
+                            "changed": True,
+                            "device_ids": [item.get("device_id") for item in results if item.get("success")],
+                            "account_ids": [item.get("account_id") for item in results if item.get("account_id")],
+                            "summary": {
+                                "synced_accounts": success_count,
+                                "created_accounts": created_count,
+                                "updated_accounts": updated_count,
+                            },
+                        },
+                        device_ids=[item.get("device_id") for item in results if item.get("success")],
+                    )
+                except Exception as exc:
+                    logger.warning("推送账号资料实时更新失败: {}", exc)
             return {
                 "success": success_count > 0,
                 "message": f"已同步 {success_count}/{len(results)} 台设备，新增 {created_count} 个账号，更新 {updated_count} 个账号",
@@ -1184,31 +1712,21 @@ class XHSAccountProfileSyncService:
                 if last_started_at and (now_monotonic - last_started_at) < refresh_cooldown_seconds:
                     continue
 
-                current_account = await cls._get_current_account(db, device)
-                profile_synced_at = cls._as_utc(getattr(current_account, "profile_synced_at", None))
-                has_identity = bool(
-                    current_account
-                    and (
-                        str(getattr(current_account, "xhs_user_id", "") or "").strip()
-                        or str(getattr(current_account, "display_name", "") or "").strip()
-                        or str(getattr(current_account, "nickname", "") or "").strip()
-                    )
-                )
-                has_avatar = bool(
-                    current_account
-                    and (
-                        str(getattr(current_account, "avatar_url", "") or "").strip()
-                        or str(getattr(current_account, "avatar_local_path", "") or "").strip()
-                    )
-                )
-                needs_refresh = (
-                    current_account is None
-                    or profile_synced_at is None
-                    or profile_synced_at < stale_before
-                    or not has_identity
-                    or not has_avatar
-                )
-                if needs_refresh:
+                latest_observation_row = await cls._latest_observation_for_device(db, int(device.id))
+                if latest_observation_row is None:
+                    selected.append(int(device.id))
+                    continue
+
+                latest_observation, observed_account = latest_observation_row
+                if cls._observation_needs_refresh(latest_observation, stale_before=stale_before):
+                    selected.append(int(device.id))
+                    continue
+                if not cls._observation_matches_account(latest_observation, observed_account):
+                    selected.append(int(device.id))
+                    continue
+
+                current_account = observed_account or await cls._get_current_account(db, device)
+                if cls._account_needs_profile_refresh(current_account, stale_before=stale_before):
                     selected.append(int(device.id))
 
             return selected
@@ -1220,15 +1738,18 @@ class XHSAccountProfileSyncService:
                 if not cls._auto_discovery_pending_device_ids:
                     cls._auto_discovery_task = None
                     return
-                next_device_id = cls._auto_discovery_pending_device_ids.pop()
-                cls._auto_discovery_last_started_at[int(next_device_id)] = time.monotonic()
+                device_ids = sorted(cls._auto_discovery_pending_device_ids)
+                cls._auto_discovery_pending_device_ids.clear()
+                started_at = time.monotonic()
+                for device_id in device_ids:
+                    cls._auto_discovery_last_started_at[int(device_id)] = started_at
 
             try:
-                await cls.run_sync(device_id=int(next_device_id))
+                await cls.run_sync(device_ids=device_ids)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning("账号资料自动发现失败 device_id={}: {}", next_device_id, exc)
+                logger.warning("账号资料自动发现失败 device_ids={}: {}", device_ids, exc)
 
     @classmethod
     async def schedule_auto_discovery(
@@ -1267,7 +1788,7 @@ async def start_xhs_account_profile_sync_scheduler() -> None:
     await asyncio.sleep(startup_delay_seconds)
     while True:
         try:
-            await XHSAccountProfileSyncService.run_sync()
+            await XHSAccountProfileSyncService.schedule_auto_discovery()
         except asyncio.CancelledError:
             raise
         except Exception as exc:

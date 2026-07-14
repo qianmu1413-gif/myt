@@ -90,29 +90,36 @@ async def create_account(
 @router.get("/", response_model=AccountListResponse)
 async def list_accounts(
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=20, ge=1, le=1000),
+    limit: int = Query(default=20, ge=1, le=5000),
     status: Optional[AccountStatus] = None,
     device_id: Optional[int] = None,
+    include_hidden_accounts: bool = False,
     db: AsyncSession = Depends(get_db)
 ):
     """获取账号列表"""
     await XHSAccountProfileSyncService.schedule_auto_discovery(device_id=device_id)
-    await AccountManager.reconcile_visible_account_avatars(db)
     accounts = await AccountManager.list_accounts(
         db,
         skip=skip,
         limit=limit,
         status=status,
         device_id=device_id,
-        user_visible_only=True,
+        user_visible_only=not include_hidden_accounts,
     )
     enriched_accounts = await AccountManager.enrich_accounts(db, accounts)
-    enriched_accounts = AccountManager.filter_user_visible_accounts(enriched_accounts)
+    if not include_hidden_accounts:
+        enriched_accounts = AccountManager.filter_user_visible_accounts(enriched_accounts)
 
     # 获取总数
-    all_accounts = await AccountManager.list_accounts(db, skip=0, limit=10000, user_visible_only=True)
+    all_accounts = await AccountManager.list_accounts(
+        db,
+        skip=0,
+        limit=10000,
+        user_visible_only=not include_hidden_accounts,
+    )
     all_enriched_accounts = await AccountManager.enrich_accounts(db, all_accounts)
-    all_enriched_accounts = AccountManager.filter_user_visible_accounts(all_enriched_accounts)
+    if not include_hidden_accounts:
+        all_enriched_accounts = AccountManager.filter_user_visible_accounts(all_enriched_accounts)
 
     return {
         "total": len(all_enriched_accounts),
@@ -125,6 +132,7 @@ async def get_account_overview(
     search: Optional[str] = None,
     running_only: bool = False,
     limit: int = Query(default=2000, ge=1, le=5000),
+    include_hidden_accounts: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
     """获取账号总览，聚合当前状态、历史名称、历史IP与运行上下文。"""
@@ -134,6 +142,7 @@ async def get_account_overview(
         search=search,
         running_only=running_only,
         limit=limit,
+        include_hidden_accounts=include_hidden_accounts,
     )
 
 

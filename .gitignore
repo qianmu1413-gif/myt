@@ -77,11 +77,39 @@ frontend/dist/
 .review-venv/
 tmp/
 tmp-*/
+tmp_*/
 backend/tmp/
 
 # Backups
+backups/
+tmp-backups/
 *.bak
 *.bak_*
 *.proxygate_backup_*
 *.speedopt_backup_*
 *.captcha_retry_backup_*
+
+# Local / generated artifacts
+.claude/
+.codex-ssh/
+ignored
+reports/
+materials/
+incoming_materials/
+小红书专属备份汇总/
+建发朗云/
+张家港云湖上/
+device_backup_*.txt
+device_config_*.json
+canghaiip_proxies_*.json
+canghaiip_proxies_*.txt
+registration_stats.json
+moyunteng_api.txt
+supersdk.html
+v3_android_api.html
+xiaohongshu-creator-main/stream
+tmp_*.jpg
+tmp_*.jpeg
+tmp_*.png
+tmp_*.json
+tmp_*.txt

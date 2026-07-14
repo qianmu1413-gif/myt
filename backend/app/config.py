@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     # Server
     HOST: str = "0.0.0.0"
     PORT: int = 8000
+    CONSOLE_API_TOKEN: str = ""
+    CONSOLE_API_TOKEN_HEADER: str = "X-Console-Token"
+    CONSOLE_API_TOKEN_QUERY: str = "access_token"
 
     # Database
     DATABASE_URL: str = f"sqlite+aiosqlite:///{DEFAULT_SQLITE_PATH}"
@@ -62,13 +65,16 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
-    # CORS - 允许公网访问
+    # CORS
     CORS_ORIGINS: list = [
         "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
         "http://localhost:8080",
+        "http://127.0.0.1:8080",
         "http://203.10.98.186",
         "http://203.10.98.186:80",
-        "*"  # 开发环境允许所有来源，生产环境应该指定具体域名
     ]
 
     # Moyunteng API
@@ -80,13 +86,13 @@ class Settings(BaseSettings):
     GRIZZLYSMS_API_KEY: str = ""
     FIVESIM_API_KEY: str = ""
     XHS_SMS_PROVIDER: str = "grizzly_sms"
-    XHS_SMS_PROVIDER_FALLBACKS: str = "fivesim"
+    XHS_SMS_PROVIDER_FALLBACKS: str = ""
     XHS_SMS_WAIT_RETRIES: int = 2
     XHS_SMS_WAIT_TIMEOUT_SECONDS: int = 60
     XHS_MAX_USED_PHONES: int = 4
     XHS_MAX_ACQUIRED_PHONES: int = 4
-    GRIZZLYSMS_COUNTRY: str = "portugal"
-    GRIZZLYSMS_COUNTRY_CANDIDATES: str = "portugal,australia,netherlands"
+    GRIZZLYSMS_COUNTRY: str = "netherlands"
+    GRIZZLYSMS_COUNTRY_CANDIDATES: str = ""
     GRIZZLYSMS_MAX_PRICE: str = "0.013"
     FIVESIM_COUNTRY: str = "england"
     FIVESIM_COUNTRY_CANDIDATES: str = "england"
@@ -145,7 +151,7 @@ class Settings(BaseSettings):
     MYT_XHS_TEMPLATE_CLOUD_NAME: str = "xhsBEIFEN1.5"
     MYT_XHS_TEMPLATE_BACKUP_FILE: str = _default_project_file(DEFAULT_TEMPLATE_BACKUP_PATH)
     MYT_XHS_TEMPLATE_BACKUP_SERVER_NAME: str = ""
-    MYT_XHS_FRESH_CLOUD_MODE: str = "create"
+    MYT_XHS_FRESH_CLOUD_MODE: str = "import"
     MYT_XHS_CREATE_IMAGE_NAME: str = DEFAULT_XHS_CREATE_IMAGE_NAME
     MYT_XHS_CREATE_DNS: str = DEFAULT_XHS_CREATE_DNS
     MYT_XHS_INSTALL_APK_PATH: str = _default_project_file(DEFAULT_XHS_INSTALL_APK_PATH)
@@ -160,31 +166,65 @@ class Settings(BaseSettings):
     MYT_ADB_SERVER_PORT: int = 5038
     MYT_BACKUP_OUTPUT_ROOT: str = "./run-logs/cloud-backups"
 
+    # Self-built redroid direct preview/control. This is intentionally separate
+    # from Moyunteng slot APIs because redroid currently has no working MYT API.
+    MYT_REDROID_DIRECT_ENABLED: bool = True
+    MYT_REDROID_HOST_IP: str = "192.168.2.125"
+    MYT_REDROID_SSH_PORT: int = 22
+    MYT_REDROID_SSH_USER: str = "user"
+    MYT_REDROID_SSH_PASSWORD: str = ""
+    MYT_REDROID_SUDO_PASSWORD: str = ""
+    MYT_REDROID_CONTAINER_NAMES: str = "codex-redroid14-test-direct"
+    MYT_REDROID_DEVICE_LABEL: str = "自建 redroid 云机"
+    MYT_REDROID_SSH_CONNECT_TIMEOUT_SECONDS: float = 5.0
+    MYT_REDROID_COMMAND_TIMEOUT_SECONDS: float = 8.0
+
     # 坑位 / 运行云机拓扑同步
     SLOT_RUNTIME_SYNC_ENABLED: bool = True
     SLOT_RUNTIME_SYNC_INTERVAL_SECONDS: int = 30
     SLOT_RUNTIME_SYNC_STARTUP_DELAY_SECONDS: int = 3
 
+    # 批量注册中断/悬挂任务巡检
+    BATCH_REGISTER_STALE_RECONCILE_ENABLED: bool = True
+    BATCH_REGISTER_STALE_RECONCILE_INTERVAL_SECONDS: int = 60
+    BATCH_REGISTER_STALE_RECONCILE_STARTUP_DELAY_SECONDS: int = 20
+
     # 小红书私信后台同步
     XHS_MESSAGE_AUTO_SYNC_ENABLED: bool = True
     XHS_MESSAGE_AUTO_SYNC_INTERVAL_SECONDS: int = 120
     XHS_MESSAGE_REALTIME_ENABLED: bool = True
-    XHS_MESSAGE_REALTIME_INTERVAL_SECONDS: int = 3
-    XHS_MESSAGE_REALTIME_STARTUP_DELAY_SECONDS: int = 5
-    XHS_MESSAGE_REALTIME_MAX_CONCURRENCY: int = 6
+    XHS_MESSAGE_REALTIME_INTERVAL_SECONDS: int = 2
+    XHS_MESSAGE_REALTIME_STARTUP_DELAY_SECONDS: int = 2
+    XHS_MESSAGE_REALTIME_MAX_CONCURRENCY: int = 8
     XHS_MESSAGE_REALTIME_DEVICE_REQUEST_TIMEOUT_SECONDS: int = 4
-    XHS_MESSAGE_REALTIME_EMPTY_COOLDOWN_SECONDS: int = 6
+    XHS_MESSAGE_REALTIME_EMPTY_COOLDOWN_SECONDS: int = 3
     XHS_MESSAGE_REALTIME_UNREACHABLE_COOLDOWN_SECONDS: int = 30
     XHS_MESSAGE_REALTIME_UNREACHABLE_MAX_COOLDOWN_SECONDS: int = 180
+    XHS_MESSAGE_FULL_SYNC_ENABLED: bool = True
+    XHS_MESSAGE_FULL_SYNC_CHECK_INTERVAL_SECONDS: int = 30
+    XHS_MESSAGE_FULL_SYNC_MAX_AGE_SECONDS: int = 180
+    XHS_MESSAGE_FULL_SYNC_COOLDOWN_SECONDS: int = 60
+    XHS_MESSAGE_FULL_SYNC_URGENT_COOLDOWN_SECONDS: int = 15
+    XHS_MESSAGE_FULL_SYNC_MAX_DEVICES_PER_RUN: int = 6
+    XHS_MESSAGE_WAKEUP_ON_EMPTY_ENABLED: bool = False
+    XHS_MESSAGE_WAKEUP_ON_EMPTY_COOLDOWN_SECONDS: int = 30
+    XHS_MESSAGE_WAKEUP_ON_EMPTY_WAIT_SECONDS: int = 3
     XHS_MESSAGE_SYNC_RUN_RETENTION: int = 400
     XHS_MESSAGE_DEVICE_REQUEST_TIMEOUT_SECONDS: int = 8
     XHS_ACCOUNT_PROFILE_SYNC_ENABLED: bool = True
     XHS_ACCOUNT_PROFILE_SYNC_INTERVAL_SECONDS: int = 60
     XHS_ACCOUNT_PROFILE_SYNC_STARTUP_DELAY_SECONDS: int = 5
+    XHS_ACCOUNT_PROFILE_SYNC_MAX_CONCURRENCY: int = 4
     XHS_ACCOUNT_PROFILE_AUTO_DISCOVERY_ENABLED: bool = True
-    XHS_ACCOUNT_PROFILE_AUTO_DISCOVERY_MAX_AGE_SECONDS: int = 60
-    XHS_ACCOUNT_PROFILE_AUTO_DISCOVERY_COOLDOWN_SECONDS: int = 20
-    INBOX_WORKBENCH_CACHE_TTL_SECONDS: int = 3
+    XHS_ACCOUNT_PROFILE_AUTO_DISCOVERY_MAX_AGE_SECONDS: int = 300
+    XHS_ACCOUNT_PROFILE_AUTO_DISCOVERY_COOLDOWN_SECONDS: int = 45
+    INBOX_ONLINE_OBSERVATION_MAX_AGE_SECONDS: int = 300
+    INBOX_WORKBENCH_CACHE_TTL_SECONDS: int = 1
+    XHS_AVATAR_POOL_AUTO_FILL_ENABLED: bool = True
+    XHS_AVATAR_POOL_AUTO_FILL_INTERVAL_SECONDS: int = 900
+    XHS_AVATAR_POOL_AUTO_FILL_STARTUP_DELAY_SECONDS: int = 8
+    XHS_AVATAR_POOL_TARGET_SIZE: int = 400
+    XHS_AVATAR_POOL_BATCH_SIZE: int = 24
 
     # 旧版 MYT SUPER SDK（仅保留兼容配置）
     MYT_SUPER_SDK_URL: str = "http://127.0.0.1:83"
@@ -217,6 +257,9 @@ class Settings(BaseSettings):
     XHS_HOTSPOT_AUTO_PROBE_COOKIE: bool = True
     XHS_HOTSPOT_WORKER_TIMEOUT_SECONDS: int = 180
     XHS_HOTSPOT_SEARCH_STRATEGY: str = "hybrid"
+    XHS_HOTSPOT_API_BASE_URL: str = "https://edith.xiaohongshu.com"
+    XHS_HOTSPOT_PROXY_URL: str = ""
+    XHS_HOTSPOT_ACCOUNTS_JSON: str = ""
     XHS_BROWSER_SEARCH_ENABLED: bool = False
     XHS_BROWSER_BASE_URL: str = "https://www.rednote.com"
     XHS_BROWSER_PROFILE_DIR: str = str((BACKEND_DIR / "tmp" / "xhs-browser-profile").resolve())

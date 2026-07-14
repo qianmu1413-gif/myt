@@ -4,33 +4,806 @@
       <template #header>
         <div class="wizard-panel-header wizard-panel-header--streamlined">
           <div>
-            <div class="section-title">批量注册</div>
-            <div class="section-subtitle">一个页面内完成资源选择、账号配置和启动跟踪，减少重复信息和来回跳转。</div>
+            <div class="section-title">注册主控台</div>
+            <div class="section-subtitle">先排资源，再决定随机 IP、随机头像 / 名称、注册后发笔记和养号，复杂项统一收进详细设置。</div>
           </div>
           <div class="toolbar-actions toolbar-actions--dense">
             <el-button plain @click="syncWorkspace" :loading="refreshingWorkspace">同步数据</el-button>
             <el-button plain @click="openImportSettings">导入设置</el-button>
-            <el-button plain @click="openSettingsPanel('register')">默认模板</el-button>
+            <el-button plain @click="openSettingsPanel('register')">详细设置</el-button>
             <el-button plain @click="resetTask" :disabled="!currentTask">新建批次</el-button>
           </div>
         </div>
       </template>
 
-      <div class="register-command-bar">
-        <div class="register-command-bar__summary workspace-chip-row workspace-chip-row--tight">
-          <span class="workspace-chip" :class="deviceSource === 'api' ? 'workspace-chip--success' : 'workspace-chip--danger'">
-            {{ deviceSource === 'api' ? '注册接口正常' : '注册数据待同步' }}
-          </span>
-          <span class="workspace-chip">{{ workflowModeLabel }}</span>
-          <span class="workspace-chip">{{ workflowSummaryLabel }}</span>
-          <span class="workspace-chip">{{ accountPlans.length }} 个账号计划</span>
-          <span class="workspace-chip">约 {{ estimatedMinutes || '--' }} 分钟</span>
-          <span class="workspace-chip">资料 {{ profileEnabledCount }} · 发文 {{ publishEnabledCount }} · 养号 {{ nurtureEnabledCount }}</span>
-          <span v-if="currentTask" class="workspace-chip">{{ taskStatusLabel }} · {{ taskProgressValue }}%</span>
+      <section class="register-cockpit">
+        <div class="register-cockpit__hero">
+          <div class="register-cockpit__hero-copy">
+            <span class="register-cockpit__badge">{{ workflowMode === 'fresh_cloud' ? '备份坑位注册' : '复用链路' }}</span>
+            <h2>注册控制中心</h2>
+            <p>{{ deviceSource === 'api' ? '接口在线，当前可以直接分配资源并启动批量注册。' : '注册接口待同步，建议先刷新数据后再启动。' }}</p>
+          </div>
+          <div class="register-cockpit__stats">
+            <article class="register-cockpit__stat">
+              <span>任务总数</span>
+              <strong>{{ accountPlans.length || 0 }}</strong>
+              <small>当前账号计划数</small>
+            </article>
+            <article class="register-cockpit__stat">
+              <span>启动目标</span>
+              <strong>{{ launchTargetCount }}</strong>
+              <small>{{ workflowMode === 'fresh_cloud' ? '备份坑位' : '目标设备' }}</small>
+            </article>
+            <article class="register-cockpit__stat">
+              <span>今日注册</span>
+              <strong>{{ todayRegisteredCount }}</strong>
+              <small>最近批次中的今日成功数</small>
+            </article>
+            <article class="register-cockpit__stat">
+              <span>成功数量</span>
+              <strong>{{ recentSuccessTotal }}</strong>
+              <small>最近批次累计成功</small>
+            </article>
+            <article class="register-cockpit__stat">
+              <span>成功率</span>
+              <strong>{{ historicalSuccessRateText }}</strong>
+              <small>按最近批次结果计算</small>
+            </article>
+            <article class="register-cockpit__stat">
+              <span>自动链路</span>
+              <strong>{{ activeAutomationCount }}</strong>
+              <small>随机IP / 资料 / 发文 / 养号</small>
+            </article>
+          </div>
+        </div>
+
+        <div class="register-cockpit__layout">
+          <div class="register-cockpit__workspace">
+            <section class="register-cockpit__panel">
+              <div class="register-cockpit__section-head">
+                <span class="register-cockpit__section-index">1</span>
+                <div>
+                  <strong>注册配置</strong>
+                  <p>先定资源入口、注册范围和目标数量，再进入详细功能设置。</p>
+                </div>
+              </div>
+
+              <div class="register-cockpit__mode-grid">
+                <button
+                  type="button"
+                  class="register-cockpit__mode-card"
+                  :class="{ 'is-active': workflowMode === 'fresh_cloud' }"
+                  @click="handleWorkflowModeChange('fresh_cloud')"
+                >
+                  <span>推荐模式</span>
+                  <strong>备份坑位注册</strong>
+                  <p>直接使用固定备份坑位执行注册，适合多设备并发跑新账号。</p>
+                </button>
+                <button
+                  type="button"
+                  class="register-cockpit__mode-card"
+                  :class="{ 'is-active': workflowMode === 'existing_devices' }"
+                  @click="handleWorkflowModeChange('existing_devices')"
+                >
+                  <span>兼容模式</span>
+                  <strong>复用已有设备</strong>
+                  <p>直接在已有云机上跑注册后链路，适合临时联调和快速补量。</p>
+                </button>
+              </div>
+
+              <div class="register-cockpit__resource-bar">
+                <div class="register-cockpit__resource-copy">
+                  <strong>{{ workflowSummaryLabel }}</strong>
+                  <p>{{ workflowMode === 'fresh_cloud' ? importSettingsSummary : `在线可启动 ${selectableDeviceCount} 台 · 当前已选 ${selectedDevices.length} 台` }}</p>
+                </div>
+                <div class="toolbar-actions">
+                  <el-button plain @click="workflowMode === 'fresh_cloud' ? openSettingsPanel('import') : syncWorkspace()">
+                    {{ workflowMode === 'fresh_cloud' ? '新机设置' : '刷新设备池' }}
+                  </el-button>
+                  <el-button plain @click="openSettingsPanel('register')">注册参数</el-button>
+                </div>
+              </div>
+
+              <template v-if="workflowMode === 'fresh_cloud'">
+                <div class="register-cockpit__field-block">
+                  <div class="register-cockpit__field-label">备份坑位</div>
+                  <el-checkbox-group :model-value="selectedTargetIndexes" @change="handleTargetIndexesChange" class="register-cockpit__slot-selector">
+                    <el-checkbox-button v-for="slot in targetSlotOptions" :key="`cockpit-slot-${slot}`" :value="slot" :disabled="isTargetSlotUnavailable(slot)">
+                      {{ formatTargetSlotOption(slot) }}
+                    </el-checkbox-button>
+                  </el-checkbox-group>
+                </div>
+
+                <div class="register-cockpit__resource-grid">
+                  <div class="register-cockpit__resource-cell">
+                    <span>每坑数量</span>
+                    <el-input-number
+                      :model-value="projectAccountCount"
+                      :min="1"
+                      :max="500"
+                      @change="handleProjectAccountCountChange"
+                    />
+                  </div>
+                  <div class="register-cockpit__resource-cell">
+                    <span>自动排波</span>
+                    <strong>{{ plannedWaveCount }} 波</strong>
+                    <small>{{ selectedTargetIndexes.length ? `每坑 ${projectAccountCount || 1} 个，实际并发跟随选中坑位` : '未选坑位时，后端会自动挑空闲坑位' }}</small>
+                  </div>
+                  <div class="register-cockpit__resource-cell">
+                    <span>当前选中</span>
+                    <strong>{{ selectedTargetIndexes.length ? `${selectedTargetIndexes.length} 个坑位` : '自动空闲' }}</strong>
+                    <small>{{ selectedTargetIndexes.length ? `${selectedTargetIndexes.map(formatTargetSlotCompact).join(' / ')} · 共 ${plannedAccountCount} 个账号` : `不指定坑位 · 注册 ${plannedAccountCount} 个账号` }}</small>
+                  </div>
+                </div>
+              </template>
+
+              <template v-else>
+                <div class="register-cockpit__resource-grid">
+                  <div class="register-cockpit__resource-cell">
+                    <span>设备池状态</span>
+                    <strong>{{ selectableDeviceCount }} 台可启动</strong>
+                    <small>{{ deviceSource === 'api' ? '已连接实时设备接口' : '请先同步实时设备接口' }}</small>
+                  </div>
+                  <div class="register-cockpit__resource-cell">
+                    <span>当前已选</span>
+                    <strong>{{ selectedDevices.length }} 台设备</strong>
+                    <small>详细筛选和分组继续在下方资源区完成</small>
+                  </div>
+                  <div class="register-cockpit__resource-cell">
+                    <span>账号计划</span>
+                    <strong>{{ accountPlans.length }} 个</strong>
+                    <small>复用已有设备时，一个设备对应一个账号计划</small>
+                  </div>
+                </div>
+              </template>
+            </section>
+
+            <section class="register-cockpit__panel">
+              <div class="register-cockpit__section-head">
+                <span class="register-cockpit__section-index">2</span>
+                <div>
+                  <strong>自动化链路</strong>
+                  <p>随机 IP、随机头像、随机名称、发笔记和养号统一在这里启停。</p>
+                </div>
+              </div>
+
+              <div class="register-cockpit__chain-grid">
+                <article class="register-cockpit__chain-card register-cockpit__chain-card--solid">
+                  <div class="register-cockpit__chain-head">
+                    <div>
+                      <span>主流程</span>
+                      <strong>注册执行</strong>
+                    </div>
+                    <em>固定</em>
+                  </div>
+                  <p>{{ smsCountryLabel }} · {{ smsPlatformLabel }} · {{ captchaSolverLabel }}</p>
+                  <div class="register-cockpit__chain-meta">并发 {{ resolveEffectiveRegisterConcurrent() }} · 重试 {{ registerConfig.retry_times }} · 预计 {{ estimatedMinutes || '--' }} 分钟</div>
+                </article>
+
+                <article class="register-cockpit__chain-card">
+                  <div class="register-cockpit__chain-head">
+                    <div>
+                      <span>注册前</span>
+                      <strong>随机 IP 进场</strong>
+                    </div>
+                    <el-switch v-model="batchRandomIpEnabled" />
+                  </div>
+                  <p>{{ randomIpSummary }}</p>
+                  <div class="register-cockpit__chain-actions">
+                    <el-button link type="primary" @click="openSettingsPanel('register')">网络与接码设置</el-button>
+                  </div>
+                </article>
+
+                <article class="register-cockpit__chain-card register-cockpit__chain-card--wide">
+                  <div class="register-cockpit__chain-head">
+                    <div>
+                      <span>注册后</span>
+                      <strong>随机头像 / 名称</strong>
+                    </div>
+                    <el-button link type="primary" @click="generatePersonaPreviewForAccounts" :loading="personaPreviewLoading" :disabled="!accountPlans.length">
+                      批量生成
+                    </el-button>
+                  </div>
+                  <p>{{ batchProfileQuickSummary }}</p>
+                  <div class="register-cockpit__toggle-row">
+                    <label>
+                      <span>随机名称</span>
+                      <el-switch v-model="batchRandomNicknameEnabled" />
+                    </label>
+                    <label>
+                      <span>随机头像</span>
+                      <el-switch v-model="batchRandomAvatarEnabled" />
+                    </label>
+                  </div>
+                </article>
+
+                <article class="register-cockpit__chain-card">
+                  <div class="register-cockpit__chain-head">
+                    <div>
+                      <span>注册后</span>
+                      <strong>首发笔记</strong>
+                    </div>
+                    <el-switch v-model="batchPublishEnabled" />
+                  </div>
+                  <p>{{ batchPublishQuickSummary }}</p>
+                  <div class="register-cockpit__chain-actions">
+                    <el-button link type="primary" @click="openSettingsPanel('publish')">编辑发文模板</el-button>
+                  </div>
+                </article>
+
+                <article class="register-cockpit__chain-card">
+                  <div class="register-cockpit__chain-head">
+                    <div>
+                      <span>注册后</span>
+                      <strong>自动养号</strong>
+                    </div>
+                    <el-switch v-model="batchNurtureEnabled" />
+                  </div>
+                  <p>{{ batchNurtureQuickSummary }}</p>
+                  <div class="register-cockpit__chain-actions">
+                    <el-button link type="primary" @click="openSettingsPanel('nurture')">编辑养号模板</el-button>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <section class="register-cockpit__panel register-cockpit__panel--console">
+              <div class="register-cockpit__section-head">
+                <span class="register-cockpit__section-index">3</span>
+                <div>
+                  <strong>详细功能面板</strong>
+                  <p>保持单屏切换，不再依赖向下滚动查看全部功能。</p>
+                </div>
+                <div class="toolbar-actions">
+                  <el-button size="small" plain @click="triggerAccountImport" :loading="importingAccountFile">导入账号</el-button>
+                  <el-button size="small" plain @click="generatePersonaPreviewForAccounts" :loading="personaPreviewLoading" :disabled="!accountPlans.length">批量生成人设</el-button>
+                  <el-button size="small" plain @click="saveWorkspaceSettings">保存</el-button>
+                  <el-button size="small" type="primary" plain @click="openSettingsPanel(compactConsoleTab === 'basic' ? 'register' : compactConsoleTab === 'profile' ? 'profile' : compactConsoleTab === 'publish' ? 'publish' : compactConsoleTab === 'nurture' ? 'nurture' : 'import')">
+                    打开完整设置
+                  </el-button>
+                </div>
+              </div>
+
+              <el-tabs v-model="compactConsoleTab" class="register-cockpit__tabs">
+                <el-tab-pane label="基础设置" name="basic">
+                  <div class="register-cockpit__form-grid">
+                    <div class="field-stack">
+                      <div class="mini-field-label">接码平台</div>
+                      <el-select v-model="registerConfig.sms_platform" class="field-full">
+                        <el-option label="GrizzlySMS" value="grizzly_sms" />
+                        <el-option label="5sim" value="fivesim" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">接码国家</div>
+                      <el-select v-model="registerConfig.sms_country" class="field-full">
+                        <el-option v-for="item in smsCountryOptions" :key="`compact-country-${item.value}`" :label="item.label" :value="item.value" />
+                      </el-select>
+                    </div>
+                    <div v-if="registerConfig.sms_platform === 'fivesim'" class="field-stack">
+                      <div class="mini-field-label">5sim 运营商</div>
+                      <el-select v-model="registerConfig.sms_operator" class="field-full">
+                        <el-option v-for="item in smsOperatorOptions" :key="`compact-operator-${item.value}`" :label="item.label" :value="item.value" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">验证码策略</div>
+                      <el-select v-model="registerConfig.captcha_solver" class="field-full">
+                        <el-option label="jshook 自动处理" value="jshook" />
+                        <el-option label="GPT 自动处理" value="openai" />
+                        <el-option label="人工处理" value="manual" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">代理模式</div>
+                      <el-select v-model="registerConfig.proxy_provider" class="field-full">
+                        <el-option label="BenFuIP" value="benfuip" />
+                        <el-option label="CanghaiIP" value="canghaiip" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">代理地区</div>
+                      <el-select
+                        v-model="registerConfig.proxy_target_region"
+                        multiple
+                        filterable
+                        allow-create
+                        default-first-option
+                        collapse-tags
+                        collapse-tags-tooltip
+                        class="field-full"
+                        placeholder="如 江苏省 / 浙江省"
+                      >
+                        <el-option v-for="region in proxyRegionOptions" :key="`compact-region-${region}`" :label="region" :value="region" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">代理城市</div>
+                      <el-select
+                        v-model="registerConfig.proxy_target_city"
+                        multiple
+                        filterable
+                        allow-create
+                        default-first-option
+                        collapse-tags
+                        collapse-tags-tooltip
+                        class="field-full"
+                        placeholder="可留空，按省级随机"
+                      >
+                        <el-option v-for="city in proxyCitySuggestions" :key="`compact-city-${city}`" :label="city" :value="city" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">并发</div>
+                      <template v-if="workflowMode === 'fresh_cloud'">
+                        <div class="readonly-metric">按选中坑位自动决定</div>
+                        <div class="hint">当前实际并发 {{ resolveEffectiveRegisterConcurrent() }}，不会按这里的保存值限速。</div>
+                      </template>
+                      <el-input-number v-else v-model="registerConfig.concurrent" :min="1" :max="10" />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">失败重试</div>
+                      <el-input-number v-model="registerConfig.retry_times" :min="0" :max="10" />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">超时（分钟）</div>
+                      <el-input-number v-model="deviceAttemptTimeoutMinutes" :min="10" :max="180" />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">无反馈超时（分钟）</div>
+                      <el-input-number v-model="deviceNoFeedbackTimeoutMinutes" :min="3" :max="60" />
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="资料设置" name="profile">
+                  <div class="register-cockpit__form-grid">
+                    <div class="field-stack">
+                      <div class="mini-field-label">默认名称</div>
+                      <el-input
+                        v-model="batchDefaults.post_register_profile.nickname"
+                        :disabled="batchDefaults.post_register_profile.auto_nickname"
+                        :placeholder="batchDefaults.post_register_profile.auto_nickname ? '已开启随机名称' : '手动输入默认名称'"
+                      />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">性别</div>
+                      <el-select v-model="batchDefaults.post_register_profile.gender" class="field-full" clearable>
+                        <el-option label="女" value="female" />
+                        <el-option label="男" value="male" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">年龄段</div>
+                      <el-input v-model="batchDefaults.post_register_profile.age_range" placeholder="如 25-28" clearable />
+                    </div>
+                    <div class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">关键词画像</div>
+                      <el-input v-model="batchDefaults.post_register_profile.keyword_text" placeholder="如 家居,园林,苏州,豪宅" clearable />
+                    </div>
+                    <div class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">头像路径</div>
+                      <el-input
+                        v-model="batchDefaults.post_register_profile.avatar_path"
+                        :disabled="batchDefaults.post_register_profile.auto_avatar"
+                        :placeholder="batchDefaults.post_register_profile.auto_avatar ? '已开启随机头像' : '服务器绝对路径，例如 /data/uploads/avatar/a01.jpg'"
+                        @input="handleProfileAvatarPathInput(batchDefaults.post_register_profile)"
+                      />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">相册目录</div>
+                      <el-input v-model="batchDefaults.post_register_profile.remote_album_dir" placeholder="/sdcard/DCIM/CodexProfile" clearable />
+                    </div>
+                    <div class="field-stack register-cockpit__switch-cluster">
+                      <label><el-switch v-model="batchDefaults.post_register_profile.skip_avatar" /> 只改名称</label>
+                      <label><el-switch v-model="batchDefaults.post_register_profile.skip_nickname" /> 只改头像</label>
+                      <label><el-switch v-model="batchDefaults.post_register_profile.fail_pipeline_on_error" /> 资料失败即失败</label>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="笔记设置" name="publish">
+                  <div class="register-cockpit__form-grid">
+                    <div class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">整段笔记输入</div>
+                      <el-input
+                        v-model="batchDefaults.post_register_publish.combined_text"
+                        type="textarea"
+                        :rows="3"
+                        placeholder="第一行标题，正文换行，话题写在最后"
+                        @blur="applyPublishCombinedInput(batchDefaults.post_register_publish)"
+                      />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">标题</div>
+                      <el-input v-model="batchDefaults.post_register_publish.title" placeholder="输入默认标题" @input="autoEnablePublish(batchDefaults.post_register_publish)" />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">话题</div>
+                      <el-input v-model="batchDefaults.post_register_publish.topics_text" placeholder="建发朗云 #改善盘" @input="autoEnablePublish(batchDefaults.post_register_publish)" />
+                    </div>
+                    <div class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">正文</div>
+                      <el-input v-model="batchDefaults.post_register_publish.body" type="textarea" :rows="4" placeholder="输入默认正文" @input="autoEnablePublish(batchDefaults.post_register_publish)" />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">相册目录</div>
+                      <el-input v-model="batchDefaults.post_register_publish.remote_album_dir" placeholder="/sdcard/DCIM/Camera" clearable />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">相册名</div>
+                      <el-input v-model="batchDefaults.post_register_publish.album_name" placeholder="Camera" clearable />
+                    </div>
+                    <div class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">路径素材</div>
+                      <el-input v-model="batchDefaults.post_register_publish.images_text" placeholder="一行一张素材路径，可选" @input="autoEnablePublish(batchDefaults.post_register_publish)" />
+                    </div>
+                    <div class="field-stack register-cockpit__switch-cluster">
+                      <label><el-switch v-model="batchDefaults.post_register_publish.fail_pipeline_on_error" /> 发文失败即失败</label>
+                      <el-button link type="primary" @click="openSettingsPanel('publish')">打开完整笔记设置</el-button>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="养号设置" name="nurture">
+                  <div class="register-cockpit__form-grid">
+                    <div class="field-stack">
+                      <div class="mini-field-label">总时长（分钟）</div>
+                      <el-input-number v-model="batchDefaults.post_register_nurture.duration_minutes" :min="5" :max="180" @change="autoEnableNurture(batchDefaults.post_register_nurture)" />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">执行方式</div>
+                      <el-select v-model="batchDefaults.post_register_nurture.execution_strategy" class="field-full" @change="autoEnableNurture(batchDefaults.post_register_nurture)">
+                        <el-option label="单段养号" value="single" />
+                        <el-option label="首轮混合方案" value="mixed_first_session" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">每个用户互动笔记数</div>
+                      <el-input-number v-model="batchDefaults.post_register_nurture.target_notes_per_user" :min="1" :max="10" @change="autoEnableNurture(batchDefaults.post_register_nurture)" />
+                    </div>
+                    <div v-if="isMixedFirstNurturePlan(batchDefaults.post_register_nurture)" class="field-stack">
+                      <div class="mini-field-label">指定笔记条数</div>
+                      <el-input-number v-model="batchDefaults.post_register_nurture.targeted_task_limit" :min="0" :max="10" @change="autoEnableNurture(batchDefaults.post_register_nurture)" />
+                    </div>
+                    <div class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">随机搜索词池</div>
+                      <el-input
+                        v-model="batchDefaults.post_register_nurture.random_search_keywords_text"
+                        type="textarea"
+                        :rows="3"
+                        placeholder="一行一个随机搜索词"
+                        @input="autoEnableNurture(batchDefaults.post_register_nurture)"
+                      />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">首个搜索词</div>
+                      <el-input v-model="ensureNurtureSearchTasks(batchDefaults.post_register_nurture)[0].keyword" placeholder="如 中铁咏月台" @input="autoEnableNurture(batchDefaults.post_register_nurture)" />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">首个目标用户</div>
+                      <el-input v-model="ensureNurtureSearchTasks(batchDefaults.post_register_nurture)[0].target_users_text" placeholder="用户A,用户B" @input="autoEnableNurture(batchDefaults.post_register_nurture)" />
+                    </div>
+                    <div class="field-stack register-cockpit__switch-cluster">
+                      <label><el-switch v-model="batchDefaults.post_register_nurture.browse_only" /> 只浏览</label>
+                      <label><el-switch v-model="batchDefaults.post_register_nurture.like" :disabled="batchDefaults.post_register_nurture.browse_only" /> 点赞</label>
+                      <label><el-switch v-model="batchDefaults.post_register_nurture.collect" :disabled="batchDefaults.post_register_nurture.browse_only" /> 收藏</label>
+                      <label><el-switch v-model="batchDefaults.post_register_nurture.follow_author" :disabled="batchDefaults.post_register_nurture.browse_only" /> 关注作者</label>
+                      <label><el-switch v-model="batchDefaults.post_register_nurture.fail_pipeline_on_error" /> 养号失败即失败</label>
+                    </div>
+                  </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="其他设置" name="more">
+                  <div class="register-cockpit__form-grid">
+	                    <div v-if="workflowMode === 'fresh_cloud'" class="field-stack">
+	                      <div class="mini-field-label">新机模式</div>
+	                      <el-select v-model="freshCloudConfig.fresh_cloud_mode" class="field-full">
+	                        <el-option label="固定备份坑位" value="existing_backup_slot" />
+	                        <el-option label="新建云机" value="create" />
+	                        <el-option label="完整备份导入" value="import" />
+	                        <el-option label="复制母体" value="copy" />
+                      </el-select>
+                    </div>
+                    <div v-if="workflowMode === 'fresh_cloud'" class="field-stack">
+                      <div class="mini-field-label">目标机型</div>
+                      <el-input v-model="freshCloudConfig.local_model" placeholder="如 SM-S9260_v9" clearable />
+                    </div>
+                    <div v-if="workflowMode === 'fresh_cloud'" class="field-stack">
+                      <div class="mini-field-label">云机名前缀</div>
+                      <el-input v-model="freshCloudConfig.cloud_name_prefix" placeholder="如 xhs-reg" clearable />
+                    </div>
+                    <div class="field-stack">
+                      <div class="mini-field-label">账号分类方式</div>
+                      <el-radio-group v-model="registerCategoryMode" size="small">
+                        <el-radio-button value="slot">按席位 / 分组</el-radio-button>
+                        <el-radio-button value="custom">自定义</el-radio-button>
+                      </el-radio-group>
+                    </div>
+                    <div v-if="registerCategoryMode === 'custom'" class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">自定义分类</div>
+                      <el-select
+                        v-model="registerCustomCategories"
+                        multiple
+                        filterable
+                        allow-create
+                        default-first-option
+                        collapse-tags
+                        collapse-tags-tooltip
+                        placeholder="输入后回车，可写多个"
+                      >
+                        <el-option v-for="category in registerCategorySuggestions" :key="`compact-category-${category}`" :label="category" :value="category" />
+                      </el-select>
+                    </div>
+                    <div class="field-stack register-cockpit__field-span-2">
+                      <div class="mini-field-label">导入账号清单</div>
+                      <div class="register-cockpit__inline-action">
+                        <span>{{ accountImportSummary ? `最近导入 ${accountImportSummary.applied_count} 个账号计划` : '支持 CSV / Excel / JSON，按账号顺序覆盖当前计划。' }}</span>
+                        <div class="toolbar-actions">
+                          <el-button size="small" plain @click="downloadAccountTemplate('xlsx')">下载模板</el-button>
+                          <el-button size="small" type="primary" @click="triggerAccountImport" :loading="importingAccountFile">导入清单</el-button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+
+              <div class="register-cockpit__support-grid">
+                <article class="register-cockpit__support-card">
+                  <div class="plan-card-head">
+                    <strong>资源摘要</strong>
+                    <el-tag type="info">{{ launchTargetCountLabel }}</el-tag>
+                  </div>
+                  <div class="register-cockpit__summary-list">
+                    <div class="register-cockpit__summary-row">
+                      <span>注册模式</span>
+                      <strong>{{ workflowModeLabel }}</strong>
+                      <small>{{ workflowSummaryLabel }}</small>
+                    </div>
+                    <div class="register-cockpit__summary-row">
+                      <span>代理入口</span>
+                      <strong>{{ batchRandomIpEnabled ? '随机 IP' : '固定网络' }}</strong>
+                      <small>{{ randomIpSummary }}</small>
+                    </div>
+                    <div class="register-cockpit__summary-row">
+                      <span>资料策略</span>
+                      <strong>{{ batchIdentityModeLabel }}</strong>
+                      <small>{{ profileEnabledCount }} 个账号会跟注册链路一起改资料</small>
+                    </div>
+                    <div class="register-cockpit__summary-row">
+                      <span>自动链路</span>
+                      <strong>{{ batchPublishEnabled ? '发笔记' : '不发笔记' }} / {{ batchNurtureEnabled ? '养号' : '不养号' }}</strong>
+                      <small>发文 {{ publishEnabledCount }} · 养号 {{ nurtureEnabledCount }}</small>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="register-cockpit__support-card">
+                  <div class="plan-card-head">
+                    <strong>目标数量</strong>
+                    <el-tag type="success">预计 {{ estimatedMinutes || '--' }} 分钟</el-tag>
+                  </div>
+                  <div class="register-cockpit__quantity-box">
+                    <div class="register-cockpit__quantity-row">
+                      <span>{{ workflowMode === 'fresh_cloud' ? '每坑数量' : '计划数量' }}</span>
+                      <div class="register-cockpit__quantity-value">
+                        <template v-if="workflowMode === 'fresh_cloud'">
+                          <el-input-number
+                            :model-value="projectAccountCount"
+                            :min="1"
+                            :max="500"
+                            @change="handleProjectAccountCountChange"
+                          />
+                        </template>
+                        <strong v-else>{{ accountPlans.length }}</strong>
+                      </div>
+                    </div>
+                    <div class="register-cockpit__quantity-row">
+                      <span>启动目标</span>
+                      <strong>{{ launchTargetCount }}</strong>
+                    </div>
+                    <div class="register-cockpit__quantity-row">
+                      <span>预计成功</span>
+                      <strong>{{ launchEstimatedSuccessCount == null ? '--' : launchEstimatedSuccessCount }}</strong>
+                    </div>
+                    <div class="register-cockpit__quantity-row">
+                      <span>历史成功率</span>
+                      <strong>{{ historicalSuccessRateText }}</strong>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <div class="register-cockpit__detail-strip">
+              <div>
+                <strong>高级工作台</strong>
+                <p>默认只保留单屏主控台。如果要看旧版长工作区、账号逐条覆盖和完整任务中心，可以按需展开。</p>
+              </div>
+              <div class="toolbar-actions">
+                <el-button plain @click="syncWorkspace" :loading="refreshingWorkspace">同步云机坑位</el-button>
+                <el-button plain @click="openSettingsPanel('import')">坑位设置</el-button>
+                <el-button plain @click="openSettingsPanel('register')">注册参数</el-button>
+                <el-button plain @click="openSettingsPanel('profile')">默认资料</el-button>
+                <el-button plain @click="openSettingsPanel('publish')">默认发文</el-button>
+                <el-button plain @click="openSettingsPanel('nurture')">默认养号</el-button>
+                <el-button plain @click="showAdvancedWorkspace = !showAdvancedWorkspace">
+                  {{ showAdvancedWorkspace ? '收起高级工作台' : '展开高级工作台' }}
+                </el-button>
+                <el-button type="success" plain @click="saveWorkspaceSettings">保存当前设置</el-button>
+              </div>
+            </div>
+
+            <section class="register-cockpit__panel register-cockpit__panel--compact-ops">
+              <div class="register-cockpit__section-head">
+                <span class="register-cockpit__section-index">4</span>
+                <div>
+                  <strong>任务与结果</strong>
+                  <p>把最近批次和当前执行状态收成首屏信息带，不再单独占用下方长区块。</p>
+                </div>
+              </div>
+
+              <div class="register-cockpit__ops-grid">
+                <article class="register-cockpit__ops-card">
+                  <div class="plan-card-head">
+                    <strong>最近批次</strong>
+                    <el-button size="small" text type="primary" @click="loadRecentBatchTasks" :loading="recentTasksLoading">刷新</el-button>
+                  </div>
+                  <div v-if="recentTasks.length" class="register-cockpit__task-list">
+                    <button
+                      v-for="task in recentTasks.slice(0, 4)"
+                      :key="`compact-task-${task.batch_id}`"
+                      type="button"
+                      class="register-cockpit__task-item"
+                      :class="{ 'is-active': currentTask?.batch_id === task.batch_id }"
+                      @click="loadTaskRecord(task.batch_id, { silent: true })"
+                    >
+                      <div class="register-cockpit__task-head">
+                        <strong>{{ getTaskReadableTitle(task) }}</strong>
+                        <el-tag size="small" :type="getTaskStatusType(task.status)">{{ getTaskStatusText(task.status) }}</el-tag>
+                      </div>
+                      <div class="register-cockpit__task-meta">
+                        <span>{{ formatDateTime(task.created_at) }}</span>
+                        <span>成功 {{ task.success_count || 0 }} / 失败 {{ task.failed_count || 0 }}</span>
+                        <span>{{ Number(task.progress_percentage || 0) }}%</span>
+                      </div>
+                    </button>
+                  </div>
+                  <el-empty v-else description="还没有注册批次" :image-size="48" />
+                </article>
+
+                <article class="register-cockpit__ops-card">
+                  <div class="plan-card-head">
+                    <strong>当前执行</strong>
+                    <div class="toolbar-actions">
+                      <el-button v-if="currentTask" size="small" text type="primary" @click="refreshTaskStatus">刷新任务</el-button>
+                      <el-button v-if="currentTask" size="small" text type="primary" @click="loadTaskDetails">加载明细</el-button>
+                    </div>
+                  </div>
+
+                  <div v-if="currentTask" class="register-cockpit__current-task">
+                    <div class="register-cockpit__current-task-head">
+                      <div>
+                        <strong>{{ taskStatusLabel }}</strong>
+                        <p>{{ compactTaskSummary(currentTask) || currentTask.batch_id }}</p>
+                      </div>
+                      <el-tag :type="getTaskStatusType(currentTask.status)">{{ taskProgressValue }}%</el-tag>
+                    </div>
+                    <div class="register-cockpit__task-stats">
+                      <div>
+                        <span>总数</span>
+                        <strong>{{ currentTask.total_count || 0 }}</strong>
+                      </div>
+                      <div>
+                        <span>成功</span>
+                        <strong>{{ currentTask.success_count || 0 }}</strong>
+                      </div>
+                      <div>
+                        <span>失败</span>
+                        <strong>{{ currentTask.failed_count || 0 }}</strong>
+                      </div>
+                      <div>
+                        <span>运行中</span>
+                        <strong>{{ activeDetailCount || currentTask.running_count || 0 }}</strong>
+                      </div>
+                    </div>
+                    <el-progress :percentage="taskProgressValue" :stroke-width="8" :status="currentTask.status === 'completed' ? 'success' : undefined" />
+                    <div class="register-cockpit__current-task-actions">
+                      <el-button size="small" plain @click="taskInsightsVisible = !taskInsightsVisible">
+                        {{ taskInsightsVisible ? '收起步骤流' : '展开步骤流' }}
+                      </el-button>
+                      <el-button size="small" plain @click="taskTableVisible = !taskTableVisible">
+                        {{ taskTableVisible ? '收起设备结果' : '展开设备结果' }}
+                      </el-button>
+                      <el-button v-if="failedTaskDetails.length" size="small" type="warning" plain @click="retryFailedBatch" :loading="retryingFailedBatch">
+                        补跑失败账号
+                      </el-button>
+                    </div>
+                  </div>
+                  <el-empty v-else description="还未启动批次" :image-size="48" />
+                </article>
+              </div>
+            </section>
+          </div>
+
+          <aside class="register-launch-pad">
+            <div class="register-launch-pad__head">
+              <span>LAUNCH CONTROL</span>
+              <strong>{{ currentTask ? `${taskStatusLabel} · ${taskProgressValue}%` : '批次待启动' }}</strong>
+            </div>
+
+            <div class="register-launch-pad__metrics">
+              <div class="register-launch-pad__metric">
+                <span>分配目标</span>
+                <strong>{{ launchTargetCount }}</strong>
+              </div>
+              <div class="register-launch-pad__metric">
+                <span>账号计划</span>
+                <strong>{{ accountPlans.length }}</strong>
+              </div>
+            </div>
+
+            <div class="register-launch-pad__list">
+              <div class="register-launch-pad__row">
+                <span>归属模式</span>
+                <strong>{{ workflowModeLabel }}</strong>
+              </div>
+              <div class="register-launch-pad__row">
+                <span>接码平台</span>
+                <strong>{{ smsPlatformLabel }}</strong>
+              </div>
+              <div class="register-launch-pad__row">
+                <span>代理策略</span>
+                <strong>{{ batchRandomIpEnabled ? '动态切换' : '保持现网' }}</strong>
+              </div>
+              <div class="register-launch-pad__row">
+                <span>资料策略</span>
+                <strong>{{ batchIdentityModeLabel }}</strong>
+              </div>
+            </div>
+
+            <div class="register-launch-pad__checks">
+              <div class="register-launch-pad__check" :class="{ 'is-on': batchRandomIpEnabled }">
+                <span>随机 IP</span>
+                <strong>{{ batchRandomIpEnabled ? 'ON' : 'OFF' }}</strong>
+              </div>
+              <div class="register-launch-pad__check" :class="{ 'is-on': batchPublishEnabled }">
+                <span>发首笔记</span>
+                <strong>{{ batchPublishEnabled ? 'ON' : 'OFF' }}</strong>
+              </div>
+              <div class="register-launch-pad__check" :class="{ 'is-on': batchNurtureEnabled }">
+                <span>自动养号</span>
+                <strong>{{ batchNurtureEnabled ? 'ON' : 'OFF' }}</strong>
+              </div>
+            </div>
+
+            <el-button class="register-launch-pad__button" type="primary" @click="startBatchRegister" :loading="isSubmitting" :disabled="!canStartBatch">
+              初始化并启动
+            </el-button>
+            <el-button plain class="register-launch-pad__secondary" @click="openSettingsPanel('register')">
+              打开详细设置
+            </el-button>
+
+            <p class="register-launch-pad__hint">
+              {{ currentTask ? compactTaskSummary(currentTask) : '启动后会在后台持续执行，下方任务中心会实时显示阶段、失败原因和补跑建议。' }}
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <div v-if="showAdvancedWorkspace" class="register-detail-banner">
+        <div>
+          <strong>详细配置工作台</strong>
+          <p>下面保留席位分配、单账号覆盖、模板编辑和实时任务跟踪，适合做精细化调优。</p>
+        </div>
+        <div class="toolbar-actions">
+          <el-button plain @click="openSettingsPanel('register')">详细设置</el-button>
+          <el-button plain @click="openImportSettings">导入参数</el-button>
         </div>
       </div>
 
-      <div class="single-page-stage">
+      <div v-if="showAdvancedWorkspace" class="single-page-stage">
         <section class="stage-shell stage-shell--embedded stage-shell--resource">
         <div class="stage-main">
           <div class="stage-header">
@@ -51,7 +824,7 @@
               @keydown.space.prevent="handleWorkflowModeChange('fresh_cloud')"
             >
               <div class="source-mode-head">
-                <strong>导入新云机</strong>
+                <strong>备份坑位注册</strong>
                 <el-tag type="success">推荐</el-tag>
               </div>
               <p>从固定备份/母体开始，自动导入、起机、注册、改资料，适合做全新账号；先在这里完成整批初始化。</p>
@@ -77,15 +850,15 @@
 	            <div class="fresh-layout-grid">
 	              <div class="plan-card">
                 <div class="plan-card-head">
-                  <strong>导入目标</strong>
-                  <el-tag type="primary">{{ selectedTargetIndexes.length }} 个目标席位</el-tag>
+                  <strong>注册坑位</strong>
+                <el-tag type="primary">{{ selectedTargetIndexes.length }} 个备份坑位</el-tag>
                 </div>
                 <div class="plan-field-grid">
                   <div class="field-stack">
-                    <div class="mini-field-label">目标席位</div>
+                    <div class="mini-field-label">备份坑位</div>
                     <el-checkbox-group :model-value="selectedTargetIndexes" @change="handleTargetIndexesChange" class="slot-selector">
-                      <el-checkbox-button v-for="slot in targetSlotOptions" :key="slot" :value="slot">
-                        席位 {{ slot }}
+                      <el-checkbox-button v-for="slot in targetSlotOptions" :key="slot" :value="slot" :disabled="isTargetSlotUnavailable(slot)">
+                        {{ formatTargetSlotOption(slot) }}
                       </el-checkbox-button>
                     </el-checkbox-group>
                   </div>
@@ -121,14 +894,14 @@
                       </div>
                     </div>
                     <div class="field-stack">
-                      <div class="mini-field-label">账号总量</div>
+                      <div class="mini-field-label">每坑数量</div>
                       <el-input-number
                         v-model="projectAccountCount"
-                        :min="Math.max(selectedTargetIndexes.length, 1)"
+                        :min="1"
                         :max="200"
                         @change="handleProjectAccountCountChange"
                       />
-                      <div class="hint">只填总数，系统会自动按席位去跑。</div>
+                      <div class="hint">默认每坑 1 个；选 5 个坑位就生成 5 个账号计划，并按 5 路并发跑。</div>
                     </div>
                   </div>
                 </div>
@@ -238,10 +1011,10 @@
             <div class="config-command-bar">
               <div class="toolbar-actions">
                 <el-button size="large" type="primary" @click="generatePersonaPreviewForAccounts" :loading="personaPreviewLoading" :disabled="!accountPlans.length">
-                  批量生成昵称头像
+                  批量生成随机头像 / 名称
                 </el-button>
                 <el-button size="large" plain @click="openSettingsPanel('register')">
-                  打开统一设置
+                  详细设置
                 </el-button>
                 <el-button type="success" plain @click="saveWorkspaceSettings">
                   保存当前设置
@@ -255,7 +1028,7 @@
 	            <div class="plan-card-head">
 	              <div>
 	                <strong>批量导入账号清单</strong>
-	                <div class="stage-subtitle">支持 CSV / Excel / JSON；按账号顺序覆盖当前计划，fresh cloud 下会自动把账号总量扩到导入行数。</div>
+	                <div class="stage-subtitle">支持 CSV / Excel / JSON；按账号顺序覆盖当前计划，备份坑位模式会按导入行数自动补足波次数。</div>
 	              </div>
 	              <div class="toolbar-actions">
 	                <el-button size="small" @click="downloadAccountTemplate('xlsx')">下载 XLSX 模板</el-button>
@@ -293,11 +1066,11 @@
                 <el-tag type="info">{{ filteredAccountPlans.length }}</el-tag>
               </div>
 
-              <div class="account-browser-search">
+                  <div class="account-browser-search">
                 <el-input
                   v-model="accountBrowserSearch"
                   clearable
-                  placeholder="搜索账号序号 / 波次 / 席位 / 昵称"
+                  placeholder="搜索账号序号 / 波次 / 席位 / 名称"
                 />
               </div>
 
@@ -388,7 +1161,7 @@
                 <el-tab-pane label="资料联动" name="profile">
                   <div class="plan-subcard account-editor-pane">
                   <div class="plan-card-head">
-                    <strong>头像 / 昵称</strong>
+                    <strong>随机头像 / 名称</strong>
                     <div class="toolbar-actions toolbar-actions--section">
                       <el-switch v-model="activeAccountPlan.profile.enabled" />
                       <el-button size="small" plain @click="applyDefaultProfileToPlan(activeAccountPlan)">套默认</el-button>
@@ -429,15 +1202,15 @@
                         </div>
                       </div>
                       <div class="toggle-grid persona-mode-grid field-span-2">
-                        <label><el-switch v-model="activeAccountPlan.profile.auto_nickname" /> 自动生成昵称</label>
-                        <label><el-switch v-model="activeAccountPlan.profile.auto_avatar" /> 自动生成头像</label>
+                        <label><el-switch v-model="activeAccountPlan.profile.auto_nickname" /> 随机名称</label>
+                        <label><el-switch v-model="activeAccountPlan.profile.auto_avatar" /> 随机头像</label>
                       </div>
                       <div class="field-stack field-span-2">
-                        <div class="mini-field-label">昵称</div>
+                        <div class="mini-field-label">名称</div>
                         <el-input
                           v-model="activeAccountPlan.profile.nickname"
                           :disabled="activeAccountPlan.profile.auto_nickname"
-                          :placeholder="activeAccountPlan.profile.auto_nickname ? '当前账号会自动生成昵称' : '手动输入这个账号的昵称'"
+                          :placeholder="activeAccountPlan.profile.auto_nickname ? '当前账号会随机生成名称' : '手动输入这个账号的名称'"
                           clearable
                         />
                       </div>
@@ -650,6 +1423,7 @@
                       <label><el-switch v-model="activeAccountPlan.nurture.browse_only" /> {{ isMixedFirstNurturePlan(activeAccountPlan.nurture) ? '指定段只浏览' : '随机养号（只浏览）' }}</label>
                       <label><el-switch v-model="activeAccountPlan.nurture.like" :disabled="activeAccountPlan.nurture.browse_only" /> 点赞</label>
                       <label><el-switch v-model="activeAccountPlan.nurture.collect" :disabled="activeAccountPlan.nurture.browse_only" /> 收藏</label>
+                      <label><el-switch v-model="activeAccountPlan.nurture.follow_author" :disabled="activeAccountPlan.nurture.browse_only" /> 关注作者</label>
                       <label><el-switch v-model="activeAccountPlan.nurture.fail_pipeline_on_error" /> 养号失败即失败</label>
                     </div>
                     <div class="inline-field-group">
@@ -685,7 +1459,7 @@
 	              </el-tabs>
 	            </div>
 	          </div>
-	          <el-empty v-else :description="workflowMode === 'fresh_cloud' ? '请先在资源区选择导入席位，系统会自动生成账号清单。' : '请先在资源区选择设备，系统会自动生成账号清单。'" :image-size="60" />
+	          <el-empty v-else :description="workflowMode === 'fresh_cloud' ? '请先在资源区选择备份坑位，系统会自动生成账号清单。' : '请先在资源区选择设备，系统会自动生成账号清单。'" :image-size="60" />
 
           </div>
         </section>
@@ -723,7 +1497,7 @@
             <article class="launch-summary-card launch-summary-card--primary">
               <span>批次范围</span>
               <strong>{{ workflowModeLabel }}</strong>
-              <p>{{ workflowMode === 'fresh_cloud' ? `${selectedTargetIndexes.length} 个席位 · ${plannedAccountCount} 个账号 · ${plannedWaveCount} 波自动排产` : `${selectedDevices.length} 台设备 · ${accountPlans.length} 个账号计划` }}</p>
+              <p>{{ launchRangeSummary }}</p>
             </article>
             <article class="launch-summary-card">
               <span>注册与接码</span>
@@ -732,7 +1506,7 @@
             </article>
             <article class="launch-summary-card">
               <span>执行策略</span>
-              <strong>并发 {{ registerConfig.concurrent }} / 重试 {{ registerConfig.retry_times }}</strong>
+              <strong>并发 {{ resolveEffectiveRegisterConcurrent() }} / 重试 {{ registerConfig.retry_times }}</strong>
               <p>{{ registerConfig.non_interactive ? '后台非交互执行' : '允许人工介入' }} · 预计 {{ estimatedMinutes }} 分钟</p>
             </article>
             <article class="launch-summary-card">
@@ -749,7 +1523,7 @@
                 <div class="stage-subtitle">把关键风险点收成 5 个检查项，确保启动前一眼看清。</div>
               </div>
               <div class="toolbar-actions">
-                <el-tag type="info">{{ launchTargetCount }} 个启动目标</el-tag>
+                <el-tag type="info">{{ launchTargetCountLabel }}</el-tag>
                 <el-tag type="success">{{ accountPlans.length }} 个账号计划</el-tag>
               </div>
             </div>
@@ -757,7 +1531,7 @@
             <div class="launch-readiness-grid">
               <div class="check-item launch-check-item">
                 <strong>设备检查</strong>
-                <span>{{ workflowMode === 'fresh_cloud' ? `已选 ${selectedTargetIndexes.length} 个席位，启动时会自动导入并等待 ready。` : `已选 ${selectedDevices.length} 台，在线可启动 ${selectableDeviceCount} 台。` }}</span>
+                <span>{{ workflowMode === 'fresh_cloud' ? `已选 ${selectedTargetIndexes.length} 个备份坑位，启动时直接使用对应坑位注册。` : `已选 ${selectedDevices.length} 台，在线可启动 ${selectableDeviceCount} 台。` }}</span>
               </div>
               <div class="check-item launch-check-item">
                 <strong>验证码检查</strong>
@@ -783,7 +1557,7 @@
       </div>
     </el-card>
 
-    <el-card class="panel-card history-panel">
+    <el-card v-if="showAdvancedWorkspace" class="panel-card history-panel">
       <template #header>
         <div class="section-block-head">
           <div>
@@ -855,7 +1629,7 @@
       </div>
     </el-card>
 
-    <el-card v-if="currentTask" class="panel-card progress-panel">
+    <el-card v-if="showAdvancedWorkspace && currentTask" class="panel-card progress-panel">
       <template #header>
         <div class="toolbar-row">
           <div>
@@ -963,7 +1737,8 @@
           <div v-for="row in failedTaskDetails" :key="`failed-${row.device_id}`" class="failure-feedback-card">
             <div class="failure-feedback-head">
               <div>
-                <strong>{{ row.device_name }}</strong>
+                <strong>{{ formatTaskDeviceTitle(row) }}</strong>
+                <div class="hint">{{ formatTaskDeviceSubtitle(row) }}</div>
                 <div class="hint">失败阶段：{{ formatStageLabel(row.failure_stage || row.current_stage) }}</div>
                 <div class="failure-feedback-meta">
                   <el-tag v-if="resolveFailureCategory(row)" size="small" :type="getFailureCategoryType(resolveFailureCategory(row))">
@@ -1011,7 +1786,7 @@
               <el-option
                 v-for="row in currentTaskDetails"
                 :key="row.device_id"
-                :label="`${row.device_name} · ${getTaskStatusText(row.status)}`"
+                :label="`${formatTaskDeviceTitle(row)} · ${getTaskStatusText(row.status)}`"
                 :value="row.device_id"
               />
             </el-select>
@@ -1028,7 +1803,8 @@
           <div class="live-progress-card">
             <div class="live-card-meta">
               <div>
-                <strong>{{ liveFocusDevice?.device_name || '等待选择设备' }}</strong>
+                <strong>{{ liveFocusDevice ? formatTaskDeviceTitle(liveFocusDevice) : '等待选择设备' }}</strong>
+                <div v-if="liveFocusDevice" class="hint">{{ formatTaskDeviceSubtitle(liveFocusDevice) }}</div>
                 <div class="hint">当前步骤：{{ formatStageLabel(liveFocusDevice?.current_stage) }}</div>
               </div>
               <div class="toolbar-actions">
@@ -1130,10 +1906,17 @@
 	          </div>
 	        </div>
         <el-table :data="filteredCurrentTaskDetails" size="small" class="register-table">
-          <el-table-column prop="device_name" label="设备名称" min-width="160" />
-          <el-table-column label="波次/席位" min-width="120">
+          <el-table-column label="设备" min-width="190" show-overflow-tooltip>
             <template #default="{ row }">
-              <span v-if="row.target_index">{{ `第 ${row.wave_index || 1} 波 · 席位 ${row.target_index}` }}</span>
+              <div class="result-device-cell">
+                <strong>{{ formatTaskDeviceTitle(row) }}</strong>
+                <span>{{ formatTaskDeviceSubtitle(row) }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="波次/坑位" min-width="120">
+            <template #default="{ row }">
+              <span v-if="row.target_index">{{ `第 ${row.wave_index || 1} 波 · 坑位 ${row.target_index}` }}</span>
               <span v-else class="muted-inline">--</span>
             </template>
           </el-table-column>
@@ -1164,8 +1947,8 @@
           <el-table-column label="昵称 / 小红书号" min-width="180" show-overflow-tooltip>
             <template #default="{ row }">
               <div class="result-identity-cell">
-                <strong>{{ row.nickname || '--' }}</strong>
-                <span>{{ row.xhs_user_id || '--' }}</span>
+                <strong>{{ row.display_name || row.nickname || '--' }}</strong>
+                <span>{{ row.xhs_user_id || row.phone || '--' }}</span>
               </div>
             </template>
           </el-table-column>
@@ -1260,16 +2043,17 @@
             <div class="settings-tab-pane">
               <div class="section-block-head">
                 <div>
-                  <div class="aside-section-title">新机默认设置</div>
-                  <div class="stage-subtitle">这些参数用于新建云机 / 导入 / 复制；设备侧“一键新机”是在原云机里执行的，不是这里的新建云机。</div>
+                  <div class="aside-section-title">备份坑位设置</div>
+                  <div class="stage-subtitle">默认使用固定备份坑位注册；这里保留新建/导入参数，方便特殊批次切换。</div>
                 </div>
                 <div class="toolbar-actions">
                   <el-button size="small" @click="resetFreshCloudConfig">恢复默认</el-button>
                 </div>
               </div>
               <el-form :model="freshCloudConfig" label-position="top" class="config-form config-form--settings">
-                <el-form-item label="新机模式">
+                <el-form-item label="坑位模式">
                   <el-select v-model="freshCloudConfig.fresh_cloud_mode" class="field-full">
+                    <el-option label="existing_backup_slot（固定备份坑位）" value="existing_backup_slot" />
                     <el-option label="create（新建云机）" value="create" />
                     <el-option label="import（完整备份导入）" value="import" />
                     <el-option label="copy（复制母体）" value="copy" />
@@ -1449,7 +2233,7 @@
                         <el-option label="BenFuIP（奔富）" value="benfuip" />
                         <el-option label="CanghaiIP（沧海）" value="canghaiip" />
                       </el-select>
-                      <div class="hint">当前批次用哪家代理从这里切；如果后台已经写好奔富账号，切到 BenFuIP 后可以直接开跑。</div>
+                      <div class="hint">正式固定流程默认走 BenFuIP；只有明确需要兼容旧批次时才切到沧海。</div>
                     </div>
                   </el-form-item>
 
@@ -1499,15 +2283,59 @@
                       </div>
                     </el-form-item>
 
+                    <el-form-item label="换线模式">
+                      <div class="field-stack">
+                        <el-radio-group v-model="registerConfig.benfuip_city_mode">
+                          <el-radio-button label="random">随机</el-radio-button>
+                          <el-radio-button label="region_random">按省随机</el-radio-button>
+                          <el-radio-button label="specified">指定城市</el-radio-button>
+                        </el-radio-group>
+                        <div class="hint">默认随机；“按省随机”只在你已收集到的省内 cityid 中随机；“指定城市”会自动带上对应 cityid。</div>
+                      </div>
+                    </el-form-item>
+
+                    <el-form-item v-if="registerConfig.benfuip_city_mode === 'specified'" label="奔富城市">
+                      <div class="field-stack">
+                        <div class="toolbar-actions toolbar-actions--dense">
+                          <el-button plain @click="refreshBenfuCityCatalog" :loading="benfuCityCatalogLoading">刷新城市库</el-button>
+                          <span class="hint">{{ benfuCityCatalog.length ? `已加载 ${benfuCityCatalog.length} 个城市` : '还没有城市缓存，先点刷新' }}</span>
+                        </div>
+                        <el-select
+                          v-model="registerConfig.benfuip_selected_cityid"
+                          filterable
+                          clearable
+                          class="field-full"
+                          placeholder="选择奔富城市"
+                        >
+                          <el-option
+                            v-for="item in benfuCityCatalogOptions"
+                            :key="`benfu-city-${item.cityid}`"
+                            :label="item.grouped_label"
+                            :value="item.cityid"
+                          />
+                        </el-select>
+                        <div class="hint">选择后会自动写入换线 cityid；不选时仍可手填 cityid。</div>
+                      </div>
+                    </el-form-item>
+
+                    <el-form-item v-if="registerConfig.benfuip_city_mode === 'region_random'" label="省内候选">
+                      <div class="field-stack">
+                        <div class="toolbar-actions toolbar-actions--dense">
+                          <el-button plain @click="refreshBenfuCityCatalog" :loading="benfuCityCatalogLoading">刷新城市库</el-button>
+                          <span class="hint">{{ benfuRegionCitySummary || '当前省份还没有已缓存的城市，系统会先随机换线并自动补库' }}</span>
+                        </div>
+                      </div>
+                    </el-form-item>
+
                     <el-form-item label="换线 CityID">
                       <div class="field-stack">
                         <el-input-number v-model="registerConfig.benfuip_change_cityid" :min="-999" :max="999999" />
-                        <div class="hint">可留空；常用值是 `0` 随机、`-999` 同城切换。</div>
+                        <div class="hint">常用值：`0` 随机、`-999` 同城切换；指定城市模式下会自动带入。</div>
                       </div>
                     </el-form-item>
                   </template>
 
-                  <el-form-item label="代理地区（默认江浙沪随机）" class="settings-span-2">
+                    <el-form-item label="代理地区（可留空）" class="settings-span-2">
                     <div class="field-stack">
                       <el-select
                         v-model="registerConfig.proxy_target_region"
@@ -1518,11 +2346,11 @@
                         collapse-tags
                         collapse-tags-tooltip
                         class="field-full"
-                        placeholder="可多选；留空会自动回退到江浙沪"
+                        placeholder="可多选；留空就是完全随机"
                       >
                         <el-option v-for="region in proxyRegionOptions" :key="`proxy-region-${region}`" :label="region" :value="region" />
                       </el-select>
-                      <div class="hint">注册前会从这里随机抽一个省份/地域去换 IP；现在默认是江苏 / 浙江 / 上海随机。</div>
+                      <div class="hint">留空就是完全随机；如果你选了省，系统会按省随机。</div>
                     </div>
                   </el-form-item>
 
@@ -1559,8 +2387,13 @@
                     </div>
                   </el-form-item>
 
-                  <el-form-item label="并发数" class="settings-span-2">
+                  <el-form-item :label="workflowMode === 'fresh_cloud' ? '实际并发' : '并发'" class="settings-span-2">
+                    <template v-if="workflowMode === 'fresh_cloud'">
+                      <div class="readonly-metric">并发由选中坑位自动决定：{{ resolveEffectiveRegisterConcurrent() }}</div>
+                      <div class="hint">备份坑位模式会按选中坑位数运行；未选坑位时默认按注册数量挑空闲坑位。这里不需要手动调并发。</div>
+                    </template>
                     <el-slider
+                      v-else
                       v-model="registerConfig.concurrent"
                       :min="1"
                       :max="20"
@@ -1568,6 +2401,7 @@
                       show-input
                       class="field-full"
                     />
+                    <div v-if="workflowMode !== 'fresh_cloud'" class="hint">复用已有设备时会按这里的并发上限启动。</div>
                   </el-form-item>
 
                   <el-form-item label="重试次数">
@@ -1605,13 +2439,13 @@
               </div>
               <div class="plan-card settings-template-card">
                 <div class="plan-card-head">
-                  <strong>默认昵称 / 头像</strong>
+                  <strong>默认随机头像 / 名称</strong>
                   <el-switch v-model="batchDefaults.post_register_profile.enabled" />
                 </div>
                 <div class="plan-field-grid">
                   <div class="toggle-grid persona-mode-grid">
-                    <label><el-switch v-model="batchDefaults.post_register_profile.auto_nickname" /> 自动生成昵称</label>
-                    <label><el-switch v-model="batchDefaults.post_register_profile.auto_avatar" /> 自动生成头像</label>
+                    <label><el-switch v-model="batchDefaults.post_register_profile.auto_nickname" /> 随机名称</label>
+                    <label><el-switch v-model="batchDefaults.post_register_profile.auto_avatar" /> 随机头像</label>
                   </div>
                   <div class="field-stack settings-span-2">
                     <div class="mini-field-label">默认头像预览 / 上传</div>
@@ -1621,8 +2455,8 @@
                         <span v-else>默</span>
                       </div>
                       <div class="profile-avatar-copy">
-                        <strong>{{ batchDefaults.post_register_profile.nickname || '默认昵称会在这里显示' }}</strong>
-                        <span>自动生成关闭后，可以直接上传默认头像或输入默认昵称。</span>
+                        <strong>{{ batchDefaults.post_register_profile.nickname || batchDefaults.post_register_profile.display_name || '默认名称会在这里显示' }}</strong>
+                        <span>自动生成关闭后，可以直接上传默认头像或输入默认名称。</span>
                       </div>
                       <div class="profile-avatar-actions">
                         <el-upload
@@ -1647,11 +2481,11 @@
                     </div>
                   </div>
                   <div class="field-stack settings-span-2">
-                    <div class="mini-field-label">默认昵称</div>
+                    <div class="mini-field-label">默认名称</div>
                     <el-input
                       v-model="batchDefaults.post_register_profile.nickname"
                       :disabled="batchDefaults.post_register_profile.auto_nickname"
-                      :placeholder="batchDefaults.post_register_profile.auto_nickname ? '已开启自动生成昵称' : '手动输入默认昵称'"
+                      :placeholder="batchDefaults.post_register_profile.auto_nickname ? '已开启随机名称' : '手动输入默认名称'"
                       clearable
                     />
                   </div>
@@ -1676,14 +2510,14 @@
                         v-model="batchDefaults.post_register_profile.avatar_path"
                         @input="handleProfileAvatarPathInput(batchDefaults.post_register_profile)"
                         :disabled="batchDefaults.post_register_profile.auto_avatar"
-                        :placeholder="batchDefaults.post_register_profile.auto_avatar ? '已开启自动生成头像' : '服务器绝对路径，例如 /data/uploads/avatar/a01.jpg'"
+                        :placeholder="batchDefaults.post_register_profile.auto_avatar ? '已开启随机头像' : '服务器绝对路径，例如 /data/uploads/avatar/a01.jpg'"
                         clearable
                       />
-                      <el-input v-model="batchDefaults.post_register_profile.remote_album_dir" placeholder="如 /sdcard/DCIM/Camera" clearable />
+                      <el-input v-model="batchDefaults.post_register_profile.remote_album_dir" placeholder="如 /sdcard/DCIM/CodexProfile" clearable />
                     </div>
                   </div>
                   <div class="toggle-pair">
-                    <label><el-switch v-model="batchDefaults.post_register_profile.skip_avatar" /> 只改昵称</label>
+                    <label><el-switch v-model="batchDefaults.post_register_profile.skip_avatar" /> 只改名称</label>
                     <label><el-switch v-model="batchDefaults.post_register_profile.skip_nickname" /> 只改头像</label>
                     <label><el-switch v-model="batchDefaults.post_register_profile.fail_pipeline_on_error" /> 资料失败即失败</label>
                   </div>
@@ -1787,11 +2621,11 @@
                     <div class="inline-field-group">
                       <div class="field-stack">
                         <div class="mini-field-label">相册目录</div>
-                        <el-input v-model="batchDefaults.post_register_publish.remote_album_dir" placeholder="如 /sdcard/DCIM/CodexPub" clearable />
+                        <el-input v-model="batchDefaults.post_register_publish.remote_album_dir" placeholder="如 /sdcard/DCIM/Camera" clearable />
                       </div>
                       <div class="field-stack">
                         <div class="mini-field-label">相册名</div>
-                        <el-input v-model="batchDefaults.post_register_publish.album_name" placeholder="如 CodexPub" clearable />
+                        <el-input v-model="batchDefaults.post_register_publish.album_name" placeholder="如 Camera" clearable />
                       </div>
                     </div>
                     <div class="inline-field-group">
@@ -1935,6 +2769,7 @@
                   <label><el-switch v-model="batchDefaults.post_register_nurture.browse_only" /> {{ isMixedFirstNurturePlan(batchDefaults.post_register_nurture) ? '指定段只浏览' : '随机养号（只浏览）' }}</label>
                   <label><el-switch v-model="batchDefaults.post_register_nurture.like" :disabled="batchDefaults.post_register_nurture.browse_only" /> 点赞</label>
                   <label><el-switch v-model="batchDefaults.post_register_nurture.collect" :disabled="batchDefaults.post_register_nurture.browse_only" /> 收藏</label>
+                  <label><el-switch v-model="batchDefaults.post_register_nurture.follow_author" :disabled="batchDefaults.post_register_nurture.browse_only" /> 关注作者</label>
                   <label><el-switch v-model="batchDefaults.post_register_nurture.fail_pipeline_on_error" /> 养号失败即失败</label>
                 </div>
                 <div class="inline-field-group">
@@ -2050,6 +2885,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import axios from 'axios'
 import {
   fetchDeviceInventory,
+  formatBusinessDisplayNameOrFallback,
   formatDateTime,
   getDeviceStatusMeta
 } from '../data/controlCenter'
@@ -2067,6 +2903,26 @@ import { loadXlsx } from '../composables/useLazyXlsx'
 
 const route = useRoute()
 const router = useRouter()
+
+const normalizeBenfuCityCatalog = (items = []) => {
+  if (!Array.isArray(items)) return []
+  return items
+    .map((item) => {
+      const cityid = Number(item?.cityid)
+      if (!Number.isFinite(cityid) || cityid <= 0) return null
+      const cityname = String(item?.cityname || '').trim()
+      const region = String(item?.provider_region || '').trim()
+      const cityLabel = String(item?.provider_city_label || '').trim()
+      return {
+        cityid,
+        cityname,
+        provider_region: region,
+        provider_city_label: cityLabel,
+        display_label: [cityLabel || cityname, region].filter(Boolean).join(' / ') + ` · ${cityid}`,
+      }
+    })
+    .filter(Boolean)
+}
 
 const fallbackFlowSteps = [
   { key: 'connect_device', title: '连接云机设备', progress: 5, description: '连接 ADB / uiautomator2，确认设备在线。' },
@@ -2263,8 +3119,8 @@ const createEmptyPublishPlan = () => ({
   cover_asset: null,
   image_assets: [],
   timeout_seconds: null,
-  remote_album_dir: '',
-  album_name: '',
+  remote_album_dir: '/sdcard/DCIM/Camera',
+  album_name: 'Camera',
   fail_pipeline_on_error: false
 })
 
@@ -2281,8 +3137,8 @@ const createEmptyNurturePlan = () => ({
   proxy_provider: 'benfuip',
   benfuip_proxy_type: 'socks5',
   benfuip_ipids: [],
-  benfuip_live_exchange: false,
-  benfuip_change_cityid: null,
+  benfuip_live_exchange: true,
+  benfuip_change_cityid: 0,
   random_search_keywords_text: '',
   execution_strategy: 'single',
   targeted_task_limit: 2,
@@ -2300,6 +3156,7 @@ const createEmptyNurturePlan = () => ({
   max_consecutive_failures: 0,
   like: true,
   collect: true,
+  follow_author: true,
   browse_only: false,
   browse_entry_mode: 'search',
   comment_pool_text: '',
@@ -2326,17 +3183,18 @@ const createRecommendedFirstNurturePlan = () => ({
   max_comments: 1
 })
 
-const createFreshCloudConfig = (targetIndexes = [1, 2, 3, 4, 5, 6, 7]) => ({
-  target_indexes: getPreferredTargetIndexes(targetIndexes),
-  fresh_cloud_mode: 'create',
+const createFreshCloudConfig = (targetIndexes = []) => ({
+  target_indexes: [...targetIndexes].map(item => Number(item)).filter(item => Number.isFinite(item) && item > 0),
+  fresh_cloud_mode: 'existing_backup_slot',
+  slot_bindings: [],
   template_cloud_name: '',
   template_backup_file: '',
   fresh_create_image: '',
   fresh_create_dns: '',
   local_model: '',
   cloud_name_prefix: 'xhs-reg',
-  fresh_cloud_prepare_concurrency: 2,
-  fresh_cloud_import_concurrency: 2,
+  fresh_cloud_prepare_concurrency: 1,
+  fresh_cloud_import_concurrency: 1,
   fresh_cloud_import_attempts: 3,
   fresh_cloud_import_retry_delay_seconds: 5,
   cleanup_stale_unregistered_clouds_before_import: true,
@@ -2407,13 +3265,42 @@ const createAccountPlan = ({ device = null, targetIndex = null, waveIndex = 1, a
   device_group_name: workflowMode === 'existing_devices' ? (device?.group_name || '') : '',
   device_name: workflowMode === 'existing_devices'
     ? (device?.device_name || '')
-    : `导入席位 ${targetIndex} · 第 ${waveIndex} 波 · 账号 ${accountIndex}`,
+    : (targetIndex ? `备份坑位 ${targetIndex} · 第 ${waveIndex} 波 · 账号 ${accountIndex}` : `自动空闲坑位 · 账号 ${accountIndex}`),
   profile: createEmptyProfilePlan(),
   nurture: createEmptyNurturePlan(),
   publish: createEmptyPublishPlan()
 })
 
 const clonePlan = (value) => JSON.parse(JSON.stringify(value))
+
+const ensurePlanSection = (plan, key, factory) => {
+  if (!plan || !key || typeof factory !== 'function') return null
+  if (!plan[key] || typeof plan[key] !== 'object') {
+    plan[key] = factory()
+  }
+  return plan[key]
+}
+
+const syncBatchPlanEnabled = (defaultKey, planKey, factory, enabled) => {
+  const nextEnabled = !!enabled
+  if (batchDefaults.value?.[defaultKey]) {
+    batchDefaults.value[defaultKey].enabled = nextEnabled
+  }
+  accountPlans.value.forEach((plan) => {
+    const section = ensurePlanSection(plan, planKey, factory)
+    if (section) section.enabled = nextEnabled
+  })
+}
+
+const syncBatchProfileField = (field, value) => {
+  if (batchDefaults.value?.post_register_profile) {
+    batchDefaults.value.post_register_profile[field] = value
+  }
+  accountPlans.value.forEach((plan) => {
+    const profile = ensurePlanSection(plan, 'profile', createEmptyProfilePlan)
+    if (profile) profile[field] = value
+  })
+}
 
 const normalizeCategoryValues = (value = []) => {
   const bucket = Array.isArray(value) ? value : String(value || '').split(/[\n,，]+/)
@@ -2734,6 +3621,7 @@ const serializeProfilePlan = (plan) => {
   })
   if (!plan.auto_nickname && String(plan.nickname || '').trim()) payload.nickname = String(plan.nickname).trim()
   if (!plan.auto_avatar && String(plan.avatar_path || '').trim()) payload.avatar_path = String(plan.avatar_path).trim()
+  if (String(plan.generated_avatar_meta?.avatar_key || '').trim()) payload.avatar_key = String(plan.generated_avatar_meta.avatar_key).trim()
   if (plan.skip_avatar) payload.skip_avatar = true
   if (plan.skip_nickname) payload.skip_nickname = true
   if (plan.fail_pipeline_on_error) payload.fail_pipeline_on_error = true
@@ -2758,9 +3646,11 @@ const serializePublishPlan = (plan) => {
   if (!plan) return null
   const payload = {}
   if (plan.enabled) payload.enabled = true
-  ;['title', 'body', 'remote_album_dir', 'album_name'].forEach((key) => {
+  ;['title', 'body'].forEach((key) => {
     if (String(plan[key] || '').trim()) payload[key] = String(plan[key]).trim()
   })
+  payload.remote_album_dir = String(plan.remote_album_dir || '/sdcard/DCIM/Camera').trim()
+  payload.album_name = String(plan.album_name || 'Camera').trim()
   const coverAssetPath = String(plan.cover_asset?.absolute_path || '').trim()
   const manualCoverPath = String(plan.cover_image || '').trim()
   if (manualCoverPath) {
@@ -2935,9 +3825,11 @@ const serializeNurturePlan = (plan) => {
     payload.browse_entry_mode = homeFeedBrowseMode ? 'home_feed' : 'search'
     payload.like = false
     payload.collect = false
+    payload.follow_author = false
   } else {
     if (plan.like === false) payload.like = false
     if (plan.collect === false) payload.collect = false
+    payload.follow_author = plan.follow_author !== false
     const commentPool = normalizeTextList(plan.comment_pool_text)
     if (commentPool.length) payload.comment_pool = commentPool
     if (typeof plan.max_comments === 'number' && Number.isFinite(plan.max_comments)) payload.max_comments = plan.max_comments
@@ -2948,7 +3840,17 @@ const serializeNurturePlan = (plan) => {
     payload.benfuip_ipids = normalizeTextList(plan.benfuip_ipids)
   }
   if (plan.benfuip_live_exchange) payload.benfuip_live_exchange = true
-  if (typeof plan.benfuip_change_cityid === 'number' && Number.isFinite(plan.benfuip_change_cityid)) {
+  if (plan.benfuip_city_mode === 'random') {
+    payload.benfuip_change_cityid = 0
+  } else if (plan.benfuip_city_mode === 'region_random') {
+    const regions = normalizeTextList(plan.proxy_target_region)
+    const regionBucket = regions.flatMap((region) => benfuCityCatalogByRegion.value[region] || [])
+    payload.benfuip_change_cityid = regionBucket.length
+      ? regionBucket[Math.floor(Math.random() * regionBucket.length)].cityid
+      : 0
+  } else if (typeof plan.benfuip_selected_cityid === 'number' && Number.isFinite(plan.benfuip_selected_cityid)) {
+    payload.benfuip_change_cityid = plan.benfuip_selected_cityid
+  } else if (typeof plan.benfuip_change_cityid === 'number' && Number.isFinite(plan.benfuip_change_cityid)) {
     payload.benfuip_change_cityid = plan.benfuip_change_cityid
   }
   if (plan.fail_pipeline_on_error) payload.fail_pipeline_on_error = true
@@ -3188,13 +4090,14 @@ const parseImportedAccountFile = async (file) => {
   return records
 }
 
-const DEFAULT_TARGET_INDEX = 7
+const DEFAULT_TARGET_INDEX = null
 const getPreferredTargetIndexes = (options = [], fallback = DEFAULT_TARGET_INDEX) => {
   const normalized = Array.isArray(options)
     ? options.map(item => Number(item)).filter(item => Number.isFinite(item) && item > 0)
     : []
-  if (normalized.includes(fallback)) return [fallback]
-  return normalized.length ? [normalized[0]] : [fallback]
+  const normalizedFallback = Number(fallback)
+  if (Number.isFinite(normalizedFallback) && normalized.includes(normalizedFallback)) return [normalizedFallback]
+  return normalized.length ? [normalized[0]] : []
 }
 
 const isSubmitting = ref(false)
@@ -3207,9 +4110,9 @@ const loadingDevices = ref(false)
 const flowSteps = ref([...fallbackFlowSteps])
 const workflowMode = ref('fresh_cloud')
 const batchBootstrap = ref(null)
-const targetSlotOptions = ref([1, 2, 3, 4, 5, 6, 7])
-const selectedTargetIndexes = ref(getPreferredTargetIndexes([1, 2, 3, 4, 5, 6, 7]))
-const batchScalePresets = [10, 20, 100]
+const targetSlotOptions = ref([])
+const selectedTargetIndexes = ref([])
+const batchScalePresets = [1, 2, 5]
 const projectAccountCount = ref(1)
 const accountPlanViewMode = ref('first_wave')
 const registerCategoryMode = ref('slot')
@@ -3224,9 +4127,9 @@ const deviceGroupFilter = ref('')
 const deviceStatusFilter = ref('')
 const batchDefaults = ref(createBatchDefaults())
 const accountPlans = ref([])
-const freshCloudConfig = ref(createFreshCloudConfig([1, 2, 3, 4, 5, 6, 7]))
-const defaultProxyTargetRegions = ['江苏省', '浙江省', '上海市']
-const proxyRegionOptions = [...defaultProxyTargetRegions]
+const freshCloudConfig = ref(createFreshCloudConfig([]))
+const defaultProxyTargetRegions = []
+const proxyRegionOptions = ['江苏省', '浙江省', '上海市']
 const proxyCitySuggestions = ['苏州市', '南京市', '无锡市', '常州市', '杭州市', '宁波市', '温州市', '嘉兴市', '绍兴市', '上海市']
 const createRegisterConfig = () => ({
   registration_script: 'optimized',
@@ -3246,7 +4149,7 @@ const createRegisterConfig = () => ({
   captcha_upstream_model_candidates: 'gpt-5.4-mini,gpt-5.4',
   captcha_upstream_attempts: 2,
   non_interactive: true,
-  concurrent: 2,
+  concurrent: 1,
   retry_times: 1,
   device_attempt_timeout_seconds: 2100,
   device_no_feedback_timeout_seconds: 420,
@@ -3254,7 +4157,7 @@ const createRegisterConfig = () => ({
   resume_enabled: true,
   assign_proxy_before_register: true,
   proxy_provider: 'benfuip',
-  proxy_target_region: [...defaultProxyTargetRegions],
+  proxy_target_region: [],
   proxy_target_city: [],
   proxy_exclude_historical_used_ips: true,
   canghaiip_bandwidth_priority: [300, 200, 100],
@@ -3263,8 +4166,10 @@ const createRegisterConfig = () => ({
   benfuip_apikey: '',
   benfuip_proxy_type: 'socks5',
   benfuip_ipids: [],
-  benfuip_live_exchange: false,
-  benfuip_change_cityid: null,
+  benfuip_live_exchange: true,
+  benfuip_city_mode: 'random',
+  benfuip_selected_cityid: null,
+  benfuip_change_cityid: 0,
   proxy_selection_attempts: 2,
   proxy_speedtest_retry_limit: 1,
 })
@@ -3276,10 +4181,12 @@ const sanitizeRegisterConfig = (config = {}) => {
   }
   next.proxy_target_region = normalizeTextList(next.proxy_target_region)
   if (!next.proxy_target_region.length) {
-    next.proxy_target_region = [...defaultProxyTargetRegions]
+    next.proxy_target_region = []
   }
   next.proxy_target_city = normalizeTextList(next.proxy_target_city)
   next.benfuip_ipids = normalizeTextList(next.benfuip_ipids)
+  next.benfuip_city_mode = ['specified', 'region_random'].includes(next.benfuip_city_mode) ? next.benfuip_city_mode : 'random'
+  next.benfuip_selected_cityid = typeof next.benfuip_selected_cityid === 'number' ? next.benfuip_selected_cityid : null
   next.proxy_exclude_historical_used_ips = true
   return next
 }
@@ -3288,6 +4195,52 @@ const registerConfig = ref(sanitizeRegisterConfig())
 const captchaAiTestLoading = ref(false)
 const captchaAiSaveLoading = ref(false)
 const captchaAiTestResult = ref(null)
+const benfuCityCatalogLoading = ref(false)
+const benfuCityCatalog = ref([])
+const compactConsoleTab = ref('basic')
+const showAdvancedWorkspace = ref(false)
+
+const benfuCityCatalogByRegion = computed(() => {
+  const grouped = {}
+  for (const item of benfuCityCatalog.value) {
+    const region = String(item?.provider_region || '未分组').trim() || '未分组'
+    if (!grouped[region]) grouped[region] = []
+    grouped[region].push(item)
+  }
+  return grouped
+})
+
+const benfuRegionCitySummary = computed(() => {
+  const regions = normalizeTextList(registerConfig.value.proxy_target_region)
+  if (!regions.length) return ''
+  const labels = []
+  for (const region of regions) {
+    const bucket = benfuCityCatalogByRegion.value[region] || []
+    if (bucket.length) {
+      labels.push(`${region}：${bucket.map((item) => item.provider_city_label || item.cityname).join(' / ')}`)
+    }
+  }
+  return labels.join('；')
+})
+
+const benfuCityCatalogGroups = computed(() => {
+  const groups = []
+  const grouped = benfuCityCatalogByRegion.value
+  for (const region of Object.keys(grouped).sort()) {
+    groups.push({
+      region,
+      items: [...grouped[region]].sort((a, b) => a.cityid - b.cityid)
+    })
+  }
+  return groups
+})
+
+const benfuCityCatalogOptions = computed(() => benfuCityCatalogGroups.value.flatMap((group) => (
+  group.items.map((item) => ({
+    ...item,
+    grouped_label: `${group.region} / ${item.provider_city_label || item.cityname} · ${item.cityid}`,
+  }))
+)))
 
 const recentTasks = ref([])
 const recentTasksLoading = ref(false)
@@ -3418,35 +4371,38 @@ const successfulTaskDetails = computed(() => currentTaskDetails.value.filter((it
 const publishedTaskDetails = computed(() => currentTaskDetails.value.filter((item) => !!String(item.published_link || '').trim()))
 
 const resolveEffectiveRegisterConcurrent = () => {
-  const targetCount = workflowMode.value === 'fresh_cloud' ? selectedTargetIndexes.value.length : selectedDevices.value.length
+  const targetCount = workflowMode.value === 'fresh_cloud'
+    ? (selectedTargetIndexes.value.length || plannedAccountCount.value)
+    : selectedDevices.value.length
   const configured = Math.max(1, Number(registerConfig.value.concurrent || 1))
   if (targetCount <= 1) return 1
   if (configured > 1) return Math.min(configured, targetCount)
-  return Math.min(targetCount, 2)
+  return targetCount
 }
 
 const resolveEffectiveFreshCloudPrepareConcurrency = () => {
-  const targetCount = selectedTargetIndexes.value.length
+  const targetCount = selectedTargetIndexes.value.length || plannedAccountCount.value
   const configured = Math.max(1, Number(freshCloudConfig.value.fresh_cloud_prepare_concurrency || 1))
   if (targetCount <= 1) return 1
   if (configured > 1) return Math.min(configured, targetCount)
-  return Math.min(targetCount, 2)
+  return targetCount
+}
+
+const resolveEffectiveFreshCloudImportConcurrency = () => {
+  const targetCount = selectedTargetIndexes.value.length || plannedAccountCount.value
+  const configured = Math.max(1, Number(freshCloudConfig.value.fresh_cloud_import_concurrency || 1))
+  if (targetCount <= 1) return 1
+  if (configured > 1) return Math.min(configured, targetCount)
+  return targetCount
 }
 
 const normalizeFreshCloudConcurrencyConfig = () => {
   if (workflowMode.value !== 'fresh_cloud') return
-  const targetCount = selectedTargetIndexes.value.length
-  if (targetCount <= 1) return
-  const safeParallel = Math.min(targetCount, 2)
-  if (Number(registerConfig.value.concurrent || 1) <= 1) {
-    registerConfig.value.concurrent = safeParallel
-  }
-  if (Number(freshCloudConfig.value.fresh_cloud_prepare_concurrency || 1) <= 1) {
-    freshCloudConfig.value.fresh_cloud_prepare_concurrency = safeParallel
-  }
-  if (Number(freshCloudConfig.value.fresh_cloud_import_concurrency || 1) <= 1) {
-    freshCloudConfig.value.fresh_cloud_import_concurrency = safeParallel
-  }
+  const targetCount = selectedTargetIndexes.value.length || plannedAccountCount.value
+  const safeParallel = Math.max(1, targetCount || 1)
+  registerConfig.value.concurrent = safeParallel
+  freshCloudConfig.value.fresh_cloud_prepare_concurrency = safeParallel
+  freshCloudConfig.value.fresh_cloud_import_concurrency = safeParallel
 }
 const filteredCurrentTaskDetails = computed(() => {
   if (detailStatusFilter.value === 'failed') return failedTaskDetails.value
@@ -3511,7 +4467,8 @@ const workspaceBackendState = computed(() => {
 const plannedAccountCount = computed(() => {
   if (workflowMode.value !== 'fresh_cloud') return accountPlans.value.length
   const slotCount = Math.max(selectedTargetIndexes.value.length, 1)
-  return Math.max(Number(projectAccountCount.value || 0), slotCount)
+  const perSlotCount = Math.max(1, Number(projectAccountCount.value || 1))
+  return slotCount * perSlotCount
 })
 const plannedWaveCount = computed(() => {
   if (workflowMode.value !== 'fresh_cloud') return 1
@@ -3551,7 +4508,7 @@ const filteredAccountPlans = computed(() => {
       plan?.device_name,
       plan?.device_group_name,
       plan?.device_id,
-      plan?.target_index ? `席位 ${plan.target_index}` : '',
+      plan?.target_index ? `坑位 ${plan.target_index}` : '',
       plan?.wave_index ? `第 ${plan.wave_index} 波` : '',
       plan?.account_index ? `账号 ${plan.account_index}` : '',
     ]
@@ -3570,28 +4527,85 @@ const accountBrowserFilterOptions = computed(() => {
     { key: 'nurture', label: '养号', count: plans.filter((plan) => !!getEffectiveNurturePlan(plan)).length },
   ]
 })
-const launchTargetCount = computed(() => workflowMode.value === 'fresh_cloud' ? selectedTargetIndexes.value.length : selectedDevices.value.length)
-const workflowModeLabel = computed(() => workflowMode.value === 'fresh_cloud' ? '导入新云机' : '复用已有设备')
+const launchTargetCount = computed(() => {
+  if (workflowMode.value !== 'fresh_cloud') return selectedDevices.value.length
+  return selectedTargetIndexes.value.length || plannedAccountCount.value
+})
+const workflowModeLabel = computed(() => workflowMode.value === 'fresh_cloud' ? '备份坑位注册' : '复用已有设备')
+const launchTargetCountLabel = computed(() => (
+  workflowMode.value === 'fresh_cloud' && !selectedTargetIndexes.value.length
+    ? `${launchTargetCount.value} 个自动目标`
+    : `${launchTargetCount.value} 个启动目标`
+))
+const launchRangeSummary = computed(() => {
+  if (workflowMode.value !== 'fresh_cloud') {
+    return `${selectedDevices.value.length} 台设备 · ${accountPlans.value.length} 个账号计划`
+  }
+  if (!selectedTargetIndexes.value.length) {
+    return `自动空闲坑位 · ${plannedAccountCount.value} 个账号 · ${plannedWaveCount.value} 波自动排产`
+  }
+  return `${selectedTargetIndexes.value.length} 个坑位 · ${plannedAccountCount.value} 个账号 · ${plannedWaveCount.value} 波自动排产`
+})
 const workflowSummaryLabel = computed(() => {
   if (workflowMode.value === 'fresh_cloud') {
-    return `导入 ${selectedTargetIndexes.value.length} 个席位，自动拆成 ${plannedWaveCount.value} 波`
+    if (!selectedTargetIndexes.value.length) return `自动选择空闲坑位，预计 ${plannedAccountCount.value} 个账号`
+    return `使用 ${selectedTargetIndexes.value.length} 个备份坑位，自动拆成 ${plannedWaveCount.value} 波`
   }
   return `复用 ${selectedDevices.value.length} 台设备`
 })
+const slotBindingsByTarget = computed(() => {
+  const rows = Array.isArray(freshCloudConfig.value?.slot_bindings)
+    ? freshCloudConfig.value.slot_bindings
+    : []
+  const map = new Map()
+  rows.forEach((item) => {
+    const slot = Number(item?.slot ?? item?.target_index)
+    if (!Number.isFinite(slot) || slot <= 0 || map.has(slot)) return
+    map.set(slot, item)
+  })
+  return map
+})
+const isTargetSlotUnavailable = (slot) => {
+  const binding = slotBindingsByTarget.value.get(Number(slot)) || {}
+  return Boolean(binding.needs_order_id || binding.register_available === false)
+}
+const formatTargetSlotOption = (slot) => {
+  const normalizedSlot = Number(slot)
+  const binding = slotBindingsByTarget.value.get(normalizedSlot) || {}
+  const host = String(binding.host_ip || binding.device_ip || '').trim()
+  const localIndex = Number(binding.local_index || binding.index_num || 0)
+  const unavailable = binding.needs_order_id || binding.register_available === false
+  const suffix = unavailable ? ' · 未绑IP' : ''
+  if (host && localIndex > 0) return `${host} · 坑位 ${localIndex}${suffix}`
+  if (host) return `${host} · #${normalizedSlot}${suffix}`
+  return `坑位 ${normalizedSlot}`
+}
+const formatTargetSlotCompact = (slot) => {
+  const normalizedSlot = Number(slot)
+  const binding = slotBindingsByTarget.value.get(normalizedSlot) || {}
+  const host = String(binding.host_ip || binding.device_ip || '').trim()
+  const localIndex = Number(binding.local_index || binding.index_num || 0)
+  const hostTail = host.split('.').slice(-1)[0] || host
+  const unavailable = binding.needs_order_id || binding.register_available === false
+  if (hostTail && localIndex > 0) return `${hostTail}-${localIndex}${unavailable ? '(未绑)' : ''}`
+  return `#${normalizedSlot}`
+}
 const registerCategorySuggestions = computed(() => normalizeCategoryValues(registerCustomCategories.value))
 const canPrepareTargets = computed(() => {
-  if (workflowMode.value === 'fresh_cloud') return selectedTargetIndexes.value.length > 0
+  if (workflowMode.value === 'fresh_cloud') return plannedAccountCount.value > 0
   return deviceSource.value === 'api' && selectedDevices.value.length > 0
 })
 const canStartBatch = computed(() => workspaceBackendState.value === 'ready' && canPrepareTargets.value && accountPlans.value.length > 0)
 
 const getPlanDisplayTitle = (plan) => {
   if (plan?.target_index) return `账号 ${plan.account_index || '--'}`
+  if (workflowMode.value === 'fresh_cloud') return `账号 ${plan?.account_index || '--'}`
   return String(plan?.device_name || '未命名设备').trim() || '未命名设备'
 }
 
 const getPlanDisplayMeta = (plan) => {
-  if (plan?.target_index) return `第 ${plan.wave_index || 1} 波 · 席位 ${plan.target_index}`
+  if (plan?.target_index) return `第 ${plan.wave_index || 1} 波 · 坑位 ${plan.target_index}`
+  if (workflowMode.value === 'fresh_cloud') return '自动空闲坑位'
   return `设备 ID ${plan?.device_id || '--'}`
 }
 
@@ -3600,7 +4614,7 @@ const getPlanPrimaryCategory = (plan) => {
     return registerCustomCategories.value[0] || ''
   }
   if (workflowMode.value === 'fresh_cloud') {
-    return plan?.target_index ? `席位 ${plan.target_index}` : '未分席位'
+    return plan?.target_index ? `坑位 ${plan.target_index}` : '自动空闲坑位'
   }
   return String(plan?.device_group_name || '').trim() || '复用设备'
 }
@@ -3621,7 +4635,7 @@ const getPlanCategorySummary = (plan) => {
 const getPlanAvatarPreview = (plan) => getProfileAvatarPreview(getEffectiveProfilePlan(plan))
 
 const getPlanAvatarInitial = (plan) => {
-  if (plan?.target_index) return `A${plan.account_index || ''}`.slice(0, 2)
+  if (workflowMode.value === 'fresh_cloud') return `A${plan?.account_index || ''}`.slice(0, 2)
   return String(plan?.device_name || '设').trim().slice(0, 1) || '设'
 }
 
@@ -3684,10 +4698,29 @@ const smsOperatorLabel = computed(() => {
   return selectedSmsOperatorMeta.value?.raw?.operator_label || selectedSmsOperatorMeta.value?.label || registerConfig.value.sms_operator || '自动匹配'
 })
 const captchaSolverLabel = computed(() => ({ openai: 'GPT-5.4 AI 自动处理', jshook: 'jshook 自动处理', manual: 'manual 人工处理' }[registerConfig.value.captcha_solver] || registerConfig.value.captcha_solver))
-const drawerTitle = computed(() => selectedDeviceDetail.value ? `${selectedDeviceDetail.value.device_name} · 注册步骤` : '注册步骤')
+const formatTaskDeviceTitle = (row = {}) => {
+  const host = String(row?.host_ip || row?.ip_address || '').trim()
+  const localIndex = Number(row?.local_target_index || 0)
+  const targetIndex = Number(row?.target_index || 0)
+  if (host && localIndex > 0) return `${host} · 坑位 ${localIndex}`
+  if (host && targetIndex > 0) return `${host} · 坑位 ${targetIndex}`
+  if (targetIndex > 0) return `坑位 ${targetIndex}`
+  return formatBusinessDisplayNameOrFallback(row?.device_name || row?.cloud_name || '', '未命名设备')
+}
+const formatTaskDeviceSubtitle = (row = {}) => {
+  const parts = []
+  const targetIndex = Number(row?.target_index || 0)
+  const apiPort = row?.api_port || row?.port
+  const cloudName = String(row?.cloud_name || row?.device_name || '').trim()
+  if (targetIndex > 0) parts.push(`全局坑位 ${targetIndex}`)
+  if (apiPort) parts.push(`端口 ${apiPort}`)
+  if (cloudName && !/^\d{6,}$/.test(cloudName)) parts.push(cloudName)
+  return parts.join(' · ') || '--'
+}
+const drawerTitle = computed(() => selectedDeviceDetail.value ? `${formatTaskDeviceTitle(selectedDeviceDetail.value)} · 注册步骤` : '注册步骤')
 const savedSettingsLabel = computed(() => lastSavedSettingsAt.value ? `已保存 ${formatDateTime(lastSavedSettingsAt.value)}` : '')
-const importModeLabel = computed(() => ({ create: '新建云机', copy: '复制母体', import: '完整备份导入' }[freshCloudConfig.value.fresh_cloud_mode] || '新建云机'))
-const importSettingsSummary = computed(() => `${importModeLabel.value} · ${freshCloudConfig.value.local_model || '未设机型'} · 并发 ${freshCloudConfig.value.fresh_cloud_prepare_concurrency}/${freshCloudConfig.value.fresh_cloud_import_concurrency}`)
+const importModeLabel = computed(() => ({ existing_backup_slot: '备份坑位', create: '新建云机', copy: '复制母体', import: '完整备份导入' }[freshCloudConfig.value.fresh_cloud_mode] || '备份坑位'))
+const importSettingsSummary = computed(() => `${importModeLabel.value} · ${targetSlotOptions.value.length || 0} 个坑位 · 并发 ${freshCloudConfig.value.fresh_cloud_prepare_concurrency}/${freshCloudConfig.value.fresh_cloud_import_concurrency}`)
 const proxyRegionSummary = computed(() => normalizeTextList(registerConfig.value.proxy_target_region).join('/') || '江浙沪随机')
 const proxyCitySummary = computed(() => normalizeTextList(registerConfig.value.proxy_target_city).join('/') || '省级随机')
 const proxyProviderLabel = computed(() => ({
@@ -3695,9 +4728,151 @@ const proxyProviderLabel = computed(() => ({
   canghaiip: 'CanghaiIP',
 }[registerConfig.value.proxy_provider] || registerConfig.value.proxy_provider || '代理'))
 const registerSettingsSummary = computed(() => `${smsCountryLabel.value} · ${smsPlatformLabel.value}${registerConfig.value.sms_platform === 'fivesim' ? ` · ${smsOperatorLabel.value}` : ''} · ${proxyProviderLabel.value} ${proxyRegionSummary.value}${normalizeTextList(registerConfig.value.proxy_target_city).length ? ` · ${proxyCitySummary.value}` : ''}${registerConfig.value.proxy_exclude_historical_used_ips ? ' · 历史IP去重' : ''} · 并发 ${registerConfig.value.concurrent}`)
+
+watch(() => registerConfig.value.benfuip_city_mode, (mode) => {
+  if (mode === 'random') {
+    registerConfig.value.benfuip_change_cityid = 0
+    registerConfig.value.benfuip_selected_cityid = null
+  } else if (mode === 'region_random') {
+    registerConfig.value.benfuip_change_cityid = null
+    registerConfig.value.benfuip_selected_cityid = null
+  } else if (mode === 'specified' && typeof registerConfig.value.benfuip_selected_cityid === 'number') {
+    registerConfig.value.benfuip_change_cityid = registerConfig.value.benfuip_selected_cityid
+  } else if (mode === 'specified' && !benfuCityCatalog.value.length) {
+    refreshBenfuCityCatalog()
+  }
+})
+
+watch(() => registerConfig.value.benfuip_selected_cityid, (cityid) => {
+  if (registerConfig.value.benfuip_city_mode === 'specified' && typeof cityid === 'number') {
+    registerConfig.value.benfuip_change_cityid = cityid
+  }
+})
 const profileSettingsSummary = computed(() => summarizeProfilePlan({ profile: batchDefaults.value.post_register_profile }))
 const publishSettingsSummary = computed(() => summarizePublishPlan({ publish: batchDefaults.value.post_register_publish }))
 const nurtureSettingsSummary = computed(() => summarizeNurturePlan({ nurture: batchDefaults.value.post_register_nurture }))
+const resourcePoolAvailableCount = computed(() => (
+  workflowMode.value === 'fresh_cloud'
+    ? targetSlotOptions.value.length
+    : selectableDeviceCount.value
+))
+const historicalSuccessRateValue = computed(() => {
+  let successCount = 0
+  let settledCount = 0
+  recentTasks.value.forEach((task) => {
+    const success = Math.max(Number(task?.success_count || 0), 0)
+    const failed = Math.max(Number(task?.failed_count || 0), 0)
+    const settled = success + failed
+    if (!settled) return
+    successCount += success
+    settledCount += settled
+  })
+  if (!settledCount) return null
+  return Number(((successCount / settledCount) * 100).toFixed(1))
+})
+const historicalSuccessRateText = computed(() => historicalSuccessRateValue.value == null ? '--' : `${historicalSuccessRateValue.value}%`)
+const recentSuccessTotal = computed(() => recentTasks.value.reduce((total, task) => total + Math.max(Number(task?.success_count || 0), 0), 0))
+const todayRegisteredCount = computed(() => {
+  const today = new Date().toISOString().slice(0, 10)
+  return recentTasks.value.reduce((total, task) => {
+    const created = String(task?.created_at || '').slice(0, 10)
+    if (created !== today) return total
+    return total + Math.max(Number(task?.success_count || 0), 0)
+  }, 0)
+})
+const activeAutomationCount = computed(() => {
+  let count = 0
+  if (batchRandomIpEnabled.value) count += 1
+  if (profileEnabledCount.value) count += 1
+  if (batchPublishEnabled.value) count += 1
+  if (batchNurtureEnabled.value) count += 1
+  return count
+})
+const batchRandomIpEnabled = computed({
+  get: () => !!registerConfig.value.assign_proxy_before_register,
+  set: (value) => {
+    const nextValue = !!value
+    registerConfig.value.assign_proxy_before_register = nextValue
+    if (nextValue) {
+      if (!String(registerConfig.value.proxy_provider || '').trim()) {
+        registerConfig.value.proxy_provider = 'benfuip'
+      }
+      if (registerConfig.value.proxy_provider === 'benfuip') {
+        registerConfig.value.benfuip_live_exchange = true
+      }
+    }
+  }
+})
+const batchRandomNicknameEnabled = computed({
+  get: () => !!batchDefaults.value.post_register_profile.auto_nickname,
+  set: (value) => {
+    syncBatchProfileField('auto_nickname', !!value)
+  }
+})
+const batchRandomAvatarEnabled = computed({
+  get: () => !!batchDefaults.value.post_register_profile.auto_avatar,
+  set: (value) => {
+    syncBatchProfileField('auto_avatar', !!value)
+  }
+})
+const batchPublishEnabled = computed({
+  get: () => !!batchDefaults.value.post_register_publish.enabled,
+  set: (value) => {
+    syncBatchPlanEnabled('post_register_publish', 'publish', createEmptyPublishPlan, value)
+  }
+})
+const batchNurtureEnabled = computed({
+  get: () => !!batchDefaults.value.post_register_nurture.enabled,
+  set: (value) => {
+    syncBatchPlanEnabled('post_register_nurture', 'nurture', createEmptyNurturePlan, value)
+  }
+})
+const randomIpSummary = computed(() => {
+  if (!batchRandomIpEnabled.value) {
+    return '不在注册前切换代理，沿用当前网络环境。'
+  }
+  const cityText = normalizeTextList(registerConfig.value.proxy_target_city).length ? ` · ${proxyCitySummary.value}` : ''
+  const exchangeText = registerConfig.value.proxy_provider === 'benfuip' && registerConfig.value.benfuip_live_exchange ? ' · 注册前换线' : ''
+  return `${proxyProviderLabel.value} · ${proxyRegionSummary.value}${cityText}${exchangeText}`
+})
+const batchIdentityModeLabel = computed(() => [
+  batchRandomNicknameEnabled.value ? '随机名称' : '固定名称',
+  batchRandomAvatarEnabled.value ? '随机头像' : '固定头像',
+].join(' / '))
+const batchProfileQuickSummary = computed(() => {
+  const profile = batchDefaults.value.post_register_profile
+  const nicknamePart = batchRandomNicknameEnabled.value
+    ? '随机名称'
+    : (String(profile.nickname || '').trim() || '固定名称待填写')
+  const avatarPart = batchRandomAvatarEnabled.value
+    ? '随机头像'
+    : (String(profile.avatar_path || '').trim() ? '固定头像' : '固定头像待上传')
+  const keywordPart = String(profile.keyword_text || '').trim() || '关键词待补充'
+  return `${nicknamePart} · ${avatarPart} · ${keywordPart}`
+})
+const batchPublishQuickSummary = computed(() => {
+  const publish = batchDefaults.value.post_register_publish
+  const hasContent = Boolean(
+    String(publish.title || '').trim() ||
+    String(publish.body || '').trim() ||
+    getPublishAssetCount(publish) ||
+    normalizeTopicTextList(publish.topics_text).length
+  )
+  if (!batchPublishEnabled.value) {
+    return hasContent ? '当前关闭，已保留笔记模板，后续可在详细设置里继续编辑。' : '关闭'
+  }
+  return hasContent ? publishSettingsSummary.value : '已开启，待补充标题、正文或素材。'
+})
+const batchNurtureQuickSummary = computed(() => (
+  batchNurtureEnabled.value
+    ? nurtureSettingsSummary.value
+    : '关闭'
+))
+const launchEstimatedSuccessCount = computed(() => {
+  if (!accountPlans.value.length) return null
+  if (historicalSuccessRateValue.value == null) return null
+  return Math.round(accountPlans.value.length * (historicalSuccessRateValue.value / 100))
+})
 const deviceAttemptTimeoutMinutes = computed({
   get: () => Math.max(10, Math.round(Number(registerConfig.value.device_attempt_timeout_seconds || 2100) / 60)),
   set: (value) => {
@@ -3883,12 +5058,12 @@ const summarizeNurturePlan = (plan) => {
     const randomText = randomKeywordCount ? ` · 随机词池 ${randomKeywordCount} 个` : ''
     const interactionText = effective.browse_only
       ? '指定段只浏览'
-      : `${effective.like === false ? '指定段不赞' : '指定段点赞'} · ${effective.collect === false ? '指定段不藏' : '指定段收藏'}${(effective.comment_pool || []).length ? ' · 指定段评论' : ''}`
+      : `${effective.like === false ? '指定段不赞' : '指定段点赞'} · ${effective.collect === false ? '指定段不藏' : '指定段收藏'} · ${effective.follow_author === false ? '指定段不关注' : '指定段关注'}${(effective.comment_pool || []).length ? ' · 指定段评论' : ''}`
     return `${mixText}${randomText} / ${Number(effective.duration_minutes || 10)} 分钟 / ${interactionText}`
   }
   const interactionText = effective.browse_only
     ? (effective.browse_entry_mode === 'home_feed' ? '主页信息流只浏览' : '搜索流只浏览')
-    : `${effective.like === false ? '不赞' : '点赞'} · ${effective.collect === false ? '不藏' : '收藏'}${(effective.comment_pool || []).length ? ' · 评论' : ''}`
+    : `${effective.like === false ? '不赞' : '点赞'} · ${effective.collect === false ? '不藏' : '收藏'} · ${effective.follow_author === false ? '不关注' : '关注'}${(effective.comment_pool || []).length ? ' · 评论' : ''}`
   const taskText = effective.browse_only && effective.browse_entry_mode === 'home_feed'
     ? '主页信息流'
     : `${taskCount || 0} 组搜索 / ${users} 用户${randomKeywordCount ? ` / ${randomKeywordCount} 个随机词` : ''}`
@@ -3909,7 +5084,7 @@ const getIncompleteNurturePlanLabel = (plan) => {
   if (effective.browse_only && effective.browse_entry_mode === 'home_feed') return ''
   if (searchTasks.length) return ''
   if (randomKeywordCount) return ''
-  return plan?.device_name || plan?.target_index ? `${plan.device_name || `席位 ${plan.target_index}`}` : '默认养号模板'
+  return plan?.device_name || plan?.target_index ? `${plan.device_name || `坑位 ${plan.target_index}`}` : '默认养号模板'
 }
 
 const validateBatchBeforeSubmit = () => {
@@ -3919,10 +5094,6 @@ const validateBatchBeforeSubmit = () => {
   }
   if (workflowMode.value === 'existing_devices' && deviceSource.value !== 'api') {
     ElMessage.error('当前设备列表不是实时接口数据，已阻止任务启动')
-    return false
-  }
-  if (workflowMode.value === 'fresh_cloud' && !selectedTargetIndexes.value.length) {
-    ElMessage.error('请至少选择一个导入席位')
     return false
   }
   if (workflowMode.value === 'existing_devices' && !selectedDevices.value.length) {
@@ -3951,11 +5122,12 @@ const validateBatchBeforeSubmit = () => {
 const syncAccountPlans = () => {
   const previousMap = new Map(accountPlans.value.map(plan => [String(plan.plan_key), plan]))
   const nextPlans = workflowMode.value === 'fresh_cloud'
-    ? (!selectedTargetIndexes.value.length ? [] : Array.from({ length: Math.max(Number(projectAccountCount.value || 0), selectedTargetIndexes.value.length || 1) }, (_, index) => {
+    ? Array.from({ length: plannedAccountCount.value }, (_, index) => {
         const accountIndex = index + 1
-        const slotCount = Math.max(selectedTargetIndexes.value.length, 1)
-        const targetIndex = selectedTargetIndexes.value[index % slotCount]
-        const waveIndex = Math.floor(index / slotCount) + 1
+        const selectedSlotCount = selectedTargetIndexes.value.length
+        const slotCount = Math.max(selectedSlotCount, 1)
+        const targetIndex = selectedSlotCount ? selectedTargetIndexes.value[index % slotCount] : null
+        const waveIndex = selectedSlotCount ? Math.floor(index / slotCount) + 1 : 1
         const planKey = `account-${accountIndex}`
         const previous = previousMap.get(planKey)
         if (!previous) {
@@ -3969,7 +5141,9 @@ const syncAccountPlans = () => {
           target_index: targetIndex,
           device_id: null,
           device_group_name: '',
-          device_name: `导入席位 ${targetIndex} · 第 ${waveIndex} 波 · 账号 ${accountIndex}`,
+          device_name: targetIndex
+            ? `备份坑位 ${targetIndex} · 第 ${waveIndex} 波 · 账号 ${accountIndex}`
+            : `自动空闲坑位 · 账号 ${accountIndex}`,
           profile: {
             ...createEmptyProfilePlan(),
             ...(previous.profile || {})
@@ -3983,7 +5157,7 @@ const syncAccountPlans = () => {
             ...(previous.publish || {})
           }
         }
-      }))
+      })
     : selectedDevices.value.map((device) => {
         const planKey = `device-${device.id}`
         const previous = previousMap.get(planKey)
@@ -4012,7 +5186,7 @@ const syncAccountPlans = () => {
         }
       })
   if (workflowMode.value === 'fresh_cloud') {
-    projectAccountCount.value = Math.max(Number(projectAccountCount.value || 0), selectedTargetIndexes.value.length || 1)
+    projectAccountCount.value = Math.max(1, Number(projectAccountCount.value || 1))
     const recommendedAccountPlanViewMode = getRecommendedAccountPlanViewMode(nextPlans.length)
     if (!accountPlanViewMode.value || (recommendedAccountPlanViewMode === 'all' && accountPlanViewMode.value !== 'all')) {
       accountPlanViewMode.value = recommendedAccountPlanViewMode
@@ -4026,12 +5200,9 @@ const handleWorkflowModeChange = (value) => {
   workflowMode.value = value
   if (workflowMode.value === 'fresh_cloud') {
     selectedDevices.value = []
-    if (!selectedTargetIndexes.value.length) {
-      selectedTargetIndexes.value = getPreferredTargetIndexes(targetSlotOptions.value)
-    }
     freshCloudConfig.value.target_indexes = [...selectedTargetIndexes.value]
-    projectAccountCount.value = Math.max(Number(projectAccountCount.value || 0), selectedTargetIndexes.value.length || 1)
-    accountPlanViewMode.value = getRecommendedAccountPlanViewMode(projectAccountCount.value)
+    projectAccountCount.value = Math.max(1, Number(projectAccountCount.value || 1))
+    accountPlanViewMode.value = getRecommendedAccountPlanViewMode(plannedAccountCount.value)
   } else {
     selectedTargetIndexes.value = []
   }
@@ -4039,22 +5210,28 @@ const handleWorkflowModeChange = (value) => {
 }
 
 const handleTargetIndexesChange = (values) => {
-  selectedTargetIndexes.value = [...values].map(item => Number(item)).filter(Boolean).sort((a, b) => a - b)
+  const nextTargets = []
+  ;[...values].forEach((item) => {
+    const target = Number(item)
+    if (!target || isTargetSlotUnavailable(target) || nextTargets.includes(target)) return
+    nextTargets.push(target)
+  })
+  selectedTargetIndexes.value = nextTargets
   freshCloudConfig.value.target_indexes = [...selectedTargetIndexes.value]
   if (workflowMode.value === 'fresh_cloud') {
-    projectAccountCount.value = Math.max(Number(projectAccountCount.value || 0), selectedTargetIndexes.value.length || 1)
+    projectAccountCount.value = Math.max(1, Number(projectAccountCount.value || 1))
   }
   syncAccountPlans()
 }
 
 const applyBatchScalePreset = (count) => {
-  const normalized = Math.max(Number(count || 0), selectedTargetIndexes.value.length || 1)
+  const normalized = Math.max(1, Number(count || 1))
   projectAccountCount.value = normalized
   syncAccountPlans()
 }
 
 const handleProjectAccountCountChange = (value) => {
-  const normalized = Math.max(Number(value || 0), selectedTargetIndexes.value.length || 1)
+  const normalized = Math.max(1, Number(value || 1))
   projectAccountCount.value = normalized
   syncAccountPlans()
 }
@@ -4067,10 +5244,8 @@ const applyImportedAccountRecords = (records, fileName) => {
   const sourceCount = records.length
   const previousPlanCount = accountPlans.value.length
   if (workflowMode.value === 'fresh_cloud') {
-    if (!selectedTargetIndexes.value.length) {
-      throw new Error('请先在上一步选择导入席位，再导入账号清单')
-    }
-    projectAccountCount.value = Math.max(sourceCount, selectedTargetIndexes.value.length || 1)
+    const slotCount = Math.max(selectedTargetIndexes.value.length || sourceCount || 0, 1)
+    projectAccountCount.value = Math.max(1, Math.ceil(sourceCount / slotCount))
     syncAccountPlans()
   } else if (!accountPlans.value.length) {
     throw new Error('请先在上一步选择设备，再导入账号清单')
@@ -4131,6 +5306,7 @@ const syncWorkspace = async () => {
   refreshingWorkspace.value = true
   try {
     const results = await Promise.allSettled([
+      axios.post('/api/v1/slots/sync').catch(() => null),
       loadDevices(),
       loadRegisterFlow(),
       loadBatchBootstrap(),
@@ -4545,6 +5721,7 @@ const buildFreshCloudPayload = () => {
   if (workflowMode.value !== 'fresh_cloud') return undefined
   const payload = {
     ...freshCloudConfig.value,
+    fresh_cloud_mode: 'existing_backup_slot',
     target_indexes: [...selectedTargetIndexes.value]
   }
   Object.keys(payload).forEach((key) => {
@@ -4623,6 +5800,26 @@ const loadSmsCatalog = async (provider = registerConfig.value.sms_platform, forc
   }
 }
 
+const refreshBenfuCityCatalog = async () => {
+  benfuCityCatalogLoading.value = true
+  try {
+    const response = await axios.post('/api/v1/benfuip/city-catalog/refresh', {
+      api_base_url: registerConfig.value.benfuip_api_base_url || undefined,
+      userid: registerConfig.value.benfuip_userid || undefined,
+      apikey: registerConfig.value.benfuip_apikey || undefined,
+      proxy_type: registerConfig.value.benfuip_proxy_type || 'socks5',
+    })
+    const items = response.data?.data?.items || []
+    benfuCityCatalog.value = normalizeBenfuCityCatalog(items)
+    ElMessage.success(`已刷新奔富城市库，共 ${benfuCityCatalog.value.length} 个城市`)
+  } catch (error) {
+    console.error('刷新奔富城市库失败', error)
+    ElMessage.error(error?.response?.data?.detail || error?.message || '刷新奔富城市库失败')
+  } finally {
+    benfuCityCatalogLoading.value = false
+  }
+}
+
 const loadRegisterFlow = async () => {
   try {
     const response = await axios.get('/api/v1/batch/register/flow')
@@ -4667,7 +5864,7 @@ const applyWorkspaceSettingsPayload = (payload = {}) => {
       ...clonePlan(payload.fresh_cloud),
       target_indexes: [...selectedTargetIndexes.value],
     }
-    projectAccountCount.value = Math.max(Number(projectAccountCount.value || 0), selectedTargetIndexes.value.length || 1)
+    projectAccountCount.value = Math.max(1, Number(projectAccountCount.value || 1))
   }
 
   normalizeFreshCloudConcurrencyConfig()
@@ -4687,6 +5884,7 @@ const saveWorkspaceSettings = () => {
     batch_defaults: clonePlan(batchDefaults.value),
     fresh_cloud: {
       ...clonePlan(freshCloudConfig.value),
+      fresh_cloud_mode: 'existing_backup_slot',
       target_indexes: [...selectedTargetIndexes.value],
     },
   }
@@ -4879,6 +6077,8 @@ const loadBatchBootstrap = async () => {
     }
     if (typeof data.proxy.benfuip_change_cityid === 'number') {
       registerConfig.value.benfuip_change_cityid = data.proxy.benfuip_change_cityid
+      registerConfig.value.benfuip_city_mode = data.proxy.benfuip_change_cityid === 0 ? 'random' : 'specified'
+      registerConfig.value.benfuip_selected_cityid = data.proxy.benfuip_change_cityid > 0 ? data.proxy.benfuip_change_cityid : null
     }
       if (typeof data.proxy.proxy_selection_attempts === 'number') {
         registerConfig.value.proxy_selection_attempts = data.proxy.proxy_selection_attempts
@@ -4913,15 +6113,12 @@ const loadBatchBootstrap = async () => {
     } else {
       await loadSmsCatalog(registerConfig.value.sms_platform)
     }
-    const bootstrapDefaultTargets = Array.isArray(data?.fresh_cloud?.default_target_indexes) && data.fresh_cloud.default_target_indexes.length
-      ? data.fresh_cloud.default_target_indexes
-      : getPreferredTargetIndexes(targetSlotOptions.value, Number(data?.fresh_cloud?.preferred_target_index || DEFAULT_TARGET_INDEX))
-    selectedTargetIndexes.value = getPreferredTargetIndexes(
-      selectedTargetIndexes.value.length ? selectedTargetIndexes.value : bootstrapDefaultTargets,
-      Number(data?.fresh_cloud?.preferred_target_index || DEFAULT_TARGET_INDEX)
-    )
+    const bootstrapDefaultTargets = Array.isArray(data?.fresh_cloud?.default_target_indexes)
+      ? data.fresh_cloud.default_target_indexes.map(item => Number(item)).filter(item => Number.isFinite(item) && item > 0)
+      : []
+    selectedTargetIndexes.value = selectedTargetIndexes.value.length ? [...selectedTargetIndexes.value] : [...bootstrapDefaultTargets]
     freshCloudConfig.value.target_indexes = [...selectedTargetIndexes.value]
-    projectAccountCount.value = Math.max(Number(projectAccountCount.value || 0), selectedTargetIndexes.value.length || 1)
+    projectAccountCount.value = Math.max(1, Number(projectAccountCount.value || 1))
     normalizeFreshCloudConcurrencyConfig()
     registerApiReady.value = true
   } catch (error) {
@@ -5139,6 +6336,9 @@ const exportTaskResults = (scope = 'all') => {
 
   const headers = [
     'device_name',
+    'host_ip',
+    'local_target_index',
+    'port',
     'target_index',
     'wave_index',
     'account_index',
@@ -5211,7 +6411,7 @@ const retrySingleDevice = async (row) => {
   }
   try {
     await ElMessageBox.confirm(
-      `将基于批次 ${currentTask.value.batch_id} 的原始配置，只补跑账号「${row.device_name}」。`,
+      `将基于批次 ${currentTask.value.batch_id} 的原始配置，只补跑账号「${formatBusinessDisplayNameOrFallback(row.device_name, '该账号')}」。`,
       '补跑单个账号',
       {
         type: 'warning',
@@ -5233,7 +6433,7 @@ const retrySingleDevice = async (row) => {
     await loadTaskDetails()
     await loadRecentBatchTasks()
     startMonitoring(currentTask.value.batch_id)
-    ElMessage.success(`已为 ${row.device_name} 创建补跑批次 ${currentTask.value.batch_id}`)
+    ElMessage.success(`已为 ${formatBusinessDisplayNameOrFallback(row.device_name, '该账号')} 创建补跑批次 ${currentTask.value.batch_id}`)
   } catch (error) {
     if (error === 'cancel' || error === 'close') return
     ElMessage.error(`创建单账号补跑批次失败: ${normalizeError(error, '请稍后重试')}`)
@@ -5294,6 +6494,7 @@ const startBatchRegister = async () => {
       ? {
           ...freshCloudPayload,
           fresh_cloud_prepare_concurrency: resolveEffectiveFreshCloudPrepareConcurrency(),
+          fresh_cloud_import_concurrency: resolveEffectiveFreshCloudImportConcurrency(),
         }
       : undefined
     const response = await axios.post('/api/v1/batch/register', {
@@ -5396,12 +6597,11 @@ const resetTask = async () => {
       ? batchBootstrap.value.proxy.benfuip_change_cityid
       : createRegisterConfig().benfuip_change_cityid,
   }
-  selectedTargetIndexes.value = getPreferredTargetIndexes(
-    batchBootstrap.value?.fresh_cloud?.default_target_indexes || targetSlotOptions.value,
-    Number(batchBootstrap.value?.fresh_cloud?.preferred_target_index || DEFAULT_TARGET_INDEX)
-  )
+  selectedTargetIndexes.value = Array.isArray(batchBootstrap.value?.fresh_cloud?.default_target_indexes)
+    ? batchBootstrap.value.fresh_cloud.default_target_indexes.map(item => Number(item)).filter(item => Number.isFinite(item) && item > 0)
+    : []
   freshCloudConfig.value.target_indexes = [...selectedTargetIndexes.value]
-  projectAccountCount.value = Math.max(selectedTargetIndexes.value.length || 1, 1)
+  projectAccountCount.value = 1
   normalizeFreshCloudConcurrencyConfig()
   accountPlans.value = []
   accountPlanViewMode.value = getRecommendedAccountPlanViewMode(projectAccountCount.value)
@@ -5475,6 +6675,764 @@ onUnmounted(() => {
     radial-gradient(circle at 12% 18%, rgba(105, 167, 255, 0.18), transparent 32%),
     radial-gradient(circle at 88% 10%, rgba(36, 193, 167, 0.14), transparent 28%);
   opacity: 0.9;
+}
+
+.register-cockpit {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 28px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  background: linear-gradient(180deg, rgba(248, 250, 255, 0.98), rgba(244, 247, 252, 0.96));
+  box-shadow: 0 20px 44px rgba(12, 34, 53, 0.08);
+}
+
+.register-cockpit__hero {
+  display: grid;
+  grid-template-columns: 220px repeat(6, minmax(0, 1fr));
+  gap: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #13233b, #0f1c30);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.register-cockpit__hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 112px;
+  padding: 16px 18px;
+  justify-content: center;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.register-cockpit__badge {
+  display: inline-flex;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.register-cockpit__hero-copy h2 {
+  margin: 0;
+  color: #f8fbff;
+  font-size: 28px;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.register-cockpit__hero-copy p {
+  margin: 0;
+  color: rgba(226, 232, 240, 0.76);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.register-cockpit__stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0;
+  min-width: 0;
+}
+
+.register-cockpit__stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 112px;
+  padding: 16px 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+}
+
+.register-cockpit__stat span,
+.register-cockpit__resource-cell span,
+.register-cockpit__chain-head span,
+.register-launch-pad__head span,
+.register-launch-pad__metric span,
+.register-launch-pad__row span,
+.register-launch-pad__check span,
+.register-cockpit__mode-card span,
+.register-cockpit__field-label {
+  color: #7487a4;
+  font-size: 12px;
+}
+
+.register-cockpit__stat strong {
+  color: #f8fbff;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.register-cockpit__stat small,
+.register-cockpit__resource-cell small,
+.register-cockpit__mode-card p,
+.register-cockpit__resource-copy p,
+.register-cockpit__section-head p,
+.register-cockpit__chain-card p,
+.register-detail-banner p {
+  color: #617391;
+  font-size: 13px;
+  line-height: 1.72;
+}
+
+.register-cockpit__stat small {
+  color: rgba(226, 232, 240, 0.62);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.register-cockpit__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) 370px;
+  gap: 14px;
+}
+
+.register-cockpit__workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.register-cockpit__panel,
+.register-cockpit__detail-strip,
+.register-detail-banner {
+  padding: 16px 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.register-cockpit__section-head,
+.register-detail-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.register-cockpit__section-head strong,
+.register-cockpit__resource-copy strong,
+.register-cockpit__detail-strip strong,
+.register-detail-banner strong {
+  color: #16233b;
+  font-size: 18px;
+}
+
+.register-cockpit__section-head p,
+.register-cockpit__resource-copy p,
+.register-cockpit__detail-strip p,
+.register-detail-banner p {
+  margin: 6px 0 0;
+}
+
+.register-cockpit__section-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.register-cockpit__mode-grid,
+.register-cockpit__chain-grid,
+.register-cockpit__resource-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.register-cockpit__mode-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 18px;
+}
+
+.register-cockpit__mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(246, 249, 255, 0.92));
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.register-cockpit__mode-card strong {
+  color: #15243b;
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.register-cockpit__mode-card:hover,
+.register-cockpit__mode-card.is-active {
+  transform: translateY(-1px);
+  border-color: rgba(37, 99, 235, 0.38);
+  box-shadow: 0 16px 30px rgba(37, 99, 235, 0.12);
+}
+
+.register-cockpit__resource-bar,
+.register-cockpit__toggle-row,
+.register-cockpit__chain-head,
+.register-launch-pad__metrics,
+.register-launch-pad__checks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.register-cockpit__resource-bar {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: rgba(237, 242, 250, 0.88);
+}
+
+.register-cockpit__field-block {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.register-cockpit__slot-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.register-cockpit__slot-selector :deep(.el-checkbox-button__inner) {
+  min-width: 92px;
+  border-radius: 16px !important;
+  border: 1px solid rgba(12, 34, 53, 0.08) !important;
+  box-shadow: none !important;
+}
+
+.register-cockpit__resource-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 16px;
+}
+
+.register-cockpit__resource-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  background: rgba(248, 250, 254, 0.96);
+}
+
+.register-cockpit__resource-cell strong,
+.register-cockpit__chain-head strong,
+.register-launch-pad__head strong,
+.register-launch-pad__metric strong,
+.register-launch-pad__row strong,
+.register-launch-pad__check strong {
+  color: #17263f;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.register-cockpit__chain-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 18px;
+}
+
+.register-cockpit__chain-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 24px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  background: rgba(249, 251, 255, 0.98);
+}
+
+.register-cockpit__chain-card--solid {
+  background: linear-gradient(135deg, rgba(32, 82, 255, 0.06), rgba(113, 184, 255, 0.08));
+}
+
+.register-cockpit__chain-card--wide {
+  grid-column: span 2;
+}
+
+.register-cockpit__chain-head em {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: #44546f;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.register-cockpit__chain-card p {
+  margin: 0;
+}
+
+.register-cockpit__chain-meta {
+  color: #43546f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.register-cockpit__toggle-row {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.register-cockpit__toggle-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(12, 34, 53, 0.05);
+  color: #26364f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.register-cockpit__chain-actions {
+  margin-top: auto;
+}
+
+.register-cockpit__detail-strip {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.register-cockpit__panel--console {
+  gap: 16px;
+}
+
+.register-cockpit__tabs {
+  margin-top: 16px;
+}
+
+.register-cockpit__tabs :deep(.el-tabs__header) {
+  margin: 0 0 14px;
+}
+
+.register-cockpit__tabs :deep(.el-tabs__nav-wrap::after) {
+  background: rgba(12, 34, 53, 0.08);
+}
+
+.register-cockpit__form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.register-cockpit__field-span-2 {
+  grid-column: span 2;
+}
+
+.register-cockpit__switch-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.register-cockpit__switch-cluster label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(12, 34, 53, 0.04);
+  color: #2d3a51;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.register-cockpit__inline-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(12, 34, 53, 0.04);
+  color: #617391;
+  font-size: 13px;
+}
+
+.register-cockpit__support-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.register-cockpit__support-card {
+  padding: 16px 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  background: rgba(248, 250, 254, 0.94);
+}
+
+.register-cockpit__summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.register-cockpit__summary-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.register-cockpit__summary-row span,
+.register-cockpit__quantity-row span {
+  color: #7487a4;
+  font-size: 12px;
+}
+
+.register-cockpit__summary-row strong,
+.register-cockpit__quantity-row strong {
+  color: #16233b;
+  font-size: 15px;
+}
+
+.register-cockpit__summary-row small {
+  grid-column: 2;
+  color: #617391;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.register-cockpit__quantity-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.register-cockpit__quantity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(12, 34, 53, 0.08);
+}
+
+.register-cockpit__quantity-row:last-child {
+  border-bottom: none;
+}
+
+.register-cockpit__quantity-value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 120px;
+}
+
+.register-cockpit__quantity-value strong {
+  font-size: 18px;
+  color: #16233b;
+}
+
+.register-cockpit__panel--compact-ops {
+  gap: 16px;
+}
+
+.register-cockpit__ops-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.register-cockpit__ops-card {
+  padding: 16px 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  background: rgba(248, 250, 254, 0.94);
+}
+
+.register-cockpit__task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.register-cockpit__task-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(12, 34, 53, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+  text-align: left;
+  cursor: pointer;
+}
+
+.register-cockpit__task-item.is-active {
+  border-color: rgba(37, 99, 235, 0.34);
+  box-shadow: 0 10px 20px rgba(37, 99, 235, 0.08);
+}
+
+.register-cockpit__task-head,
+.register-cockpit__current-task-head,
+.register-cockpit__current-task-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.register-cockpit__task-head strong,
+.register-cockpit__current-task-head strong {
+  color: #16233b;
+  font-size: 14px;
+}
+
+.register-cockpit__task-meta,
+.register-cockpit__current-task-head p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+  color: #617391;
+  font-size: 12px;
+}
+
+.register-cockpit__current-task {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.register-cockpit__task-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.register-cockpit__task-stats div {
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(12, 34, 53, 0.08);
+}
+
+.register-cockpit__task-stats span {
+  color: #7487a4;
+  font-size: 12px;
+}
+
+.register-cockpit__task-stats strong {
+  display: block;
+  margin-top: 6px;
+  color: #16233b;
+  font-size: 20px;
+}
+
+.register-launch-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 22px;
+  border-radius: 32px;
+  background:
+    radial-gradient(circle at 88% 14%, rgba(90, 120, 255, 0.22), transparent 26%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(22, 31, 55, 0.98));
+  color: #fff;
+  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.24);
+}
+
+.register-launch-pad__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.register-launch-pad__head span {
+  color: rgba(255, 211, 77, 0.92);
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+.register-launch-pad__head strong {
+  color: #fff;
+  font-size: 20px;
+}
+
+.register-launch-pad__metrics {
+  gap: 12px;
+}
+
+.register-launch-pad__metric {
+  flex: 1 1 0;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.register-launch-pad__metric strong {
+  display: block;
+  margin-top: 8px;
+  color: #60a5fa;
+  font-size: 34px;
+  letter-spacing: -0.04em;
+}
+
+.register-launch-pad__list,
+.register-launch-pad__checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.register-launch-pad__row,
+.register-launch-pad__check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.register-launch-pad__row strong,
+.register-launch-pad__check strong {
+  color: #f8fbff;
+  font-size: 15px;
+}
+
+.register-launch-pad__check {
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.register-launch-pad__check.is-on strong {
+  color: #34d399;
+}
+
+.register-launch-pad__button {
+  margin-top: 4px;
+  height: 50px;
+  border-radius: 18px;
+}
+
+.register-launch-pad__secondary {
+  margin-top: -6px;
+  border-radius: 16px;
+}
+
+.register-launch-pad__hint {
+  margin: 0;
+  color: rgba(226, 232, 240, 0.72);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.register-detail-banner {
+  align-items: center;
+}
+
+.register-detail-banner p {
+  margin: 6px 0 0;
+}
+
+@media (max-width: 1280px) {
+  .register-cockpit__hero,
+  .register-cockpit__layout,
+  .register-cockpit__detail-strip,
+  .register-detail-banner {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+
+  .register-cockpit__stats,
+  .register-cockpit__resource-grid,
+  .register-cockpit__mode-grid,
+  .register-cockpit__chain-grid,
+  .register-cockpit__support-grid,
+  .register-cockpit__form-grid,
+  .register-cockpit__ops-grid,
+  .register-cockpit__task-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .register-cockpit__chain-card--wide {
+    grid-column: span 1;
+  }
+
+  .register-cockpit__field-span-2 {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 820px) {
+  .register-cockpit {
+    padding: 16px;
+    border-radius: 24px;
+  }
+
+  .register-cockpit__hero-copy h2 {
+    font-size: 32px;
+  }
+
+  .register-cockpit__stats {
+    min-width: 0;
+  }
+
+  .register-cockpit__resource-bar,
+  .register-cockpit__toggle-row,
+  .register-launch-pad__metrics,
+  .register-cockpit__detail-strip,
+  .register-detail-banner,
+  .register-cockpit__inline-action,
+  .register-cockpit__switch-cluster,
+  .register-cockpit__current-task-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .register-cockpit__summary-row {
+    grid-template-columns: 1fr;
+  }
+
+  .register-cockpit__summary-row small {
+    grid-column: auto;
+  }
 }
 
 .register-hero-shell {
@@ -7295,6 +9253,18 @@ onUnmounted(() => {
 .hint {
   color: var(--text-subtle);
   font-size: 12px;
+}
+
+.readonly-metric {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(12, 34, 53, 0.06);
+  color: #17263f;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .summary-descriptions {

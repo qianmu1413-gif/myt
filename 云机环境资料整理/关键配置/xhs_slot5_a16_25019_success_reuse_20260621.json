@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "purpose": "slot5_a16_25019_user_confirmed_xhs_success_reuse_chain",
+  "fixed_at": "2026-06-21T02:30:00+08:00",
+  "source": "user_confirmed_success_with_capture_and_backup",
+  "default_for_future_publish": false,
+  "host_api_url": "http://192.168.2.125:8000",
+  "cloud": {
+    "host": "192.168.2.125",
+    "slot": 5,
+    "instance": "codex-a16-25019-best-slot5-005101",
+    "status_after_backup": "exited",
+    "android_type": "V3",
+    "android_version": "16",
+    "model_path": "25019PNF3C_16",
+    "model": "25019PNF3C",
+    "image": "docker.cnb.cool/myt.vbb/xiaohongshu:selfbuilt-a16-xhs-pass-base-25019-20260613",
+    "runtime_ip_when_running": "10.6.157.5",
+    "adb": "192.168.2.125:30400",
+    "device_api": "http://192.168.2.125:30401",
+    "stream_port": 30403,
+    "display": {
+      "width": 1080,
+      "height": 2340,
+      "dpi": 480,
+      "fps": 24
+    }
+  },
+  "xhs": {
+    "package": "com.xingin.xhs",
+    "version_name": "9.33.4",
+    "version_code": 9334801,
+    "account_display": "小红薯6A3771E6 / 95884211757",
+    "owner_name": "小红薯6A3771E6",
+    "owner_red_id": "95884211757",
+    "owner_user_id": "6a36d431000000000d034c00"
+  },
+  "app_state_backup": {
+    "archive": "/Users/qian/Downloads/魔云腾/run-logs/xhs-app-backups/slot5_after_success_20260621_021820/小红薯6A3771E6-95884211757-xhs-app-20260621_021929.tar.gz",
+    "manifest": "/Users/qian/Downloads/魔云腾/run-logs/xhs-app-backups/slot5_after_success_20260621_021820/小红薯6A3771E6-95884211757-xhs-app-20260621_021929.manifest.json",
+    "summary": "/Users/qian/Downloads/魔云腾/run-logs/xhs-app-backups/slot5_after_success_20260621_021820/backup_summary.json",
+    "source_snapshot_sidecar": "/Users/qian/Downloads/魔云腾/run-logs/xhs-app-backups/slot5_after_success_20260621_021820/codex-a16-25019-best-slot5-005101-xhs-app-20260621_021929-source-snapshot-xhs-sidecar.zip",
+    "size_bytes": 2787903,
+    "sha256": "a553eea3f109406c2e8e6c2b819087f8f2dce87511cf5829a8189c5eddb55620",
+    "file_entry_count": 352,
+    "archive_valid": true,
+    "strict_clone_ready": false,
+    "strict_clone_missing": [
+      "proxy.ip",
+      "proxy.port"
+    ],
+    "note": "Use as app/account-state backup. Source cloud has no host-level proxy configured, so app-only restore should use --no-strict-clone and a matching A16/25019/XHS 9.33.4 environment."
+  },
+  "cloud_backup": {
+    "archive": "/Users/qian/Downloads/魔云腾/run-logs/cloud-backups/slot5-a16-25019-success-20260621/all_clouds_20260621_022200/codex-a16-25019-best-slot5-005101-2026062102-MBgZO2.tar.gz",
+    "manifest": "/Users/qian/Downloads/魔云腾/run-logs/cloud-backups/slot5-a16-25019-success-20260621/all_clouds_20260621_022200/manifest.json",
+    "size_bytes": 6160019124,
+    "sha256": "bd9ca1a34c185e9389e835ff90662bfccd8b416df5efd44682992827322c7f26",
+    "tar_entry_count": 1204,
+    "preferred_reuse": true,
+    "note": "Preferred reuse path because it preserves the complete cloud-phone data/image/profile state."
+  },
+  "evidence": {
+    "summary": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot5_a16_direct_user_test_20260621_015139_summary.md",
+    "capture_dir": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot5_a16_direct_user_test_20260621_015139_20260621_015139",
+    "publish_window_analysis": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot5_a16_direct_user_test_20260621_015139_analysis/analysis_summary.json",
+    "baseline_analysis": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot5_a16_direct_user_test_20260621_015139_baseline_analysis/analysis_summary.json",
+    "precheck": "/Users/qian/Downloads/魔云腾/run-logs/xhs-env-deep-preflight/slot5_a16_direct_test_precheck_20260621_015058.json",
+    "post_success_preflight": "/Users/qian/Downloads/魔云腾/run-logs/xhs-env-deep-preflight/slot5_a16_after_success_20260621_020122.json",
+    "post_backup_reconfirm": "/Users/qian/Downloads/魔云腾/run-logs/xhs-env-deep-preflight/slot5_a16_after_backup_reconfirm_20260621_0228.json"
+  },
+  "acceptance": {
+    "result": "success_confirmed_by_user",
+    "modelportrait": {
+      "score": 786,
+      "level": "best"
+    },
+    "hard_network_markers": {
+      "198.18.0.0/15": 0,
+      "10.8.0.1": 0,
+      "dot_853": 0
+    },
+    "publish_domains_present": {
+      "upload.rnote.com": 5,
+      "mediacloud.xiaohongshu.com": 9,
+      "modelportrait.xiaohongshu.com": 1,
+      "s4.xiaohongshu.com": 82
+    },
+    "jpush_easy_message": {
+      "7004": 0,
+      "5226": 0,
+      "19000": "context_only_nonfatal"
+    },
+    "ui_proof": [
+      "NoteDetailActivity reached",
+      "visible profile matched backup owner"
+    ]
+  },
+  "known_caveats": [
+    "A16 strict reusable deep gate is not fully green; this is a real successful chain, not a perfect reusable base.",
+    "Post-success location was not Suzhou: about 38.564615,120.313767.",
+    "The source cloud has no host-level proxy configured; live_proxy_profile.status is 未启动.",
+    "App-only backup is non-strict clone because proxy.ip/proxy.port are intentionally absent.",
+    "Post-success XHS publish residue and push component overrides were still present in preflight, although pcap had 5226=0 and 7004=0."
+  ],
+  "reuse_priority": [
+    "Import cloud_backup to a target slot and validate.",
+    "Use app_state_backup only for account-state migration into a matching already-prepared environment.",
+    "If reusing the original source cloud directly, keep it single-online and stop it again after use."
+  ]
+}

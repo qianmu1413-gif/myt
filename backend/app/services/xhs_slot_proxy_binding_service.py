@@ -20,6 +20,21 @@ class XHSSlotProxyBindingService:
     CHECKPOINT_DIR = PROJECT_ROOT / 'run-logs' / 'checkpoints'
     CONFIG_DIR = PROJECT_ROOT / 'configs'
     SCHEDULER_DIR = PROJECT_ROOT / 'run-logs' / 'scheduler'
+    RETIRED_BENFU_ORDER_IDS = {
+        3172200,
+        3174297,
+        3174298,
+        3174299,
+        3174300,
+        3174301,
+        3174302,
+        3271066,
+        3283372,
+        3285141,
+        3285142,
+        3285143,
+        3352244,
+    }
 
     @staticmethod
     def _normalize_slot(value: Any) -> Optional[int]:
@@ -36,6 +51,24 @@ class XHSSlotProxyBindingService:
         except Exception:
             return None
         return order_id if order_id > 0 else None
+
+    @classmethod
+    def is_retired_benfu_order_id(cls, value: Any) -> bool:
+        order_id = cls._normalize_order_id(value)
+        return bool(order_id and order_id in cls.RETIRED_BENFU_ORDER_IDS)
+
+    @classmethod
+    def _is_historical_local_config_path(cls, path: Path) -> bool:
+        name = path.name
+        lowered = name.lower()
+        return (
+            '.before_' in lowered
+            or lowered.startswith('_tmp')
+            or lowered.startswith('tmp_')
+            or '_tmp_' in lowered
+            or '_test' in lowered
+            or 'actual_' in lowered
+        )
 
     @staticmethod
     def _extract_slot_index(item: Dict[str, Any]) -> Optional[int]:
@@ -435,6 +468,8 @@ class XHSSlotProxyBindingService:
                     )
                     if order_id is None:
                         continue
+                    if cls.is_retired_benfu_order_id(order_id):
+                        continue
                     result[slot_index] = {
                         'slot': slot_index,
                         'order_id': order_id,
@@ -480,6 +515,8 @@ class XHSSlotProxyBindingService:
                     order_id = cls._normalize_order_id(raw_order_id)
                     if slot_index is None or order_id is None:
                         continue
+                    if cls.is_retired_benfu_order_id(order_id):
+                        continue
                     result[slot_index] = {
                         'slot': slot_index,
                         'order_id': order_id,
@@ -489,15 +526,56 @@ class XHSSlotProxyBindingService:
                 for item in container:
                     if not isinstance(item, dict):
                         continue
+                    if item.get('enabled') is False or item.get('disabled') is True:
+                        continue
                     slot_index = cls._normalize_slot(item.get('slot'))
                     order_id = cls._normalize_order_id(item.get('order_id'))
                     if slot_index is None or order_id is None:
+                        continue
+                    if cls.is_retired_benfu_order_id(order_id):
                         continue
                     result[slot_index] = {
                         'slot': slot_index,
                         'order_id': order_id,
                         'source': source,
                     }
+        return result
+
+    @classmethod
+    def _load_slot_order_bindings_from_active_register_config(
+        cls,
+        slot_indexes: Iterable[Any],
+    ) -> Dict[int, Dict[str, Any]]:
+        normalized_slots = {
+            slot_index
+            for slot_index in (cls._normalize_slot(item) for item in slot_indexes)
+            if slot_index is not None
+        }
+        if not normalized_slots:
+            return {}
+        try:
+            from app.services.register_slot_binding_service import collect_register_slot_bindings
+        except Exception:
+            return {}
+
+        result: Dict[int, Dict[str, Any]] = {}
+        try:
+            bindings = collect_register_slot_bindings()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning('读取当前注册坑位订单绑定失败: {}', exc)
+            return {}
+        for binding in bindings:
+            if not isinstance(binding, dict):
+                continue
+            slot_index = cls._normalize_slot(binding.get('slot'))
+            order_id = cls._normalize_order_id(binding.get('order_id'))
+            if slot_index is None or slot_index not in normalized_slots or order_id is None:
+                continue
+            row = dict(binding)
+            row['slot'] = slot_index
+            row['order_id'] = order_id
+            row['source'] = 'active_register_slot_binding'
+            result[slot_index] = row
         return result
 
     @classmethod
@@ -547,19 +625,21 @@ class XHSSlotProxyBindingService:
             for row in list(payload.get('slots') or []):
                 if not isinstance(row, dict):
                     continue
-                slot_index = cls._normalize_slot(row.get('slot'))
-                if slot_index is None or slot_index not in normalized_slots or slot_index in result:
-                    continue
-                order_id = (
-                    cls._normalize_order_id(row.get('configured_order_id'))
-                    or cls._normalize_order_id(row.get('leased_order_id'))
-                    or cls._normalize_order_id(row.get('order_id'))
-                )
-                if order_id is None:
-                    continue
-                result[slot_index] = {
-                    'slot': slot_index,
-                    'order_id': order_id,
+            slot_index = cls._normalize_slot(row.get('slot'))
+            if slot_index is None or slot_index not in normalized_slots or slot_index in result:
+                continue
+            order_id = (
+                cls._normalize_order_id(row.get('configured_order_id'))
+                or cls._normalize_order_id(row.get('leased_order_id'))
+                or cls._normalize_order_id(row.get('order_id'))
+            )
+            if order_id is None:
+                continue
+            if cls.is_retired_benfu_order_id(order_id):
+                continue
+            result[slot_index] = {
+                'slot': slot_index,
+                'order_id': order_id,
                     'source': 'recent_scheduler_summary',
                     'summary_path': str(summary_path),
                     'scheduler_updated_at': updated_at,
@@ -574,6 +654,8 @@ class XHSSlotProxyBindingService:
                     continue
                 order_id = cls._normalize_order_id(row.get('order_id'))
                 if order_id is None:
+                    continue
+                if cls.is_retired_benfu_order_id(order_id):
                     continue
                 result[slot_index] = {
                     'slot': slot_index,
@@ -641,6 +723,8 @@ class XHSSlotProxyBindingService:
                 order_id = cls._normalize_order_id(row.get('order_id'))
                 if order_id is None:
                     continue
+                if cls.is_retired_benfu_order_id(order_id):
+                    continue
                 summary_result[slot_index] = {
                     'slot': slot_index,
                     'order_id': order_id,
@@ -670,6 +754,8 @@ class XHSSlotProxyBindingService:
     def _load_slot_order_bindings_from_local_configs(
         cls,
         slot_indexes: Iterable[Any],
+        *,
+        strict: bool = True,
     ) -> Dict[int, Dict[str, Any]]:
         normalized_slots = sorted(
             {
@@ -685,9 +771,13 @@ class XHSSlotProxyBindingService:
         examples: Dict[tuple[int, int], list[str]] = defaultdict(list)
 
         for config_path in sorted(cls.CONFIG_DIR.glob('*.json')):
+            if cls._is_historical_local_config_path(config_path):
+                continue
             try:
                 payload = json.loads(config_path.read_text(encoding='utf-8'))
             except Exception:
+                continue
+            if payload.get('disabled') is True or payload.get('enabled') is False:
                 continue
             bindings = cls._extract_bindings_from_config(payload)
             for slot_index, binding in bindings.items():
@@ -695,6 +785,8 @@ class XHSSlotProxyBindingService:
                     continue
                 order_id = cls._normalize_order_id(binding.get('order_id'))
                 if order_id is None:
+                    continue
+                if cls.is_retired_benfu_order_id(order_id):
                     continue
                 counters[slot_index][order_id] += 1
                 example_key = (slot_index, order_id)
@@ -716,11 +808,11 @@ class XHSSlotProxyBindingService:
                     'config_paths': examples.get((slot_index, order_id), []),
                 }
             else:
-                logger.warning(
-                    'slot {} has ambiguous local config order bindings: {}',
-                    slot_index,
-                    {order_id: counter[order_id] for order_id in unique_order_ids},
-                )
+                details = {order_id: counter[order_id] for order_id in unique_order_ids}
+                message = f"slot {slot_index} has ambiguous local config order bindings: {details}"
+                if strict:
+                    raise RuntimeError(message)
+                logger.warning(message)
         return resolved
 
     @classmethod
@@ -729,6 +821,7 @@ class XHSSlotProxyBindingService:
         slot_index: Any,
         *,
         config: Optional[Dict[str, Any]] = None,
+        strict: bool = True,
     ) -> Optional[Dict[str, Any]]:
         normalized_slot = cls._normalize_slot(slot_index)
         if normalized_slot is None:
@@ -736,6 +829,13 @@ class XHSSlotProxyBindingService:
         explicit = cls._extract_bindings_from_config(config)
         if normalized_slot in explicit:
             return dict(explicit[normalized_slot])
+        active_config = cls._load_slot_order_bindings_from_active_register_config([normalized_slot])
+        if normalized_slot in active_config:
+            return dict(active_config[normalized_slot])
+        if strict:
+            multi = cls._load_slot_order_bindings_from_scheduler_group_summary([normalized_slot])
+            if normalized_slot in multi:
+                return dict(multi[normalized_slot])
         cache_by_key, cache_by_ip = cls._load_proxy_cache_metadata()
         from_checkpoints = cls._load_slot_order_bindings_from_checkpoints(
             [normalized_slot],
@@ -747,7 +847,7 @@ class XHSSlotProxyBindingService:
         from_scheduler = cls._load_slot_order_bindings_from_scheduler_summaries([normalized_slot])
         if normalized_slot in from_scheduler:
             return dict(from_scheduler[normalized_slot])
-        from_local_configs = cls._load_slot_order_bindings_from_local_configs([normalized_slot])
+        from_local_configs = cls._load_slot_order_bindings_from_local_configs([normalized_slot], strict=strict)
         if normalized_slot in from_local_configs:
             return dict(from_local_configs[normalized_slot])
         return None
@@ -804,6 +904,8 @@ class XHSSlotProxyBindingService:
                 )
                 if order_id is None:
                     continue
+                if cls.is_retired_benfu_order_id(order_id):
+                    continue
                 result[slot_index] = {
                     'slot': slot_index,
                     'order_id': order_id,
@@ -840,6 +942,9 @@ class XHSSlotProxyBindingService:
             if slot_index in normalized_slots
         }
         pending_slots = [slot for slot in normalized_slots if slot not in resolved]
+        if pending_slots:
+            resolved.update(cls._load_slot_order_bindings_from_active_register_config(pending_slots))
+            pending_slots = [slot for slot in normalized_slots if slot not in resolved]
         cache_by_key, cache_by_ip = cls._load_proxy_cache_metadata()
         if pending_slots:
             resolved.update(cls._load_slot_order_bindings_from_scheduler_group_summary(pending_slots))
@@ -858,7 +963,7 @@ class XHSSlotProxyBindingService:
             pending_slots = [slot for slot in normalized_slots if slot not in resolved]
 
         if pending_slots:
-            resolved.update(cls._load_slot_order_bindings_from_local_configs(pending_slots))
+            resolved.update(cls._load_slot_order_bindings_from_local_configs(pending_slots, strict=True))
             pending_slots = [slot for slot in normalized_slots if slot not in resolved]
 
         if pending_slots:

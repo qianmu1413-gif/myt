@@ -69,6 +69,7 @@ const restoreStatusMeta = {
   running: { label: '导入中', type: 'warning' },
   completed: { label: '已完成', type: 'success' },
   completed_with_warnings: { label: '已完成(告警)', type: 'warning' },
+  completed_with_errors: { label: '部分完成', type: 'warning' },
   failed: { label: '失败', type: 'danger' },
   interrupted: { label: '中断', type: 'danger' }
 }
@@ -237,7 +238,7 @@ const resolveReadableLabel = (candidates = [], fallback = '') => {
   return String(fallback || '').trim()
 }
 
-const resolveReadableCloudName = (cloud = {}, fallback = '未命名云机') => {
+export const resolveReadableCloudName = (cloud = {}, fallback = '未命名云机') => {
   const readable = resolveReadableLabel([
     cloud.display_name,
     cloud.device_name,
@@ -262,7 +263,7 @@ const resolveReadableCloudName = (cloud = {}, fallback = '未命名云机') => {
   return fallback
 }
 
-const resolveReadableAccountName = (account = {}, fallback = '未命名账号') => {
+export const resolveReadableAccountName = (account = {}, fallback = '未命名账号') => {
   const readable = resolveReadableLabel([
     account.current_name,
     account.display_name,
@@ -859,8 +860,8 @@ export const publishDeviceXhsNote = async (
     topics,
     image_paths: imagePaths,
     cover_image: coverImage || undefined,
-    remote_album_dir: remoteAlbumDir,
-    album_name: albumName
+    remote_album_dir: remoteAlbumDir || '/sdcard/DCIM/Camera',
+    album_name: albumName || 'Camera'
   }, {
     timeout: Math.max(Number(timeoutSeconds) || 420, 30) * 1000 + 10000
   })
@@ -1484,6 +1485,86 @@ export const fetchXhsAppBackupJobDetail = async (jobId) => {
 export const createXhsAppBackupJob = async (payload) => {
   const response = await axios.post('/api/v1/backups/xhs-app/jobs', payload)
   return mergeXhsAppBackupJob(response.data.data || {})
+}
+
+const mergeXhsAppRestoreJob = (job = {}) => {
+  return {
+    job_id: job.job_id ?? '',
+    label: job.label ?? '',
+    status: String(job.status || 'queued').toLowerCase(),
+    stage: job.stage ?? '',
+    fixed_flow: Boolean(job.fixed_flow ?? true),
+    host_api_url: job.host_api_url ?? '',
+    manifest_url: job.manifest_url ?? '',
+    job_dir: job.job_dir ?? '',
+    source_job_id: job.source_job_id ?? '',
+    source_job_label: job.source_job_label ?? '',
+    source_cloud_name: job.source_cloud_name ?? '',
+    source_artifact_name: job.source_artifact_name ?? '',
+    source_archive_path: job.source_archive_path ?? '',
+    source_archive_size_bytes: Number(job.source_archive_size_bytes ?? 0),
+    source_archive_sha256: job.source_archive_sha256 ?? '',
+    source_account_display: job.source_account_display ?? '',
+    source_xhs_snapshot: mergeXhsSnapshot(job.source_xhs_snapshot || {}),
+    target_cloud_name: job.target_cloud_name ?? '',
+    strict_clone: Boolean(job.strict_clone ?? true),
+    restore_mode: job.restore_mode ?? 'standard',
+    restore_mode_resolved: job.restore_mode_resolved ?? '',
+    clear_existing: Boolean(job.clear_existing ?? true),
+    stop_app: Boolean(job.stop_app ?? true),
+    restart_app: Boolean(job.restart_app ?? true),
+    allow_identity_mismatch: Boolean(job.allow_identity_mismatch ?? false),
+    progress_percentage: Number(job.progress_percentage ?? 0),
+    result: job.result ?? {},
+    checksum: job.checksum ?? {},
+    restore_verification: job.restore_verification ?? {},
+    quick_verify: job.quick_verify ?? {},
+    restored_xhs_snapshot: mergeXhsSnapshot(job.restored_xhs_snapshot || {}),
+    snapshot_comparison: mergeRestoreComparison(job.snapshot_comparison || {}),
+    strict_clone_compare: job.strict_clone_compare ?? {},
+    proxy_runtime_status: job.proxy_runtime_status ?? {},
+    duration_seconds: Number(job.duration_seconds ?? job.result?.duration_seconds ?? 0),
+    warnings: Array.isArray(job.warnings) ? job.warnings : [],
+    created_at: job.created_at ?? null,
+    started_at: job.started_at ?? null,
+    finished_at: job.finished_at ?? null,
+    logs: Array.isArray(job.logs) ? job.logs : []
+  }
+}
+
+export const normalizeXhsAppRestoreJob = (job = {}) => mergeXhsAppRestoreJob(job)
+
+export const fetchXhsAppRestoreJobs = async ({ limit = 30 } = {}) => {
+  try {
+    const response = await axios.get('/api/v1/backups/xhs-app/restore-jobs', {
+      params: { limit }
+    })
+    const jobs = (response.data.data?.jobs || []).map((item) => mergeXhsAppRestoreJob(item))
+
+    return {
+      items: jobs,
+      total: response.data.data?.total ?? jobs.length,
+      source: 'api'
+    }
+  } catch (error) {
+    return {
+      items: [],
+      total: 0,
+      source: 'error',
+      error,
+      message: normalizeApiErrorMessage(error, '小红书恢复任务接口请求失败')
+    }
+  }
+}
+
+export const fetchXhsAppRestoreJobDetail = async (jobId) => {
+  const response = await axios.get(`/api/v1/backups/xhs-app/restore-jobs/${jobId}`)
+  return mergeXhsAppRestoreJob(response.data.data || {})
+}
+
+export const createXhsAppRestoreJob = async (payload) => {
+  const response = await axios.post('/api/v1/backups/xhs-app/restore-jobs', payload)
+  return mergeXhsAppRestoreJob(response.data.data || {})
 }
 
 const mergeRestoreJob = (job = {}) => {

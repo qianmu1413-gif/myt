@@ -1,0 +1,6 @@
+on property:init.svc.zygote=running
+    exec_background - root root -- /system/bin/myt-v3-health-fix.sh framework
+
+on property:sys.boot_completed=1
+    exec_background - root root -- /system/bin/myt-v3-health-fix.sh boot_completed
+    exec_background - root root -- /system/bin/myt-v3-health-fix.sh late

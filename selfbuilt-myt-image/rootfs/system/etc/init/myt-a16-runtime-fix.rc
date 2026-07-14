@@ -1,0 +1,25 @@
+on init
+    exec_background - root root -- /system/bin/myt-a16-runtime-fix.sh early
+
+on post-fs
+    exec_background - root root -- /system/bin/myt-a16-runtime-fix.sh early
+
+on post-fs-data
+    exec_background - root root -- /system/bin/myt-a16-runtime-fix.sh early
+
+on property:init.svc.zygote=running
+    exec_background - root root -- /system/bin/myt-a16-runtime-fix.sh framework
+
+on property:init.svc.adbd=running
+    exec_background - root root -- /system/bin/myt-a16-runtime-fix.sh framework
+
+service myt-agent /usr/local/bin/myt-agent
+    class late_start
+    user root
+    group root shell inet
+    disabled
+
+on property:sys.boot_completed=1
+    exec_background - root root -- /system/bin/myt-a16-runtime-fix.sh boot_completed
+    start myt-agent
+    exec_background - root root -- /system/bin/myt-a16-runtime-fix.sh late_verify

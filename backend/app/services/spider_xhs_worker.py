@@ -5,10 +5,13 @@ import os
 import re
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import requests
 
@@ -17,6 +20,33 @@ DEFAULT_HTML_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36',
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
 }
+DEFAULT_API_BASE_URL = 'https://edith.xiaohongshu.com'
+REDNOTE_API_HOST_SUFFIX = 'rednote.com'
+REDNOTE_CURL_FALLBACK_ERROR_MARKERS = (
+    'curl: (35)',
+    'curl(35)',
+    'curl error 35',
+    'tls connect',
+    'ssl connect',
+    'invalid library',
+    'connection reset',
+    'connection was reset',
+    'connection aborted',
+)
+CURL_CFFI_IMPERSONATES = tuple(
+    item.strip()
+    for item in os.environ.get('XHS_CURL_CFFI_IMPERSONATES', 'chrome131,chrome124').split(',')
+    if item.strip()
+) or ('chrome131',)
+CURL_CFFI_RETRY_ROUNDS = max(1, int(os.environ.get('XHS_CURL_CFFI_RETRY_ROUNDS', '4') or '4'))
+REDNOTE_REQUEST_TIMEOUT_SECONDS = max(3.0, float(os.environ.get('XHS_REQUEST_TIMEOUT_SECONDS', '6') or '6'))
+DETAIL_ENRICH_WORKERS = max(1, int(os.environ.get('XHS_DETAIL_ENRICH_WORKERS', '3') or '3'))
+DETAIL_ENRICH_LIMIT = max(0, int(os.environ.get('XHS_DETAIL_ENRICH_LIMIT', '3') or '3'))
+AUTHOR_PROFILE_WORKERS = max(1, min(int(os.environ.get('XHS_AUTHOR_PROFILE_WORKERS', '3') or '3'), 6))
+HTML_FALLBACK_TIMEOUT_SECONDS = max(3.0, float(os.environ.get('XHS_HTML_FALLBACK_TIMEOUT_SECONDS', '8') or '8'))
+SEARCH_PAGE_SIZE = 20
+SEARCH_PAGE_RETRY_ROUNDS = max(1, int(os.environ.get('XHS_SEARCH_PAGE_RETRY_ROUNDS', '1') or '1'))
+SEARCH_PAGE_RETRY_DELAY_SECONDS = max(0.0, float(os.environ.get('XHS_SEARCH_PAGE_RETRY_DELAY_SECONDS', '0.2') or '0.2'))
 NODE_VM_PARSE_SCRIPT = """
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -31,10 +61,11 @@ process.stdout.write(JSON.stringify(value));
 
 
 def _clean_text(value: Any, limit: int = 5000) -> str:
-    text = str(value or '').strip()
+    text = str(value or '').replace('\r\n', '\n').replace('\r', '\n').strip()
     if not text:
         return ''
-    return ' '.join(text.split())[:limit]
+    lines = [' '.join(line.split()) for line in text.split('\n')]
+    return '\n'.join(line for line in lines if line)[:limit]
 
 
 def _to_int(value: Any) -> int:
@@ -111,6 +142,111 @@ def _normalize_asset_url(value: Any) -> str:
     return url
 
 
+def _normalize_api_base_url(value: Any) -> str:
+    url = str(value or '').strip().rstrip('/')
+    if not url:
+        return DEFAULT_API_BASE_URL
+    parsed = urlparse(url)
+    if parsed.scheme not in {'http', 'https'} or not parsed.netloc:
+        return DEFAULT_API_BASE_URL
+    return url
+
+
+def _build_proxies(proxy_url: Any) -> dict[str, str] | None:
+    url = str(proxy_url or '').strip()
+    if not url:
+        return None
+    parsed = urlparse(url)
+    if parsed.scheme not in {'http', 'https', 'socks4', 'socks5', 'socks5h'} or not parsed.netloc:
+        return None
+    return {'http': url, 'https': url}
+
+
+def _is_rednote_url(url: str) -> bool:
+    try:
+        host = str(urlparse(str(url or '')).hostname or '').lower()
+    except Exception:
+        return False
+    return host == REDNOTE_API_HOST_SUFFIX or host.endswith(f'.{REDNOTE_API_HOST_SUFFIX}')
+
+
+def _rednote_headers(url: str, headers: dict[str, Any] | None) -> dict[str, Any]:
+    patched = dict(headers or {})
+    try:
+        host = str(urlparse(str(url or '')).netloc or '').lower()
+    except Exception:
+        host = ''
+    if host:
+        patched['authority'] = host
+    patched['origin'] = 'https://www.rednote.com'
+    patched['referer'] = 'https://www.rednote.com/explore'
+    patched['sec-fetch-site'] = 'same-site'
+    return patched
+
+
+def _is_rednote_curl_fallback_error(exc: Exception) -> bool:
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        text = f'{type(current).__name__}: {current}'.lower()
+        if any(marker in text for marker in REDNOTE_CURL_FALLBACK_ERROR_MARKERS):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def _install_rednote_request_adapter(api_base_url: str) -> str:
+    if not _is_rednote_url(api_base_url):
+        return ''
+    try:
+        from curl_cffi import requests as chrome_requests  # type: ignore
+    except Exception:
+        return ''
+
+    class RednoteRequests:
+        @staticmethod
+        def get(url: str, **kwargs: Any):
+            return request_with_fingerprint('get', url, **kwargs)
+
+        @staticmethod
+        def post(url: str, **kwargs: Any):
+            return request_with_fingerprint('post', url, **kwargs)
+
+    def request_with_fingerprint(method: str, url: str, **kwargs: Any):
+        if not _is_rednote_url(url):
+            return getattr(requests, method)(url, **kwargs)
+        last_error: Exception | None = None
+        for round_index in range(CURL_CFFI_RETRY_ROUNDS):
+            for impersonate in CURL_CFFI_IMPERSONATES:
+                try:
+                    request_kwargs = dict(kwargs)
+                    request_kwargs['headers'] = _rednote_headers(url, request_kwargs.get('headers'))
+                    request_kwargs.setdefault('timeout', REDNOTE_REQUEST_TIMEOUT_SECONDS)
+                    request_kwargs.setdefault('impersonate', impersonate)
+                    return getattr(chrome_requests, method)(url, **request_kwargs)
+                except Exception as exc:
+                    last_error = exc
+            if round_index < CURL_CFFI_RETRY_ROUNDS - 1:
+                time.sleep(0.4)
+        if last_error is not None:
+            if _is_rednote_curl_fallback_error(last_error):
+                fallback_kwargs = dict(kwargs)
+                fallback_kwargs['headers'] = _rednote_headers(url, fallback_kwargs.get('headers'))
+                fallback_kwargs.setdefault('timeout', REDNOTE_REQUEST_TIMEOUT_SECONDS)
+                return getattr(requests, method)(url, **fallback_kwargs)
+            raise last_error
+        raise RuntimeError('Rednote 请求适配器执行失败')
+
+    try:
+        import apis.xhs_pc_apis as xhs_module  # type: ignore
+
+        xhs_module.requests = RednoteRequests()
+    except Exception:
+        return ''
+    return 'curl_cffi_chrome'
+
+
 def _extract_note_id_from_url(note_url: str) -> str:
     path = str(note_url or '').split('?', 1)[0]
     if not path:
@@ -132,6 +268,18 @@ def _extract_note_card(item: Any) -> dict[str, Any]:
             return nested
         return note
     return item
+
+
+def _is_note_result_item(item: Any) -> bool:
+    if not isinstance(item, dict):
+        return False
+    model_type = _clean_text(item.get('model_type') or item.get('modelType'), 40)
+    if model_type == 'hot_query' or isinstance(item.get('hot_query'), dict):
+        return False
+    note_card = _extract_note_card(item)
+    note_id = _extract_note_id(item, note_card)
+    has_note_shape = bool(note_card.get('note_id') or note_card.get('noteId') or note_card.get('display_title') or note_card.get('title'))
+    return bool(note_id and has_note_shape)
 
 
 def _extract_tags(note_card: dict[str, Any], item: dict[str, Any]) -> list[str]:
@@ -220,6 +368,49 @@ def _build_source_url(note_id: str, xsec_token: str, source_kind: str) -> str:
     return f'https://www.xiaohongshu.com/explore/{note_id}?xsec_token={xsec_token}&xsec_source={xsec_source}'
 
 
+def _extract_comment_preview(raw_comments: Any, limit: int = 3) -> list[dict[str, Any]]:
+    previews: list[dict[str, Any]] = []
+    if not isinstance(raw_comments, list):
+        return previews
+    for comment in raw_comments:
+        if not isinstance(comment, dict):
+            continue
+        user_info = comment.get('user_info') if isinstance(comment.get('user_info'), dict) else {}
+        content = _clean_text(comment.get('content') or comment.get('text') or '', 300)
+        if not content:
+            continue
+        previews.append({
+            'id': _clean_text(comment.get('id') or '', 64),
+            'user_name': _clean_text(user_info.get('nickname') or user_info.get('user_nickname') or '', 80),
+            'user_avatar_url': _normalize_asset_url(user_info.get('image') or user_info.get('avatar') or ''),
+            'content': content,
+            'like_count': _to_int(comment.get('like_count') or comment.get('liked_count')),
+            'time': _clean_text(comment.get('create_time') or comment.get('time') or '', 80),
+            'sub_comment_count': _to_int(comment.get('sub_comment_count') or len(comment.get('sub_comments') or [])),
+        })
+        if len(previews) >= limit:
+            break
+    return previews
+
+
+def _fetch_comment_preview(api: Any, note_url: str, cookie: str, proxies: dict[str, str] | None = None, limit: int = 3) -> tuple[list[dict[str, Any]], str]:
+    try:
+        parsed = urlparse(note_url)
+        note_id = parsed.path.rstrip('/').split('/')[-1]
+        query = parse_qs(parsed.query)
+        xsec_token = (query.get('xsec_token') or [''])[0]
+        if not note_id or not xsec_token:
+            return [], '缺少 note_id / xsec_token'
+        success, msg, payload = api.get_note_out_comment(note_id, '', xsec_token, cookie, proxies)
+        if not success:
+            return [], str(msg or '热评抓取失败')
+        data = payload.get('data') if isinstance(payload, dict) else {}
+        comments = data.get('comments') if isinstance(data, dict) else []
+        return _extract_comment_preview(comments, limit=limit), ''
+    except Exception as exc:
+        return [], str(exc)
+
+
 def _normalize_note(item: dict[str, Any], source_kind: str, source_label: str) -> dict[str, Any]:
     note_card = _extract_note_card(item)
     note_id = _extract_note_id(item, note_card)
@@ -251,6 +442,18 @@ def _normalize_note(item: dict[str, Any], source_kind: str, source_label: str) -
         or item.get('publish_time')
         or item.get('publishTime')
     )
+    source_meta = {
+        'author_avatar_url': _normalize_asset_url(
+            user.get('avatar')
+            or user.get('image')
+            or user.get('user_avatar')
+            or item.get('author_avatar_url')
+            or ''
+        ),
+        'author_red_id': _clean_text(user.get('red_id') or user.get('redId') or item.get('author_red_id'), 64),
+        'note_type': _clean_text(note_card.get('type') or item.get('type') or item.get('model_type'), 40),
+        'image_count': len(image_urls),
+    }
     return {
         'source_kind': source_kind,
         'source_label': source_label,
@@ -259,6 +462,7 @@ def _normalize_note(item: dict[str, Any], source_kind: str, source_label: str) -
         'source_url': _build_source_url(note_id, xsec_token, source_kind),
         'author_name': _clean_text(user.get('nickname') or item.get('user_name'), 255),
         'author_id': _clean_text(user.get('user_id') or user.get('userid') or item.get('user_id'), 100),
+        'author_red_id': _clean_text(user.get('red_id') or user.get('redId') or item.get('author_red_id'), 64),
         'title': title,
         'body_text': body_text,
         'cover_image_url': image_urls[0] if image_urls else '',
@@ -267,18 +471,24 @@ def _normalize_note(item: dict[str, Any], source_kind: str, source_label: str) -
             'liked_count': _to_int(interact.get('liked_count') or item.get('liked_count')),
             'collected_count': _to_int(interact.get('collected_count') or item.get('collected_count')),
             'comment_count': _to_int(interact.get('comment_count') or item.get('comment_count')),
+            'share_count': _to_int(interact.get('shared_count') or interact.get('share_count') or item.get('share_count')),
         },
         'tags': _extract_tags(note_card, item),
         'published_at': published_at,
+        'source_meta': source_meta,
         'raw_payload': item,
     }
 
 
 def _merge_note(base_note: dict[str, Any], detail_note: dict[str, Any]) -> dict[str, Any]:
     merged = dict(base_note)
-    for key in ['author_name', 'author_id', 'title', 'body_text', 'cover_image_url', 'source_url', 'source_note_id', 'published_at']:
+    for key in ['author_name', 'author_id', 'author_red_id', 'title', 'body_text', 'cover_image_url', 'source_note_id', 'published_at']:
         if detail_note.get(key):
             merged[key] = detail_note[key]
+    detail_url = str(detail_note.get('source_url') or '').strip()
+    base_url = str(base_note.get('source_url') or '').strip()
+    if detail_url and (not base_url or ('xsec_token=' in detail_url and 'xsec_token=' not in base_url)):
+        merged['source_url'] = detail_url
     if detail_note.get('image_urls'):
         merged['image_urls'] = detail_note['image_urls']
         merged['cover_image_url'] = detail_note['image_urls'][0]
@@ -374,6 +584,7 @@ def _normalize_note_from_html(note_url: str, note_state: dict[str, Any], source_
         'source_url': note_url,
         'author_name': _clean_text(user.get('nickname') or user.get('nickName'), 255),
         'author_id': _clean_text(user.get('userId') or user.get('user_id'), 100),
+        'author_red_id': _clean_text(user.get('redId') or user.get('red_id'), 64),
         'title': _clean_text(note_state.get('title') or note_state.get('displayTitle'), 255),
         'body_text': _clean_text(note_state.get('desc') or note_state.get('displayDesc'), 5000),
         'cover_image_url': images[0] if images else '',
@@ -389,6 +600,7 @@ def _normalize_note_from_html(note_url: str, note_state: dict[str, Any], source_
         'source_meta': {
             'detail_source': 'html_fallback',
             'author_avatar_url': _normalize_asset_url(user.get('avatar')),
+            'author_red_id': _clean_text(user.get('redId') or user.get('red_id'), 64),
             'note_type': _clean_text(note_state.get('type') or note_state.get('noteType'), 40),
             'image_count': len(images),
         },
@@ -396,11 +608,12 @@ def _normalize_note_from_html(note_url: str, note_state: dict[str, Any], source_
     }
 
 
-def _fetch_html_note_fallback(note_url: str, cookie: str, source_kind: str, source_label: str) -> dict[str, Any]:
+def _fetch_html_note_fallback(note_url: str, cookie: str, source_kind: str, source_label: str, proxies: dict[str, str] | None = None) -> dict[str, Any]:
     response = requests.get(
         note_url,
         headers={**DEFAULT_HTML_HEADERS, 'Cookie': cookie},
-        timeout=25,
+        proxies=proxies,
+        timeout=HTML_FALLBACK_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     html = str(response.text or '')
@@ -442,15 +655,18 @@ def _spider_runtime(spider_root: Path):
             sys.path.pop(0)
 
 
-def _load_api(spider_root: Path):
+def _load_api(spider_root: Path, api_base_url: str = DEFAULT_API_BASE_URL):
     with _spider_runtime(spider_root):
         from apis.xhs_pc_apis import XHS_Apis  # type: ignore
 
-        return XHS_Apis()
+        api = XHS_Apis()
+        api.base_url = _normalize_api_base_url(api_base_url)
+        api.request_adapter = _install_rednote_request_adapter(api.base_url)
+        return api
 
 
-def _available_channels(api: Any, cookie: str) -> list[dict[str, Any]]:
-    success, msg, payload = api.get_homefeed_all_channel(cookie)
+def _available_channels(api: Any, cookie: str, proxies: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    success, msg, payload = api.get_homefeed_all_channel(cookie, proxies)
     if not success:
         raise RuntimeError(str(msg or '获取频道失败'))
     data = payload.get('data') if isinstance(payload, dict) else {}
@@ -469,6 +685,93 @@ def _available_channels(api: Any, cookie: str) -> list[dict[str, Any]]:
     return channels
 
 
+def _search_some_note_resilient(
+    api: Any,
+    query: str,
+    require_num: int,
+    cookie: str,
+    *,
+    sort_type_choice: int = 0,
+    note_time: int = 0,
+    proxies: dict[str, str] | None = None,
+) -> tuple[bool, str, list[dict[str, Any]]]:
+    page = 1
+    notes: list[dict[str, Any]] = []
+    max_pages = max(1, min((require_num + SEARCH_PAGE_SIZE - 1) // SEARCH_PAGE_SIZE, 10))
+
+    while page <= max_pages and len(notes) < require_num:
+        last_msg = ''
+        res_json: dict[str, Any] | None = None
+        success = False
+        for attempt in range(1, SEARCH_PAGE_RETRY_ROUNDS + 1):
+            success, msg, payload = api.search_note(
+                query,
+                cookie,
+                page,
+                sort_type_choice=sort_type_choice,
+                note_time=note_time,
+                proxies=proxies,
+            )
+            if success:
+                res_json = payload if isinstance(payload, dict) else {}
+                break
+            last_msg = str(msg or f'第 {page} 页搜索失败').strip()
+            if attempt < SEARCH_PAGE_RETRY_ROUNDS:
+                time.sleep(SEARCH_PAGE_RETRY_DELAY_SECONDS * attempt)
+
+        if not success:
+            warning = f'第 {page} 页失败：{last_msg or "搜索接口无响应"}'
+            return bool(notes), warning, notes[:require_num]
+
+        data = res_json.get('data') if isinstance(res_json, dict) else {}
+        if not isinstance(data, dict) or 'items' not in data:
+            break
+        page_notes = [item for item in (data.get('items') or []) if _is_note_result_item(item)]
+        notes.extend(page_notes)
+        if len(notes) >= require_num or not data.get('has_more'):
+            break
+        page += 1
+
+    return True, '', notes[:require_num]
+
+
+def _keyword_fallback_queries(query: str) -> list[str]:
+    clean_query = _clean_text(query, 120)
+    if not clean_query:
+        return []
+    compact_query = ''.join(clean_query.split())
+    candidates: list[str] = []
+
+    def add(value: str) -> None:
+        text = _clean_text(value, 120)
+        compact = ''.join(text.split())
+        if text and compact and compact != compact_query and text not in candidates:
+            candidates.append(text)
+
+    base = clean_query.replace('小红书', '').strip()
+    add(base)
+    replacements = [
+        ('旅游纯玩团', '旅游'),
+        ('旅行纯玩团', '旅行'),
+        ('纯玩小团', '小团'),
+        ('纯玩团', '小团'),
+        ('纯玩团', '旅游团'),
+        ('纯玩团', ''),
+        ('纯玩', ''),
+        ('跟团游', '小团'),
+        ('跟团', '小团'),
+    ]
+    for old, new in replacements:
+        if old in base:
+            add(base.replace(old, new).strip())
+    if '旅游' in base:
+        add(base.replace('旅游', '旅行').strip())
+        add(base.replace('旅游', '').strip())
+    if '旅行' in base:
+        add(base.replace('旅行', '旅游').strip())
+    return candidates[:5]
+
+
 def _resolve_channel_id(channels: list[dict[str, Any]], query: str) -> tuple[str, str]:
     clean_query = _clean_text(query, 120)
     if not clean_query:
@@ -484,15 +787,18 @@ def _resolve_channel_id(channels: list[dict[str, Any]], query: str) -> tuple[str
     return clean_query, clean_query
 
 
-def _enrich_detail(api: Any, cookie: str, note: dict[str, Any]) -> dict[str, Any]:
+def _enrich_detail(api: Any, cookie: str, note: dict[str, Any], proxies: dict[str, str] | None = None) -> dict[str, Any]:
     source_url = str(note.get('source_url') or '').strip()
     source_kind = str(note.get('source_kind') or 'search')
     source_label = str(note.get('source_label') or '')
 
     merged = dict(note)
     if 'xsec_token=' in source_url:
+        detail_url = source_url
+        if getattr(api, 'request_adapter', '') == 'curl_cffi_chrome' and 'xsec_source=pc_search' in detail_url:
+            detail_url = detail_url.replace('xsec_source=pc_search', 'xsec_source=pc_feed')
         try:
-            success, msg, payload = api.get_note_info(source_url, cookie)
+            success, msg, payload = api.get_note_info(detail_url, cookie, proxies)
             if success:
                 data = payload.get('data') if isinstance(payload, dict) else {}
                 items = data.get('items') if isinstance(data, dict) else []
@@ -502,14 +808,26 @@ def _enrich_detail(api: Any, cookie: str, note: dict[str, Any]) -> dict[str, Any
                     merged = _merge_note(merged, detail_note)
         except Exception:
             pass
+        engagement = merged.get('engagement') if isinstance(merged.get('engagement'), dict) else {}
+        if _to_int(engagement.get('comment_count')) > 0:
+            comment_preview, comment_error = _fetch_comment_preview(api, detail_url, cookie, proxies, limit=3)
+            if comment_preview:
+                source_meta = dict(merged.get('source_meta') or {})
+                source_meta['comment_preview'] = comment_preview
+                merged['source_meta'] = source_meta
+            elif comment_error:
+                source_meta = dict(merged.get('source_meta') or {})
+                source_meta.setdefault('comment_preview_error', comment_error)
+                merged['source_meta'] = source_meta
 
-    try:
-        html_note = _fetch_html_note_fallback(source_url, cookie, source_kind, source_label)
-        merged = _merge_note(merged, html_note)
-    except Exception as exc:
-        source_meta = dict(merged.get('source_meta') or {})
-        source_meta.setdefault('detail_fallback_error', str(exc))
-        merged['source_meta'] = source_meta
+    if not str(merged.get('body_text') or '').strip() or not merged.get('image_urls'):
+        try:
+            html_note = _fetch_html_note_fallback(source_url, cookie, source_kind, source_label, proxies)
+            merged = _merge_note(merged, html_note)
+        except Exception as exc:
+            source_meta = dict(merged.get('source_meta') or {})
+            source_meta.setdefault('detail_fallback_error', str(exc))
+            merged['source_meta'] = source_meta
     return merged
 
 
@@ -530,6 +848,60 @@ def _dedupe_notes(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(seen.values())
 
 
+def _note_priority(note: dict[str, Any]) -> tuple[int, int, int, int]:
+    engagement = note.get('engagement') if isinstance(note.get('engagement'), dict) else {}
+    comments = _to_int(engagement.get('comment_count') or engagement.get('commentCount'))
+    liked = _to_int(engagement.get('liked_count') or engagement.get('likedCount'))
+    collected = _to_int(engagement.get('collected_count') or engagement.get('collectedCount'))
+    images = len(note.get('image_urls') or [])
+    return comments, liked + collected, images, len(str(note.get('body_text') or ''))
+
+
+def _enrich_details_concurrently(
+    api: Any,
+    cookie: str,
+    notes: list[dict[str, Any]],
+    proxies: dict[str, str] | None = None,
+    *,
+    max_detail: int | None = None,
+) -> list[dict[str, Any]]:
+    if not notes:
+        return []
+    limit = DETAIL_ENRICH_LIMIT if max_detail is None else max(0, int(max_detail))
+    if limit <= 0:
+        return notes
+    target_indexes = {
+        index
+        for index, _ in sorted(
+            enumerate(notes),
+            key=lambda pair: _note_priority(pair[1]),
+            reverse=True,
+        )[: min(limit, len(notes))]
+    }
+    if not target_indexes:
+        return notes
+    target_items = [(index, notes[index]) for index in sorted(target_indexes)]
+    if len(target_items) <= 1:
+        enriched = list(notes)
+        index, item = target_items[0]
+        enriched[index] = _enrich_detail(api, cookie, item, proxies)
+        return enriched
+    workers = max(1, min(DETAIL_ENRICH_WORKERS, len(target_items)))
+    enriched = list(notes)
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = [(index, note, executor.submit(_enrich_detail, api, cookie, note, proxies)) for index, note in target_items]
+        for index, note, future in futures:
+            try:
+                enriched[index] = future.result()
+            except Exception as exc:
+                fallback = dict(note)
+                source_meta = dict(fallback.get('source_meta') or {})
+                source_meta.setdefault('detail_error', str(exc))
+                fallback['source_meta'] = source_meta
+                enriched[index] = fallback
+    return enriched
+
+
 def _run_harvest(payload: dict[str, Any]) -> dict[str, Any]:
     spider_root = Path(str(payload.get('spider_root') or '')).expanduser().resolve()
     cookie = str(payload.get('cookie') or '').strip()
@@ -538,45 +910,86 @@ def _run_harvest(payload: dict[str, Any]) -> dict[str, Any]:
     if not cookie:
         raise RuntimeError('缺少小红书 Cookie，无法抓取热点')
 
-    api = _load_api(spider_root)
-    channels = _available_channels(api, cookie)
+    api_base_url = _normalize_api_base_url(payload.get('api_base_url'))
+    proxies = _build_proxies(payload.get('proxy_url'))
+    api = _load_api(spider_root, api_base_url)
     requested_channels = [item for item in payload.get('channels') or [] if _clean_text(item, 120)]
     requested_keywords = [item for item in payload.get('keywords') or [] if _clean_text(item, 120)]
-    channel_limit = max(1, min(int(payload.get('channel_limit') or 6), 20))
-    keyword_limit = max(1, min(int(payload.get('keyword_limit') or 6), 20))
+    channels: list[dict[str, Any]] = []
+    channel_limit = max(1, min(int(payload.get('channel_limit') or 60), 100))
+    keyword_limit = max(1, min(int(payload.get('keyword_limit') or 60), 100))
     sort_type_choice = max(0, min(int(payload.get('sort_type_choice') or 2), 4))
     note_time = max(0, min(int(payload.get('note_time') or 0), 3))
     force_detail = bool(payload.get('force_detail', True))
+    max_detail = max(0, min(int(payload.get('detail_limit') or DETAIL_ENRICH_LIMIT), max(channel_limit, keyword_limit, 1)))
 
     notes: list[dict[str, Any]] = []
     errors: list[str] = []
 
-    for channel_query in requested_channels:
+    if requested_channels:
         try:
-            channel_id, channel_name = _resolve_channel_id(channels, channel_query)
-            success, msg, raw_notes = api.get_homefeed_recommend_by_num(channel_id, channel_limit, cookie)
-            if not success:
-                raise RuntimeError(str(msg or f'频道 {channel_query} 抓取失败'))
-            for item in raw_notes or []:
-                normalized = _normalize_note(item if isinstance(item, dict) else {}, 'recommend', channel_name)
-                normalized['source_meta'] = {'labels': [channel_name], 'query': channel_query}
-                if force_detail:
-                    normalized = _enrich_detail(api, cookie, normalized)
-                notes.append(normalized)
+            channels = _available_channels(api, cookie, proxies)
         except Exception as exc:
-            errors.append(f'频道 {channel_query}: {exc}')
+            errors.append(f'频道列表: {exc}')
+
+    if channels:
+        for channel_query in requested_channels:
+            try:
+                channel_id, channel_name = _resolve_channel_id(channels, channel_query)
+                success, msg, raw_notes = api.get_homefeed_recommend_by_num(channel_id, channel_limit, cookie, proxies)
+                if not success:
+                    raise RuntimeError(str(msg or f'频道 {channel_query} 抓取失败'))
+                channel_notes: list[dict[str, Any]] = []
+                for item in raw_notes or []:
+                    normalized = _normalize_note(item if isinstance(item, dict) else {}, 'recommend', channel_name)
+                    normalized['source_meta'] = {
+                        **(normalized.get('source_meta') or {}),
+                        'labels': [channel_name],
+                        'query': channel_query,
+                    }
+                    channel_notes.append(normalized)
+                notes.extend(_enrich_details_concurrently(api, cookie, channel_notes, proxies, max_detail=max_detail) if force_detail else channel_notes)
+            except Exception as exc:
+                errors.append(f'频道 {channel_query}: {exc}')
 
     for keyword in requested_keywords:
         try:
-            success, msg, raw_notes = api.search_some_note(keyword, keyword_limit, cookie, sort_type_choice=sort_type_choice, note_time=note_time)
-            if not success:
-                raise RuntimeError(str(msg or f'关键词 {keyword} 抓取失败'))
+            raw_notes: list[dict[str, Any]] = []
+            used_query = keyword
+            attempt_errors: list[str] = []
+            for search_query in [keyword, *_keyword_fallback_queries(keyword)]:
+                success, msg, candidate_notes = _search_some_note_resilient(
+                    api,
+                    search_query,
+                    keyword_limit,
+                    cookie,
+                    sort_type_choice=sort_type_choice,
+                    note_time=note_time,
+                    proxies=proxies,
+                )
+                if success and candidate_notes:
+                    raw_notes = candidate_notes
+                    used_query = search_query
+                    if msg:
+                        errors.append(f'关键词 {keyword}: {msg}')
+                    break
+                attempt_errors.append(f'{search_query}: {msg or "未返回笔记"}')
+            if not raw_notes:
+                raise RuntimeError('；'.join(attempt_errors[:3]) or f'关键词 {keyword} 抓取失败')
+            keyword_notes: list[dict[str, Any]] = []
             for item in raw_notes or []:
                 normalized = _normalize_note(item if isinstance(item, dict) else {}, 'search', keyword)
-                normalized['source_meta'] = {'labels': [keyword], 'query': keyword}
-                if force_detail:
-                    normalized = _enrich_detail(api, cookie, normalized)
-                notes.append(normalized)
+                labels = [keyword]
+                if used_query != keyword:
+                    labels.append(used_query)
+                normalized['source_meta'] = {
+                    **(normalized.get('source_meta') or {}),
+                    'labels': labels,
+                    'query': keyword,
+                    'fallback_query': used_query if used_query != keyword else '',
+                }
+                keyword_notes.append(normalized)
+            notes.extend(_enrich_details_concurrently(api, cookie, keyword_notes, proxies, max_detail=max_detail) if force_detail else keyword_notes)
         except Exception as exc:
             errors.append(f'关键词 {keyword}: {exc}')
 
@@ -591,6 +1004,10 @@ def _run_harvest(payload: dict[str, Any]) -> dict[str, Any]:
             'keyword_query_count': len(requested_keywords),
             'raw_note_count': len(notes),
             'deduped_note_count': len(deduped),
+            'api_base_url': api.base_url,
+            'proxy_configured': bool(proxies),
+            'request_adapter': getattr(api, 'request_adapter', '') or 'requests',
+            'detail_enrich_limit': max_detail if force_detail else 0,
         },
     }
 
@@ -603,9 +1020,11 @@ def _run_hydrate(payload: dict[str, Any]) -> dict[str, Any]:
     if not cookie:
         raise RuntimeError('缺少小红书 Cookie，无法补全热点详情')
 
-    api = _load_api(spider_root)
+    api_base_url = _normalize_api_base_url(payload.get('api_base_url'))
+    proxies = _build_proxies(payload.get('proxy_url'))
+    api = _load_api(spider_root, api_base_url)
     raw_notes = [item for item in (payload.get('notes') or []) if isinstance(item, dict)]
-    hydrated: list[dict[str, Any]] = []
+    prepared_notes: list[dict[str, Any]] = []
     errors: list[str] = []
     for raw in raw_notes:
         note = {
@@ -613,6 +1032,9 @@ def _run_hydrate(payload: dict[str, Any]) -> dict[str, Any]:
             'source_label': _clean_text(raw.get('source_label') or '', 120),
             'source_note_id': _clean_text(raw.get('source_note_id') or '', 64),
             'source_url': _clean_text(raw.get('source_url') or '', 1000),
+            'author_name': _clean_text(raw.get('author_name') or '', 255),
+            'author_id': _clean_text(raw.get('author_id') or '', 128),
+            'author_red_id': _clean_text(raw.get('author_red_id') or raw.get('red_id') or '', 64),
             'title': _clean_text(raw.get('title') or '', 255),
             'body_text': _clean_text(raw.get('body_text') or '', 5000),
             'cover_image_url': _clean_text(raw.get('cover_image_url') or '', 1000),
@@ -623,11 +1045,28 @@ def _run_hydrate(payload: dict[str, Any]) -> dict[str, Any]:
         source_url = str(note.get('source_url') or '').strip()
         if not source_url:
             continue
-        try:
-            hydrated.append(_enrich_detail(api, cookie, note))
-        except Exception as exc:
-            errors.append(f'{source_url}: {exc}')
-            hydrated.append(note)
+        prepared_notes.append(note)
+
+    hydrated: list[dict[str, Any]] = []
+    if len(prepared_notes) <= 1:
+        for note in prepared_notes:
+            source_url = str(note.get('source_url') or '').strip()
+            try:
+                hydrated.append(_enrich_detail(api, cookie, note, proxies))
+            except Exception as exc:
+                errors.append(f'{source_url}: {exc}')
+                hydrated.append(note)
+    else:
+        workers = max(1, min(DETAIL_ENRICH_WORKERS, len(prepared_notes)))
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [executor.submit(_enrich_detail, api, cookie, item, proxies) for item in prepared_notes]
+            for note, future in zip(prepared_notes, futures):
+                source_url = str(note.get('source_url') or '').strip()
+                try:
+                    hydrated.append(future.result())
+                except Exception as exc:
+                    errors.append(f'{source_url}: {exc}')
+                    hydrated.append(note)
 
     return {
         'success': True,
@@ -636,6 +1075,117 @@ def _run_hydrate(payload: dict[str, Any]) -> dict[str, Any]:
         'summary': {
             'requested_count': len(raw_notes),
             'hydrated_count': len(hydrated),
+            'api_base_url': api.base_url,
+            'proxy_configured': bool(proxies),
+            'request_adapter': getattr(api, 'request_adapter', '') or 'requests',
+        },
+    }
+
+
+def _normalize_user_profile(requested: dict[str, Any], payload: Any) -> dict[str, Any]:
+    response = payload if isinstance(payload, dict) else {}
+    data = response.get('data') if isinstance(response.get('data'), dict) else {}
+    basic_info = data.get('basic_info') if isinstance(data.get('basic_info'), dict) else {}
+    if not basic_info and isinstance(data.get('basicInfo'), dict):
+        basic_info = data.get('basicInfo') or {}
+    user_id = _clean_text(requested.get('user_id') or requested.get('author_id'), 128)
+    nickname = _clean_text(
+        basic_info.get('nickname') or requested.get('nickname') or requested.get('author_name'),
+        64,
+    )
+    red_id = _clean_text(
+        basic_info.get('red_id') or basic_info.get('redId') or requested.get('red_id') or requested.get('author_red_id'),
+        64,
+    )
+    avatar_url = _normalize_asset_url(
+        basic_info.get('imageb')
+        or basic_info.get('images')
+        or basic_info.get('image')
+        or requested.get('avatar_url')
+        or requested.get('author_avatar_url')
+    )
+    source_note_ids = requested.get('source_note_ids') or []
+    if not isinstance(source_note_ids, list):
+        source_note_ids = []
+    return {
+        'user_id': user_id,
+        'nickname': nickname,
+        'red_id': red_id,
+        'avatar_url': avatar_url,
+        'source_note_ids': [
+            _clean_text(item, 128) for item in source_note_ids if _clean_text(item, 128)
+        ],
+        'source_note_count': max(
+            _to_int(requested.get('source_note_count')),
+            len(source_note_ids),
+        ),
+    }
+
+
+def _run_resolve_bloggers(payload: dict[str, Any]) -> dict[str, Any]:
+    spider_root = Path(str(payload.get('spider_root') or '')).expanduser().resolve()
+    cookie = str(payload.get('cookie') or '').strip()
+    if not spider_root.exists():
+        raise RuntimeError(f'Spider_XHS 目录不存在: {spider_root}')
+    if not cookie:
+        raise RuntimeError('缺少小红书 Cookie，无法补全博主资料')
+
+    api_base_url = _normalize_api_base_url(payload.get('api_base_url'))
+    proxies = _build_proxies(payload.get('proxy_url'))
+    api = _load_api(spider_root, api_base_url)
+    unique: list[dict[str, Any]] = []
+    seen_user_ids: set[str] = set()
+    for raw in payload.get('bloggers') or []:
+        if not isinstance(raw, dict):
+            continue
+        user_id = _clean_text(raw.get('user_id') or raw.get('author_id'), 128)
+        key = user_id.casefold()
+        if not user_id or key in seen_user_ids:
+            continue
+        seen_user_ids.add(key)
+        unique.append(dict(raw))
+
+    def resolve_one(requested: dict[str, Any]) -> dict[str, Any]:
+        user_id = _clean_text(requested.get('user_id') or requested.get('author_id'), 128)
+        base = _normalize_user_profile(requested, {})
+        try:
+            success, message, response = api.get_user_info(user_id, cookie, proxies)
+            if not success:
+                return {
+                    **base,
+                    'resolve_status': 'failed',
+                    'resolve_error': _clean_text(message or '博主资料接口返回失败', 300),
+                }
+            return {
+                **_normalize_user_profile(requested, response),
+                'resolve_status': 'resolved',
+                'resolve_error': '',
+            }
+        except Exception as exc:
+            return {
+                **base,
+                'resolve_status': 'failed',
+                'resolve_error': _clean_text(exc, 300),
+            }
+
+    profiles: list[dict[str, Any]] = []
+    workers = max(1, min(AUTHOR_PROFILE_WORKERS, len(unique) or 1))
+    if len(unique) <= 1:
+        profiles = [resolve_one(item) for item in unique]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [executor.submit(resolve_one, item) for item in unique]
+            profiles = [future.result() for future in futures]
+    return {
+        'success': True,
+        'profiles': profiles,
+        'summary': {
+            'requested_count': len(payload.get('bloggers') or []),
+            'unique_user_count': len(unique),
+            'resolved_count': sum(1 for item in profiles if item.get('resolve_status') == 'resolved'),
+            'failed_count': sum(1 for item in profiles if item.get('resolve_status') == 'failed'),
+            'api_base_url': api.base_url,
+            'proxy_configured': bool(proxies),
         },
     }
 
@@ -648,6 +1198,8 @@ def main() -> None:
         result = _run_harvest(payload)
     elif action == 'hydrate':
         result = _run_hydrate(payload)
+    elif action == 'resolve_bloggers':
+        result = _run_resolve_bloggers(payload)
     else:
         raise RuntimeError(f'不支持的 Spider_XHS worker 动作: {action}')
     sys.stdout.write(json.dumps(result, ensure_ascii=False))

@@ -28,6 +28,8 @@ python-jose[cryptography]==3.3.0
 # HTTP Client
 httpx==0.26.0
 requests==2.32.3
+PySocks==1.7.1
+curl_cffi==0.13.0
 
 # Data Validation
 pydantic==2.12.5
@@ -36,6 +38,7 @@ email-validator==2.1.0
 
 # Browser Automation
 playwright==1.58.0
+browser-cookie3==0.20.1
 uiautomator2==3.5.0
 
 # Utilities

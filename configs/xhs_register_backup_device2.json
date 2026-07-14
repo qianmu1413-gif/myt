@@ -1,0 +1,93 @@
+{
+  "extends": "./xhs_register_backup_standard.json",
+  "name": "xhs-register-backup-device2",
+  "slot_bindings": [
+    {
+      "slot": 1,
+      "order_id": 3172200,
+      "name": "device2-slot-01-live",
+      "device_name": "xhs-reg-device2-slot1",
+      "device_ip": "192.168.2.156",
+      "api_port": 30001,
+      "adb_port": 30000,
+      "api_version": "v3",
+      "enabled": false,
+      "disabled_reason": "旧整机配置已停用，避免与当前主配置/分坑配置重复抢 IP；请使用 xhs_register_backup_device2_slots8-10.json 或 xhs_register_backup_device2_slots17-18.json",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.156:8000"
+    },
+    {
+      "slot": 2,
+      "order_id": 3174300,
+      "name": "device2-slot-02-live",
+      "device_name": "xhs-reg-device2-slot2",
+      "device_ip": "192.168.2.156",
+      "api_port": 30101,
+      "adb_port": 30100,
+      "api_version": "v3",
+      "enabled": false,
+      "disabled_reason": "旧整机配置已停用，避免与当前主配置/分坑配置重复抢 IP；请使用 xhs_register_backup_device2_slots8-10.json 或 xhs_register_backup_device2_slots17-18.json",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.156:8000"
+    },
+    {
+      "slot": 3,
+      "order_id": 3174302,
+      "name": "device2-slot-03-live",
+      "device_name": "xhs-reg-device2-slot3",
+      "device_ip": "192.168.2.156",
+      "api_port": 30201,
+      "adb_port": 30200,
+      "api_version": "v3",
+      "enabled": false,
+      "disabled_reason": "旧整机配置已停用，避免与当前主配置/分坑配置重复抢 IP；请使用 xhs_register_backup_device2_slots8-10.json 或 xhs_register_backup_device2_slots17-18.json",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.156:8000"
+    },
+    {
+      "slot": 4,
+      "order_id": 3174299,
+      "name": "device2-slot-04-live",
+      "device_name": "xhs-reg-device2-slot4",
+      "device_ip": "192.168.2.156",
+      "api_port": 30301,
+      "adb_port": 30300,
+      "api_version": "v3",
+      "enabled": false,
+      "disabled_reason": "旧整机配置已停用，避免与当前主配置/分坑配置重复抢 IP；请使用 xhs_register_backup_device2_slots8-10.json 或 xhs_register_backup_device2_slots17-18.json",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.156:8000"
+    },
+    {
+      "slot": 5,
+      "order_id": 3174301,
+      "name": "device2-slot-05-live",
+      "device_name": "xhs-reg-device2-slot5",
+      "device_ip": "192.168.2.156",
+      "api_port": 30401,
+      "adb_port": 30400,
+      "api_version": "v3",
+      "enabled": false,
+      "disabled_reason": "旧整机配置已停用，避免与当前主配置/分坑配置重复抢 IP；请使用 xhs_register_backup_device2_slots8-10.json 或 xhs_register_backup_device2_slots17-18.json",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.156:8000"
+    },
+    {
+      "slot": 6,
+      "order_id": 3174297,
+      "name": "device2-slot-06-live",
+      "device_name": "xhs-reg-device2-slot6",
+      "device_ip": "192.168.2.156",
+      "api_port": 30501,
+      "adb_port": 30500,
+      "api_version": "v3",
+      "enabled": false,
+      "disabled_reason": "旧整机配置已停用，避免与当前主配置/分坑配置重复抢 IP；请使用 xhs_register_backup_device2_slots8-10.json 或 xhs_register_backup_device2_slots17-18.json",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.156:8000"
+    }
+  ],
+  "pipeline": {
+    "host_api_url": "http://192.168.2.156:8000"
+  }
+}

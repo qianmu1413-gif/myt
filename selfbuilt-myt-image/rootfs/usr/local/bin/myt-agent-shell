@@ -1,0 +1,172 @@
+#!/system/bin/sh
+
+PORT="${MYT_AGENT_PORT:-9082}"
+STATE_DIR="${MYT_AGENT_STATE_DIR:-/data/local/tmp/myt-agent-state}"
+CLIPBOARD_FILE="$STATE_DIR/clipboard.txt"
+PROXY_FILE="$STATE_DIR/proxy.json"
+
+mkdir -p "$STATE_DIR" /data/local/tmp 2>/dev/null || true
+
+json_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\r//g' | tr '\n' ' '
+}
+
+url_decode() {
+  local value="${1//+/ }"
+  printf '%b' "${value//%/\\x}"
+}
+
+query_param() {
+  local query="$1"
+  local key="$2"
+  printf '%s' "$query" | tr '&' '\n' | while IFS='=' read -r k v; do
+    if [ "$k" = "$key" ]; then
+      url_decode "$v"
+      exit 0
+    fi
+  done
+}
+
+send_json() {
+  local body="$1"
+  printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "${#body}" "$body"
+}
+
+send_text() {
+  local body="$1"
+  printf 'HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "${#body}" "$body"
+}
+
+send_file() {
+  local path="$1"
+  local type="${2:-application/octet-stream}"
+  if [ ! -f "$path" ]; then
+    send_json '{"code":500,"msg":"file not found","message":"file not found","data":null}'
+    return
+  fi
+  local size
+  size="$(wc -c < "$path" | tr -d ' ')"
+  printf 'HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %s\r\nConnection: close\r\n\r\n' "$type" "$size"
+  cat "$path"
+}
+
+ok() {
+  send_json "{\"code\":200,\"msg\":\"ok\",\"message\":\"ok\",\"data\":$1}"
+}
+
+while true; do
+  {
+    IFS= read -r request_line || exit 0
+    method="$(printf '%s' "$request_line" | awk '{print $1}')"
+    target="$(printf '%s' "$request_line" | awk '{print $2}')"
+    while IFS= read -r header; do
+      [ "$header" = "$(printf '\r')" ] || [ -z "$header" ] && break
+    done
+
+    path="${target%%\?*}"
+    query=""
+    if [ "$target" != "$path" ]; then
+      query="${target#*\?}"
+    fi
+
+    case "$path" in
+      /|/health)
+        ok '{"ready":true,"service":"myt-agent-shell"}'
+        ;;
+      /clipboard)
+        cmd="$(query_param "$query" cmd)"
+        if [ "$cmd" = "2" ]; then
+          text="$(query_param "$query" text)"
+          [ -n "$text" ] || text="$(query_param "$query" content)"
+          printf '%s' "$text" > "$CLIPBOARD_FILE"
+          cmd clipboard set "$text" >/dev/null 2>&1 || true
+          esc="$(json_escape "$text")"
+          ok "{\"text\":\"$esc\",\"content\":\"$esc\"}"
+        else
+          text="$(cmd clipboard get 2>/dev/null || true)"
+          [ -n "$text" ] || text="$(cat "$CLIPBOARD_FILE" 2>/dev/null || true)"
+          esc="$(json_escape "$text")"
+          ok "{\"text\":\"$esc\",\"content\":\"$esc\"}"
+        fi
+        ;;
+      /proxy)
+        cmd="$(query_param "$query" cmd)"
+        if [ "$cmd" = "2" ]; then
+          ip="$(query_param "$query" ip)"
+          port="$(query_param "$query" port)"
+          usr="$(query_param "$query" usr)"
+          pwd="$(query_param "$query" pwd)"
+          type="$(query_param "$query" type)"
+          [ -n "$type" ] || type="2"
+          body="{\"status\":1,\"ip\":\"$(json_escape "$ip")\",\"port\":${port:-0},\"usr\":\"$(json_escape "$usr")\",\"pwd\":\"$(json_escape "$pwd")\",\"type\":${type}}"
+          printf '%s' "$body" > "$PROXY_FILE"
+          ok "$body"
+        elif [ "$cmd" = "3" ]; then
+          body='{"status":0}'
+          printf '%s' "$body" > "$PROXY_FILE"
+          ok "$body"
+        else
+          body="$(cat "$PROXY_FILE" 2>/dev/null || printf '{"status":0}')"
+          ok "$body"
+        fi
+        ;;
+      /snapshot)
+        tmp="/data/local/tmp/myt-agent-snapshot.png"
+        if screencap -p "$tmp" >/dev/null 2>&1; then
+          send_file "$tmp" "image/png"
+        else
+          send_json '{"code":500,"msg":"snapshot failed","message":"snapshot failed","data":null}'
+        fi
+        ;;
+      /modifydev)
+        cmd="$(query_param "$query" cmd)"
+        if [ "$cmd" = "6" ]; then
+          cmdline="$(query_param "$query" cmdline)"
+          out="$(sh -c "$cmdline" 2>&1)"
+          esc="$(json_escape "$out")"
+          ok "{\"stdout\":\"$esc\",\"output\":\"$esc\",\"ret\":\"$esc\"}"
+        elif [ "$cmd" = "14" ]; then
+          text="$(cat "$CLIPBOARD_FILE" 2>/dev/null || true)"
+          esc="$(json_escape "$text")"
+          ok "{\"text\":\"$esc\",\"content\":\"$esc\"}"
+        elif [ "$cmd" = "15" ]; then
+          text="$(query_param "$query" content)"
+          printf '%s' "$text" > "$CLIPBOARD_FILE"
+          esc="$(json_escape "$text")"
+          ok "{\"text\":\"$esc\",\"content\":\"$esc\"}"
+        else
+          ok "{\"cmd\":\"$(json_escape "$cmd")\",\"supported\":false}"
+        fi
+        ;;
+      /autoclick)
+        action="$(query_param "$query" action)"
+        x="$(query_param "$query" x)"
+        y="$(query_param "$query" y)"
+        code="$(query_param "$query" code)"
+        if [ "$action" = "tap" ]; then
+          input tap "${x:-0}" "${y:-0}" >/dev/null 2>&1 || true
+        elif [ "$action" = "keypress" ]; then
+          input keyevent "${code:-3}" >/dev/null 2>&1 || true
+        fi
+        ok "{\"action\":\"$(json_escape "$action")\"}"
+        ;;
+      /download)
+        remote_path="$(query_param "$query" path)"
+        send_file "$remote_path"
+        ;;
+      /files)
+        list_path="$(query_param "$query" list)"
+        [ -n "$list_path" ] || list_path="/sdcard"
+        out="$(ls -la "$list_path" 2>&1)"
+        esc="$(json_escape "$out")"
+        ok "{\"path\":\"$(json_escape "$list_path")\",\"output\":\"$esc\"}"
+        ;;
+      /background|/sms|/addcontact|/upload)
+        ok '{}'
+        ;;
+      *)
+        send_json '{"code":404,"msg":"not found","message":"not found","data":null}'
+        ;;
+    esac
+  } | nc -l -p "$PORT"
+done

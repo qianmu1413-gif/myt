@@ -1,0 +1,61 @@
+{
+  "selectedShapes": [
+    {
+      "id": "shape:s7wgy83vCABrKLhNs5MrY",
+      "type": "arrow",
+      "parentId": "page:page",
+      "x": 10390.086626837456,
+      "y": 481.20747261073876,
+      "rotation": 0,
+      "meta": {
+        "cowartAnnotationArrow": true
+      },
+      "isAiImageHolder": false,
+      "props": {
+        "kind": "arc",
+        "elbowMidPoint": 0.5,
+        "dash": "draw",
+        "size": "m",
+        "fill": "none",
+        "color": "red",
+        "labelColor": "red",
+        "bend": 26.557269734005143,
+        "start": {
+          "x": 0,
+          "y": 0
+        },
+        "end": {
+          "x": 10.767382442987582,
+          "y": 221.04849420329043
+        },
+        "arrowheadStart": "none",
+        "arrowheadEnd": "arrow",
+        "richText": {
+          "type": "doc",
+          "attrs": {
+            "dir": "auto"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "dir": "auto"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "小红书logo不协调"
+                }
+              ]
+            }
+          ]
+        },
+        "labelPosition": 0,
+        "font": "draw",
+        "scale": 1
+      },
+      "asset": null
+    }
+  ],
+  "updatedAt": "2026-07-03T04:07:52.607Z"
+}

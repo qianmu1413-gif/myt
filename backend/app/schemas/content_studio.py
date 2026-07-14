@@ -134,17 +134,23 @@ class ContentHotspotHarvestRequest(BaseModel):
     project_id: int = Field(..., ge=1)
     keywords: list[str] = Field(default_factory=list)
     channels: list[str] = Field(default_factory=list)
-    keyword_limit: int = Field(default=6, ge=1, le=20)
-    channel_limit: int = Field(default=6, ge=1, le=20)
+    keyword_limit: int = Field(default=60, ge=1, le=100)
+    channel_limit: int = Field(default=60, ge=1, le=100)
     sort_type_choice: int = Field(default=2, ge=0, le=4)
     note_time: int = Field(default=0, ge=0, le=3)
-    force_detail: bool = Field(default=True)
+    force_detail: bool = Field(default=False)
     search_strategy: Optional[str] = Field(default=None, pattern='^(api|browser|hybrid)$')
+    account_keys: list[str] = Field(default_factory=list, max_length=10)
+
+
+class ContentReferenceHarvestRequest(ContentHotspotHarvestRequest):
+    import_top_n: int = Field(default=50, ge=1, le=80)
 
 
 class ContentHotspotImportRequest(BaseModel):
     project_id: int = Field(..., ge=1)
     hotspot_ids: list[int] = Field(default_factory=list)
+    hydrate_missing: bool = Field(default=True)
 
 
 class ContentHotspotHydrateRequest(BaseModel):

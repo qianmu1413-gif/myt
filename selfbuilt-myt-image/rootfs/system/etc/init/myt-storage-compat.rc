@@ -1,0 +1,27 @@
+# Keep Android framework boot from failing on redroid-rk3588 when vold has not
+# prepared the emulated-storage mount points before zygote forks system_server.
+on post-fs-data
+    mkdir /data/media 0770 media_rw media_rw
+    mkdir /data/media/0 0770 media_rw media_rw
+    mkdir /mnt/user 0755 root system
+    mkdir /mnt/user/0 0755 root system
+    mkdir /mnt/runtime 0755 root system
+    mkdir /mnt/runtime/default 0755 root system
+    mkdir /mnt/runtime/read 0755 root system
+    mkdir /mnt/runtime/write 0755 root system
+    mkdir /mnt/pass_through 0755 root system
+    mkdir /mnt/pass_through/0 0755 root system
+    mkdir /mnt/pass_through/0/emulated 0755 root system
+
+on property:init.svc.zygote=stopped
+    mkdir /data/media 0770 media_rw media_rw
+    mkdir /data/media/0 0770 media_rw media_rw
+    mkdir /mnt/user 0755 root system
+    mkdir /mnt/user/0 0755 root system
+    mkdir /mnt/runtime 0755 root system
+    mkdir /mnt/runtime/default 0755 root system
+    mkdir /mnt/runtime/read 0755 root system
+    mkdir /mnt/runtime/write 0755 root system
+    mkdir /mnt/pass_through 0755 root system
+    mkdir /mnt/pass_through/0 0755 root system
+    mkdir /mnt/pass_through/0/emulated 0755 root system

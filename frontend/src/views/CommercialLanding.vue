@@ -16,19 +16,6 @@
     </header>
 
     <section class="hero" id="top">
-      <div class="hero-inner">
-        <p class="hero-kicker">企业级云机运营中台</p>
-        <h1>让云机运营更清晰。</h1>
-        <p class="hero-copy">
-          统一管理云机、账号、任务与投屏，让团队按同一套节奏交付。
-        </p>
-
-        <div class="hero-actions">
-          <button type="button" @click="goConsole">进入运营中台</button>
-          <a href="#product">查看产品</a>
-        </div>
-      </div>
-
       <figure id="product" class="product-shot" aria-label="魔云腾产品界面">
         <img src="/showcase/overview.png" alt="魔云腾运营中台界面" />
       </figure>
@@ -124,7 +111,6 @@ const scrollTop = () => {
 
 .brand,
 .nav-button,
-.hero-actions button,
 .final-actions button {
   border: 0;
   cursor: pointer;
@@ -160,7 +146,6 @@ const scrollTop = () => {
 }
 
 .nav-links a,
-.hero-actions a,
 .final-actions a {
   color: inherit;
   text-decoration: none;
@@ -182,43 +167,11 @@ const scrollTop = () => {
 }
 
 .hero {
-  min-height: 100svh;
-  padding: 132px clamp(20px, 4vw, 64px) 80px;
+  padding: 108px clamp(20px, 4vw, 64px) 44px;
   overflow: hidden;
   background:
     radial-gradient(circle at 70% 16%, rgba(255, 255, 255, 0.9), transparent 26%),
     linear-gradient(180deg, #f5f2ec 0%, #ebe5da 100%);
-}
-
-.hero-inner {
-  max-width: 1180px;
-  margin: 0 auto;
-  text-align: center;
-}
-
-.hero-kicker {
-  margin: 0;
-  color: rgba(17, 17, 17, 0.52);
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.hero h1 {
-  margin: 24px auto 0;
-  max-width: 980px;
-  font-size: clamp(64px, 10vw, 148px);
-  line-height: 0.92;
-  letter-spacing: -0.1em;
-  font-weight: 950;
-}
-
-.hero-copy {
-  max-width: 760px;
-  margin: 30px auto 0;
-  color: rgba(17, 17, 17, 0.62);
-  font-size: clamp(17px, 1.5vw, 22px);
-  line-height: 1.82;
 }
 
 .hero-actions,
@@ -230,8 +183,6 @@ const scrollTop = () => {
   margin-top: 34px;
 }
 
-.hero-actions button,
-.hero-actions a,
 .final-actions button,
 .final-actions a {
   display: inline-flex;
@@ -244,13 +195,11 @@ const scrollTop = () => {
   font-weight: 850;
 }
 
-.hero-actions button,
 .final-actions button {
   color: #f8f5ef;
   background: #111111;
 }
 
-.hero-actions a,
 .final-actions a {
   color: #111111;
   border: 1px solid rgba(17, 17, 17, 0.14);
@@ -260,7 +209,7 @@ const scrollTop = () => {
 .product-shot {
   position: relative;
   max-width: 1380px;
-  margin: clamp(58px, 7vw, 92px) auto 0;
+  margin: 0 auto;
 }
 
 .product-shot::before {
@@ -417,15 +366,9 @@ const scrollTop = () => {
   }
 
   .hero {
-    padding: 110px 16px 64px;
+    padding: 92px 16px 28px;
   }
 
-  .hero h1 {
-    font-size: clamp(54px, 18vw, 80px);
-  }
-
-  .hero-actions button,
-  .hero-actions a,
   .final-actions button,
   .final-actions a {
     width: 100%;

@@ -18,10 +18,16 @@ from app.models.device import Device
 from app.models.message_center import XHSConversation, XHSMessage
 from app.models.slot import Slot
 from app.services.account_profile_observation_service import AccountProfileObservationService
+from app.services.slot_runtime_service import SlotRuntimeService
 from app.utils.security import hash_password
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 RUN_LOGS_ROOT = (PROJECT_ROOT / "run-logs").resolve()
+REMOTE_AVATAR_PREFIX = "/message-assets/message-center/remote-avatars/"
+MAX_SHARED_REMOTE_AVATAR_ACCOUNTS = 20
+QUARANTINED_REMOTE_AVATAR_BASENAMES = {
+    "ae169ec13de0b172eaa54b9a26a2598de81787de.jpg",
+}
 
 
 class AccountManager:
@@ -75,6 +81,23 @@ class AccountManager:
         )
 
     @staticmethod
+    def _is_message_center_remote_avatar(value: Any) -> bool:
+        text = str(value or "").strip()
+        return text.startswith(REMOTE_AVATAR_PREFIX)
+
+    @staticmethod
+    def _avatar_reference_basename(value: Any) -> Optional[str]:
+        text = str(value or "").strip()
+        if not text:
+            return None
+        return Path(text.split("?", 1)[0]).name or None
+
+    @classmethod
+    def _is_quarantined_remote_avatar(cls, value: Any) -> bool:
+        basename = cls._avatar_reference_basename(value)
+        return bool(basename and basename in QUARANTINED_REMOTE_AVATAR_BASENAMES)
+
+    @staticmethod
     def _is_placeholder_phone(value: Any) -> bool:
         text = str(value or "").strip()
         return bool(text) and text.startswith("xa") and len(text) <= 20
@@ -90,12 +113,23 @@ class AccountManager:
             return None
         try:
             resolved = Path(local_path).resolve()
-            if resolved == RUN_LOGS_ROOT or RUN_LOGS_ROOT in resolved.parents:
+            if resolved.is_file() and (resolved == RUN_LOGS_ROOT or RUN_LOGS_ROOT in resolved.parents):
                 relative = resolved.relative_to(RUN_LOGS_ROOT).as_posix()
                 return f"/message-assets/{relative}"
         except Exception:
             return None
         return None
+
+    @staticmethod
+    def _message_asset_url_exists(value: Optional[str]) -> bool:
+        text = str(value or "").strip()
+        if not text.startswith("/message-assets/"):
+            return True
+        try:
+            relative = text.split("/message-assets/", 1)[1].split("?", 1)[0].lstrip("/")
+            return (RUN_LOGS_ROOT / relative).resolve().is_file()
+        except Exception:
+            return False
 
     @classmethod
     def _normalize_avatar_fields(
@@ -110,13 +144,190 @@ class AccountManager:
             clean_url = None
         if cls._is_invalid_avatar_reference(clean_local_path):
             clean_local_path = None
+        if cls._is_quarantined_remote_avatar(clean_url):
+            clean_url = None
+        if cls._is_quarantined_remote_avatar(clean_local_path):
+            clean_local_path = None
+        if clean_url and not cls._message_asset_url_exists(clean_url):
+            clean_url = None
 
         if clean_local_path:
             public_local_url = cls._local_asset_to_public_url(clean_local_path)
-            if public_local_url:
+            if public_local_url and not cls._is_quarantined_remote_avatar(public_local_url):
                 clean_url = public_local_url
+            elif clean_local_path.startswith("/message-assets/") and not cls._message_asset_url_exists(clean_local_path):
+                clean_local_path = None
 
         return clean_url, clean_local_path
+
+    @classmethod
+    async def find_overused_remote_avatar_urls(
+        cls,
+        db: AsyncSession,
+        *,
+        threshold: int = MAX_SHARED_REMOTE_AVATAR_ACCOUNTS,
+    ) -> set[str]:
+        account_rows = (
+            await db.execute(
+                select(Account.id, Account.avatar_url, Account.avatar_local_path).where(
+                    or_(
+                        Account.avatar_url.like(f"{REMOTE_AVATAR_PREFIX}%"),
+                        Account.avatar_local_path.is_not(None),
+                    )
+                )
+            )
+        ).all()
+        observation_rows = (
+            await db.execute(
+                select(
+                    AccountProfileObservation.account_id,
+                    AccountProfileObservation.avatar_url,
+                    AccountProfileObservation.avatar_local_path,
+                ).where(
+                    or_(
+                        AccountProfileObservation.avatar_url.like(f"{REMOTE_AVATAR_PREFIX}%"),
+                        AccountProfileObservation.avatar_local_path.is_not(None),
+                    )
+                )
+            )
+        ).all()
+
+        account_ids_by_url: dict[str, set[int]] = {}
+
+        def add_reference(account_id: Any, avatar_url: Any, avatar_local_path: Any = None) -> None:
+            try:
+                normalized_account_id = int(account_id)
+            except (TypeError, ValueError):
+                return
+            text = str(avatar_url or "").strip()
+            local_public_url = cls._local_asset_to_public_url(str(avatar_local_path or "").strip())
+            url = text if cls._is_message_center_remote_avatar(text) else local_public_url
+            if not cls._is_message_center_remote_avatar(url):
+                return
+            account_ids_by_url.setdefault(str(url), set()).add(normalized_account_id)
+
+        for account_id, avatar_url, avatar_local_path in account_rows:
+            add_reference(account_id, avatar_url, avatar_local_path)
+        for account_id, avatar_url, avatar_local_path in observation_rows:
+            add_reference(account_id, avatar_url, avatar_local_path)
+
+        return {
+            url
+            for url, account_ids in account_ids_by_url.items()
+            if len(account_ids) > int(threshold) or cls._is_quarantined_remote_avatar(url)
+        }
+
+    @classmethod
+    async def remote_avatar_reached_share_limit(
+        cls,
+        db: AsyncSession,
+        avatar_url: Optional[str],
+        *,
+        threshold: int = MAX_SHARED_REMOTE_AVATAR_ACCOUNTS,
+    ) -> bool:
+        text = str(avatar_url or "").strip()
+        if cls._is_quarantined_remote_avatar(text):
+            return True
+        if not cls._is_message_center_remote_avatar(text):
+            return False
+        max_shared = max(int(threshold), 1)
+        rows = (
+            await db.execute(
+                select(Account.id)
+                .where(Account.avatar_url == text)
+                .limit(max_shared)
+            )
+        ).scalars().all()
+        return len(rows) >= max_shared
+
+    @classmethod
+    async def scrub_overused_remote_avatars(
+        cls,
+        db: AsyncSession,
+        *,
+        threshold: int = MAX_SHARED_REMOTE_AVATAR_ACCOUNTS,
+    ) -> dict[str, int]:
+        overused_urls = await cls.find_overused_remote_avatar_urls(db, threshold=threshold)
+        if not overused_urls:
+            return {"cleared_accounts": 0, "cleared_observations": 0, "overused_urls": 0}
+
+        overused_basenames = {
+            basename
+            for url in overused_urls
+            for basename in (cls._avatar_reference_basename(url),)
+            if basename
+        }
+        accounts = (
+            await db.execute(
+                select(Account).where(
+                    or_(
+                        Account.avatar_url.in_(overused_urls),
+                        Account.avatar_local_path.is_not(None),
+                    )
+                )
+            )
+        ).scalars().all()
+        cleared = 0
+        for account in accounts:
+            avatar_url = str(getattr(account, "avatar_url", "") or "").strip()
+            avatar_local_path = str(getattr(account, "avatar_local_path", "") or "").strip()
+            avatar_local_url = cls._local_asset_to_public_url(avatar_local_path)
+            avatar_local_basename = cls._avatar_reference_basename(avatar_local_path)
+            should_clear_url = avatar_url in overused_urls or cls._is_quarantined_remote_avatar(avatar_url)
+            should_clear_local_path = (
+                cls._is_message_center_remote_avatar(avatar_local_path)
+                or avatar_local_url in overused_urls
+                or (avatar_local_basename and avatar_local_basename in overused_basenames)
+                or cls._is_quarantined_remote_avatar(avatar_local_path)
+            )
+            if not should_clear_url and not should_clear_local_path:
+                continue
+            if should_clear_url:
+                account.avatar_url = None
+            if should_clear_local_path:
+                account.avatar_local_path = None
+            cleared += 1
+        if cleared:
+            await db.commit()
+
+        observations = (
+            await db.execute(
+                select(AccountProfileObservation).where(
+                    or_(
+                        AccountProfileObservation.avatar_url.in_(overused_urls),
+                        AccountProfileObservation.avatar_local_path.is_not(None),
+                    )
+                )
+            )
+        ).scalars().all()
+        cleared_observations = 0
+        for observation in observations:
+            avatar_url = str(getattr(observation, "avatar_url", "") or "").strip()
+            avatar_local_path = str(getattr(observation, "avatar_local_path", "") or "").strip()
+            avatar_local_url = cls._local_asset_to_public_url(avatar_local_path)
+            avatar_local_basename = cls._avatar_reference_basename(avatar_local_path)
+            should_clear_url = avatar_url in overused_urls or cls._is_quarantined_remote_avatar(avatar_url)
+            should_clear_local_path = (
+                cls._is_message_center_remote_avatar(avatar_local_path)
+                or avatar_local_url in overused_urls
+                or (avatar_local_basename and avatar_local_basename in overused_basenames)
+                or cls._is_quarantined_remote_avatar(avatar_local_path)
+            )
+            if not should_clear_url and not should_clear_local_path:
+                continue
+            if should_clear_url:
+                observation.avatar_url = None
+            if should_clear_local_path:
+                observation.avatar_local_path = None
+            cleared_observations += 1
+
+        if cleared_observations:
+            await db.commit()
+        return {
+            "cleared_accounts": cleared,
+            "cleared_observations": cleared_observations,
+            "overused_urls": len(overused_urls),
+        }
 
     @staticmethod
     def _serialize_account(
@@ -132,6 +343,16 @@ class AccountManager:
             getattr(account, "avatar_local_path", None),
         )
         visible_phone = "" if AccountManager._is_placeholder_phone(getattr(account, "phone", None)) else account.phone
+        local_slot_index = int(getattr(slot, "index_num", 0) or 0) if slot else None
+        current_slot_index = (
+            SlotRuntimeService.resolve_global_slot_index(
+                getattr(slot, "host_ip", None),
+                local_slot_index,
+                fallback=local_slot_index,
+            )
+            if slot and local_slot_index
+            else None
+        )
         return {
             "id": account.id,
             "phone": visible_phone,
@@ -166,6 +387,8 @@ class AccountManager:
             "bound_device_name": device.device_name if device else None,
             "current_slot_id": slot.id if slot else None,
             "current_slot_name": slot.slot_name if slot else None,
+            "current_slot_index": current_slot_index,
+            "current_local_index": local_slot_index,
             "current_cloud_instance_id": cloud_instance.id if cloud_instance else None,
             "current_cloud_name": cloud_instance.cloud_name if cloud_instance else None,
             "current_runtime_device_id": device.id if device else None,
@@ -179,6 +402,7 @@ class AccountManager:
 
         is_auto_created = bool(getter("is_auto_created", False))
         profile_source = str(getter("profile_source", "") or "").strip().lower()
+        uid = cls._clean_text(getter("xhs_user_id"))
         has_name = bool(
             cls._clean_text(getter("display_name"))
             or cls._clean_text(getter("nickname"))
@@ -197,13 +421,14 @@ class AccountManager:
                 getter("last_login") is not None,
             )
         )
-        has_uid = bool(cls._clean_text(getter("xhs_user_id")))
+        has_uid = bool(uid)
+        has_reliable_uid = bool(uid) and not (uid.isdigit() and len(uid) < 8)
 
         return bool(
             is_auto_created
             and profile_source == "readonly_sync"
             and has_uid
-            and not has_name
+            and (not has_name or not has_reliable_uid)
             and not has_avatar
             and not has_real_phone
             and not has_activity

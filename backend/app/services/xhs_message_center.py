@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import hashlib
 import json
 import re
 import shlex
 import sqlite3
 import socket
+import time
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -58,6 +60,7 @@ MAX_STRINGS_SCAN_BYTES = 512_000
 MAX_REMOTE_AVATAR_BYTES = 2_000_000
 MAX_EXTERNAL_AVATAR_DISCOVERY_DEPTH = 4
 MAX_EXTERNAL_AVATAR_SCAN_LINES = 120
+XHS_MESSAGE_CENTER_URI = "xhsdiscover://message/center"
 
 DATA_ROOT_CANDIDATES = [
     "/data/data/com.xingin.xhs",
@@ -133,6 +136,7 @@ EXTERNAL_TEXT_NAME_HINTS = (
 )
 
 AVATAR_URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+STRICT_AVATAR_URL_RE = re.compile(r"^https?://[^\s\"'<>]+$", re.IGNORECASE)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 JSON_KV_RE = re.compile(r'"([^\"]{1,80})"\s*:\s*"([^\"]{1,2000})"')
 XML_STRING_RE = re.compile(r'<(?:string|int|long|boolean)\s+name="([^"]+)"[^>]*>(.*?)</(?:string|int|long|boolean)>', re.DOTALL)
@@ -142,10 +146,15 @@ NOTIFICATION_DIRECT_MESSAGE_RE = re.compile(
     r"(私信|聊天消息|未读消息|新消息|发来(?:一条)?消息|给你发(?:了)?(?:一条)?消息|回复了你的私信|direct message|messagingstyle)",
     re.IGNORECASE,
 )
-NOTIFICATION_NON_MESSAGE_RE = re.compile(
-    r"(热点|首单|补贴|市集|新人专区|券后|速抢|有可用升级|升级|更新|推荐|你可能感兴趣|直播|活动|优惠|红包|订单|物流|开市|停牌|上调|下调|封面|写真|ootd|最佳观赏期|vlog|笔记|话题|薯条)",
+NOTIFICATION_STRICT_DIRECT_MESSAGE_RE = re.compile(
+    r"(收到(?:一条|新的?)?私信|新的?私信|聊天消息|未读消息|发来(?:一条)?消息|给你发(?:了)?(?:一条)?消息|回复了你的私信|direct message|messagingstyle)",
     re.IGNORECASE,
 )
+NOTIFICATION_NON_MESSAGE_RE = re.compile(
+    r"(热点|首单|补贴|市集|新人专区|券后|速抢|有可用升级|升级|更新|推荐|你可能感兴趣|直播|活动|优惠|红包|订单|物流|开市|停牌|上调|下调|封面|写真|ootd|最佳观赏期|vlog|笔记|话题|薯条|评论区)",
+    re.IGNORECASE,
+)
+NOTIFICATION_GENERIC_TITLES = {"小红书", "小红书通知", "rednote", "xiaohongshu"}
 DEFAULT_OWNER_NAME_RE = re.compile(r"^小红薯[0-9A-Z]+$", re.IGNORECASE)
 HEX_OWNER_UID_RE = re.compile(r"\b[0-9a-f]{24}\b", re.IGNORECASE)
 
@@ -172,8 +181,17 @@ class RemoteFileInfo:
 
 class XHSMessageCenterService:
     _sync_lock = asyncio.Lock()
+    _device_api_reachability_cache: dict[int, tuple[float, bool]] = {}
+    _device_api_reachability_lock = asyncio.Lock()
     _realtime_device_skip_until: dict[int, float] = {}
     _realtime_device_unreachable_counts: dict[int, int] = {}
+    _full_sync_lock = asyncio.Lock()
+    _full_sync_pending_device_ids: set[int] = set()
+    _full_sync_task: Optional[asyncio.Task] = None
+    _full_sync_last_started_at: dict[int, float] = {}
+    _message_center_wakeup_last_at: dict[int, float] = {}
+    _on_demand_realtime_task: Optional[asyncio.Task] = None
+    _on_demand_realtime_last_started_at: float = 0.0
 
     @staticmethod
     def _now() -> datetime:
@@ -253,12 +271,36 @@ class XHSMessageCenterService:
         return not (has_peer_identity or has_body or has_peer_avatar)
 
     @classmethod
+    def _is_non_private_notification_conversation(cls, conversation: dict[str, Any]) -> bool:
+        source = str(conversation.get("source") or "").strip().lower()
+        if source != "notification":
+            return False
+        title = cls._clean_text(conversation.get("title") or conversation.get("peer_name"), max_length=200) or ""
+        body = cls._clean_text(conversation.get("last_message_text"), max_length=1000) or ""
+        combined = " ".join(item for item in (title, body) if item)
+        if not combined:
+            return True
+        normalized_title = title.strip().lower()
+        if normalized_title in NOTIFICATION_GENERIC_TITLES and not NOTIFICATION_STRICT_DIRECT_MESSAGE_RE.search(body):
+            return True
+        return bool(NOTIFICATION_NON_MESSAGE_RE.search(combined) and not NOTIFICATION_STRICT_DIRECT_MESSAGE_RE.search(body))
+
+    @classmethod
     def _is_non_private_database_conversation(cls, conversation: dict[str, Any]) -> bool:
         source = str(conversation.get("source") or "").strip().lower()
         if source != "database":
             return False
         conversation_key = str(conversation.get("conversation_key") or "").strip().lower()
-        return conversation_key.startswith("eventnotification@")
+        metadata = conversation.get("metadata_json") or {}
+        table_name = str(metadata.get("table") or "").strip().lower() if isinstance(metadata, dict) else ""
+        database_name = str(metadata.get("database") or "").strip().lower() if isinstance(metadata, dict) else ""
+        return (
+            conversation_key.startswith("eventnotification@")
+            or conversation_key.startswith("stranger@")
+            or conversation_key.startswith("strangers@")
+            or table_name == "prdownloader"
+            or database_name == "prdownloader.db"
+        )
 
     @classmethod
     def _conversation_sort_key(cls, conversation: dict[str, Any]) -> tuple[datetime, int, int]:
@@ -276,6 +318,7 @@ class XHSMessageCenterService:
             item
             for item in conversations
             if not cls._is_placeholder_notification_conversation(item)
+            and not cls._is_non_private_notification_conversation(item)
             and not cls._is_non_private_database_conversation(item)
         ]
         return sorted(filtered, key=cls._conversation_sort_key, reverse=True)
@@ -461,6 +504,21 @@ class XHSMessageCenterService:
         return has_summary_name and has_summary_columns and not has_explicit_message_columns
 
     @classmethod
+    def _is_skippable_database_table(cls, db_name: str, table_name: str, columns: list[str]) -> bool:
+        lowered_db = str(db_name or "").strip().lower()
+        lowered_table = str(table_name or "").strip().lower()
+        lowered_columns = {str(column or "").strip().lower() for column in columns}
+        if lowered_db == "prdownloader.db" or lowered_table == "prdownloader":
+            return True
+        if lowered_table.startswith("message_fts"):
+            return True
+        if lowered_table in {"android_metadata", "sqlite_sequence"}:
+            return True
+        if not lowered_columns:
+            return True
+        return False
+
+    @classmethod
     def _is_likely_identity_value(cls, value: Any) -> bool:
         text = str(value or "").strip()
         return cls._is_hex_owner_uid(text) or cls._is_numeric_owner_uid(text)
@@ -563,18 +621,39 @@ class XHSMessageCenterService:
 
     @staticmethod
     def _is_xhs_avatar_reference(value: Any) -> bool:
-        text = str(value or "").strip().lower()
+        text = html.unescape(str(value or "").strip()).lower()
         if not text:
+            return False
+        if text.startswith("/message-assets/") or "/run-logs/" in text:
+            return True
+        if not STRICT_AVATAR_URL_RE.fullmatch(text):
+            return False
+        if not any(token in text for token in ("avatar", "head", "icon", "portrait", "qlogo", "sns-avatar")):
             return False
         return any(
             token in text
             for token in (
-                "xhscdn.com/avatar/",
-                "rednotecdn.com/avatar/",
-                "/message-assets/message-center/remote-avatars/",
-                "/run-logs/message-center/remote-avatars/",
+                "xhscdn.com",
+                "rednotecdn.com",
+                "xiaohongshu.com",
             )
         )
+
+    @classmethod
+    def _sanitize_avatar_url(cls, value: Any) -> Optional[str]:
+        text = cls._clean_text(value, max_length=1200)
+        if not text:
+            return None
+        text = html.unescape(unquote_plus(text)).strip()
+        if not text.startswith("http"):
+            return None
+        if cls._is_xhs_avatar_reference(text):
+            return text
+        for candidate in AVATAR_URL_RE.findall(text):
+            candidate = candidate.rstrip(".,;)")
+            if cls._is_xhs_avatar_reference(candidate):
+                return candidate
+        return None
 
     @staticmethod
     def _stable_hash(*parts: Any) -> str:
@@ -623,6 +702,39 @@ class XHSMessageCenterService:
             return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
         except Exception:
             return None
+
+    @classmethod
+    def _web_read_covers_snapshot_unread(
+        cls,
+        metadata: Any,
+        *,
+        last_message_at: Any,
+        last_message_text: Any,
+    ) -> bool:
+        if not isinstance(metadata, dict):
+            return False
+        read_last_at = cls._parse_datetime(metadata.get("web_read_last_message_at"))
+        read_last_text = cls._clean_text(metadata.get("web_read_last_message_text"), max_length=1000) or ""
+        snapshot_last_at = cls._parse_datetime(last_message_at)
+        snapshot_last_text = cls._clean_text(last_message_text, max_length=1000) or ""
+        if read_last_at and snapshot_last_at:
+            read_last_at = read_last_at.astimezone(timezone.utc)
+            snapshot_last_at = snapshot_last_at.astimezone(timezone.utc)
+            if snapshot_last_at < read_last_at:
+                return True
+            if snapshot_last_at == read_last_at:
+                return not read_last_text or not snapshot_last_text or snapshot_last_text == read_last_text
+            return False
+        return bool(read_last_text and snapshot_last_text and read_last_text == snapshot_last_text)
+
+    @staticmethod
+    def _merge_web_read_metadata(incoming_metadata: Any, existing_metadata: Any) -> dict[str, Any]:
+        metadata = dict(incoming_metadata) if isinstance(incoming_metadata, dict) else {}
+        if isinstance(existing_metadata, dict):
+            for key in ("web_read_at", "web_read_last_message_at", "web_read_last_message_text"):
+                if existing_metadata.get(key):
+                    metadata[key] = existing_metadata[key]
+        return metadata
 
     @staticmethod
     def _parse_int(value: Any, default: int = 0) -> int:
@@ -676,15 +788,16 @@ class XHSMessageCenterService:
                 "headimage",
             ],
         )
-        direct_text = cls._clean_text(direct, max_length=1200)
-        if direct_text and direct_text.startswith("http"):
+        direct_text = cls._sanitize_avatar_url(direct)
+        if direct_text:
             return direct_text
         for value in mapping.values():
             text = cls._clean_text(value, max_length=4000)
             if not text:
                 continue
             for candidate in AVATAR_URL_RE.findall(text):
-                if any(token in candidate.lower() for token in ("avatar", "head", "image", "icon")):
+                candidate = candidate.rstrip(".,;)")
+                if any(token in candidate.lower() for token in ("avatar", "head", "image", "icon")) and cls._is_xhs_avatar_reference(candidate):
                     return candidate
         return None
 
@@ -1234,7 +1347,9 @@ class XHSMessageCenterService:
             return False
 
         normalized_title = title.strip().lower()
-        if normalized_title in {"微博", "小红书通知"} and not has_message_style and not NOTIFICATION_DIRECT_MESSAGE_RE.search(text):
+        if normalized_title in NOTIFICATION_GENERIC_TITLES and not has_message_style and not NOTIFICATION_STRICT_DIRECT_MESSAGE_RE.search(text):
+            return False
+        if normalized_title in {"微博"} and not has_message_style and not NOTIFICATION_DIRECT_MESSAGE_RE.search(text):
             return False
         return True
 
@@ -1543,6 +1658,11 @@ class XHSMessageCenterService:
                     table_columns[table] = cls._get_table_columns(conn, table)
                 except Exception:
                     table_columns[table] = []
+            table_columns = {
+                table: columns
+                for table, columns in table_columns.items()
+                if not cls._is_skippable_database_table(db_path.name, table, columns)
+            }
 
             ranked_conversations = sorted(
                 ((table, cls._score_conversation_table(columns)) for table, columns in table_columns.items()),
@@ -2456,7 +2576,12 @@ class XHSMessageCenterService:
         return DeviceManager.get_api_client(dummy, timeout=max(timeout, 3))
 
     @classmethod
-    def _is_device_api_reachable(cls, device_payload: dict[str, Any]) -> bool:
+    def _is_device_api_reachable(
+        cls,
+        device_payload: dict[str, Any],
+        *,
+        timeout_seconds: float = DEVICE_API_PRECHECK_TIMEOUT_SECONDS,
+    ) -> bool:
         host = str(device_payload.get("ip_address") or "").strip()
         port = device_payload.get("port")
         if not host or not port:
@@ -2466,10 +2591,65 @@ class XHSMessageCenterService:
         except Exception:
             host = str(host or "").strip()
         try:
-            with socket.create_connection((host, int(port)), timeout=DEVICE_API_PRECHECK_TIMEOUT_SECONDS):
+            with socket.create_connection((host, int(port)), timeout=timeout_seconds):
                 return True
         except Exception:
             return False
+
+    @classmethod
+    async def are_device_apis_reachable(
+        cls,
+        device_ids: Iterable[int],
+        *,
+        timeout_seconds: float = 0.45,
+        cache_ttl_seconds: float = 5.0,
+    ) -> dict[int, bool]:
+        normalized_device_ids = sorted(
+            {
+                int(item)
+                for item in (device_ids or [])
+                if str(item or "").strip().isdigit() and int(item) > 0
+            }
+        )
+        if not normalized_device_ids:
+            return {}
+        now = cls._monotonic()
+        reachability: dict[int, bool] = {}
+        pending_device_ids = list(normalized_device_ids)
+        if cache_ttl_seconds > 0:
+            async with cls._device_api_reachability_lock:
+                pending_device_ids = []
+                for device_id in normalized_device_ids:
+                    cached = cls._device_api_reachability_cache.get(device_id)
+                    if cached and cached[0] > now:
+                        reachability[device_id] = bool(cached[1])
+                    else:
+                        pending_device_ids.append(device_id)
+        if not pending_device_ids:
+            return reachability
+        device_payloads = await cls._load_target_devices(device_ids=pending_device_ids)
+        payloads_with_id = [item for item in device_payloads if item.get("id") is not None]
+        checks = await asyncio.gather(
+            *(
+                asyncio.to_thread(
+                    cls._is_device_api_reachable,
+                    device_payload,
+                    timeout_seconds=timeout_seconds,
+                )
+                for device_payload in payloads_with_id
+            ),
+            return_exceptions=True,
+        )
+        fresh_results: dict[int, bool] = {}
+        for device_payload, result in zip(payloads_with_id, checks):
+            fresh_results[int(device_payload["id"])] = bool(result) if not isinstance(result, Exception) else False
+        if cache_ttl_seconds > 0 and fresh_results:
+            expires_at = now + cache_ttl_seconds
+            async with cls._device_api_reachability_lock:
+                for device_id, reachable in fresh_results.items():
+                    cls._device_api_reachability_cache[device_id] = (expires_at, reachable)
+        reachability.update(fresh_results)
+        return reachability
 
     @classmethod
     def _local_asset_to_public_url(cls, local_path: Optional[str]) -> Optional[str]:
@@ -2679,6 +2859,8 @@ class XHSMessageCenterService:
             include_mmkv=False,
             include_databases=True,
             include_avatars=False,
+            database_name_filter=("msgDB",),
+            database_companion_suffixes=("-wal",),
         )
         snapshot = cls._build_snapshot_from_readonly_result(
             device_id=device_id,
@@ -2690,6 +2872,81 @@ class XHSMessageCenterService:
         warnings = list(snapshot.get("warnings") or [])
         if (snapshot.get("conversations") or snapshot.get("messages")) and "系统通知未读到私信，已回退快速数据库扫描" not in warnings:
             warnings.append("系统通知未读到私信，已回退快速数据库扫描")
+        snapshot["warnings"] = warnings
+        return snapshot
+
+    @classmethod
+    def _has_readable_message_payload(cls, snapshot: dict[str, Any]) -> bool:
+        conversations = [
+            item
+            for item in (snapshot.get("conversations") or [])
+            if not cls._is_non_private_database_conversation(item)
+        ]
+        messages = list(snapshot.get("messages") or [])
+        return bool(conversations or messages)
+
+    @classmethod
+    def _should_wakeup_message_center(cls, device_id: int, *, mode: str) -> bool:
+        settings = get_settings()
+        if not bool(getattr(settings, "XHS_MESSAGE_WAKEUP_ON_EMPTY_ENABLED", True)):
+            return False
+        if mode not in {"full", "notifications"}:
+            return False
+        cooldown_seconds = max(
+            int(getattr(settings, "XHS_MESSAGE_WAKEUP_ON_EMPTY_COOLDOWN_SECONDS", 45) or 45),
+            15,
+        )
+        now = time.monotonic()
+        last_at = float(cls._message_center_wakeup_last_at.get(int(device_id), 0.0) or 0.0)
+        if last_at and now - last_at < cooldown_seconds:
+            return False
+        cls._message_center_wakeup_last_at[int(device_id)] = now
+        return True
+
+    @classmethod
+    def _wakeup_message_center(cls, client: Any, *, device_id: int) -> bool:
+        try:
+            cls._run_adb_shell(
+                client,
+                (
+                    "am start -a android.intent.action.VIEW "
+                    f"-d {cls._quote(XHS_MESSAGE_CENTER_URI)} {XHS_PACKAGE}"
+                ),
+            )
+            wait_seconds = max(
+                int(getattr(get_settings(), "XHS_MESSAGE_WAKEUP_ON_EMPTY_WAIT_SECONDS", 4) or 4),
+                1,
+            )
+            time.sleep(wait_seconds)
+            return True
+        except Exception as exc:
+            logger.debug("唤醒小红书消息页失败 device_id={}: {}", device_id, exc)
+            return False
+
+    @classmethod
+    def _build_wakeup_database_snapshot(
+        cls,
+        *,
+        client: Any,
+        device_id: int,
+        remote_export_dir: str,
+        owner_profile: dict[str, Any],
+        mode: str,
+    ) -> Optional[dict[str, Any]]:
+        if not cls._should_wakeup_message_center(device_id, mode=mode):
+            return None
+        if not cls._wakeup_message_center(client, device_id=device_id):
+            return None
+        snapshot = cls._build_quick_database_snapshot(
+            client=client,
+            device_id=device_id,
+            remote_export_dir=remote_export_dir,
+            owner_profile=owner_profile,
+            mode=mode,
+        )
+        warnings = list(snapshot.get("warnings") or [])
+        if "已自动打开小红书消息页刷新私信" not in warnings:
+            warnings.append("已自动打开小红书消息页刷新私信")
         snapshot["warnings"] = warnings
         return snapshot
 
@@ -2785,26 +3042,52 @@ class XHSMessageCenterService:
                             merged_warnings.append("实时读取未拿到有效私信，已回退使用本地缓存")
                         cached_snapshot["warnings"] = list(dict.fromkeys([*(cached_snapshot.get("warnings") or []), *merged_warnings]))
                         return cached_snapshot
+                if not cls._has_readable_message_payload(snapshot):
+                    wakeup_snapshot = cls._build_wakeup_database_snapshot(
+                        client=client,
+                        device_id=int(device_payload["id"]),
+                        remote_export_dir=remote_export_dir,
+                        owner_profile=snapshot.get("owner_profile") or owner_profile,
+                        mode=mode,
+                    )
+                    if wakeup_snapshot and cls._snapshot_score(wakeup_snapshot) > cls._snapshot_score(snapshot):
+                        return wakeup_snapshot
                 return snapshot
+
+            quick_snapshot = cls._build_quick_database_snapshot(
+                client=client,
+                device_id=int(device_payload["id"]),
+                remote_export_dir=remote_export_dir,
+                owner_profile=owner_profile,
+                mode=mode,
+            )
+            if cls._has_readable_message_payload(quick_snapshot):
+                return quick_snapshot
+
+            owner_profile = quick_snapshot.get("owner_profile") or owner_profile
+            warnings.extend(quick_snapshot.get("warnings") or [])
+            local_files.extend(quick_snapshot.get("local_files") or [])
+            sync_stats = quick_snapshot.get("stats") or sync_stats
 
             notification_text = cls._capture_notifications(client)
             notification_conversations, notification_messages = cls._extract_notification_items(notification_text)
-            conversations.extend(notification_conversations)
-            messages.extend(notification_messages)
-            if not conversations and not messages:
-                quick_snapshot = cls._build_quick_database_snapshot(
+            if notification_conversations or notification_messages:
+                wakeup_snapshot = cls._build_wakeup_database_snapshot(
                     client=client,
                     device_id=int(device_payload["id"]),
                     remote_export_dir=remote_export_dir,
                     owner_profile=owner_profile,
                     mode=mode,
                 )
-                if quick_snapshot.get("conversations") or quick_snapshot.get("messages"):
-                    return quick_snapshot
-                owner_profile = quick_snapshot.get("owner_profile") or owner_profile
-                warnings.extend(quick_snapshot.get("warnings") or [])
-                local_files.extend(quick_snapshot.get("local_files") or [])
-                sync_stats = quick_snapshot.get("stats") or sync_stats
+                if wakeup_snapshot and cls._has_readable_message_payload(wakeup_snapshot):
+                    return wakeup_snapshot
+                if wakeup_snapshot:
+                    owner_profile = wakeup_snapshot.get("owner_profile") or owner_profile
+                    warnings.extend(wakeup_snapshot.get("warnings") or [])
+                    local_files.extend(wakeup_snapshot.get("local_files") or [])
+                    sync_stats = wakeup_snapshot.get("stats") or sync_stats
+            conversations.extend(notification_conversations)
+            messages.extend(notification_messages)
             conversations.extend(cls._derive_conversations_from_messages(messages, owner_profile))
             conversations = cls._dedupe_conversations(conversations)
             messages = cls._dedupe_messages(messages)
@@ -3008,7 +3291,13 @@ class XHSMessageCenterService:
                     """
                     DELETE FROM xhs_messages
                     WHERE device_id = :device_id
-                      AND lower(conversation_key) LIKE 'eventnotification@%'
+                      AND (
+                        lower(conversation_key) LIKE 'eventnotification@%'
+                        OR lower(conversation_key) LIKE 'stranger@%'
+                        OR lower(conversation_key) LIKE 'strangers@%'
+                        OR json_extract(metadata_json, '$.table') = 'prdownloader'
+                        OR json_extract(metadata_json, '$.database') = 'prdownloader.db'
+                      )
                     """
                 ),
                 {"device_id": device_id},
@@ -3018,7 +3307,13 @@ class XHSMessageCenterService:
                     """
                     DELETE FROM xhs_conversations
                     WHERE device_id = :device_id
-                      AND lower(conversation_key) LIKE 'eventnotification@%'
+                      AND (
+                        lower(conversation_key) LIKE 'eventnotification@%'
+                        OR lower(conversation_key) LIKE 'stranger@%'
+                        OR lower(conversation_key) LIKE 'strangers@%'
+                        OR json_extract(metadata_json, '$.table') = 'prdownloader'
+                        OR json_extract(metadata_json, '$.database') = 'prdownloader.db'
+                      )
                     """
                 ),
                 {"device_id": device_id},
@@ -3082,11 +3377,18 @@ class XHSMessageCenterService:
             record.peer_avatar_url = cached_peer_avatar_url or peer_avatar_url or record.peer_avatar_url
             record.peer_avatar_local_path = cached_peer_avatar_local_path or peer_avatar_local_path or record.peer_avatar_local_path
             record.title = item.get("title") or item.get("peer_name") or item.get("peer_user_id") or conversation_key
-            record.unread_count = max(cls._parse_int(item.get("unread_count"), 0), 0)
+            incoming_unread_count = max(cls._parse_int(item.get("unread_count"), 0), 0)
+            if incoming_unread_count > 0 and cls._web_read_covers_snapshot_unread(
+                record.metadata_json,
+                last_message_at=item.get("last_message_at"),
+                last_message_text=item.get("last_message_text"),
+            ):
+                incoming_unread_count = 0
+            record.unread_count = incoming_unread_count
             record.last_message_text = item.get("last_message_text")
             record.last_message_at = cls._parse_datetime(item.get("last_message_at"))
             record.last_synced_at = cls._now()
-            record.metadata_json = item.get("metadata_json") or {}
+            record.metadata_json = cls._merge_web_read_metadata(item.get("metadata_json"), record.metadata_json)
 
         await db.flush()
 
@@ -3177,7 +3479,7 @@ class XHSMessageCenterService:
             "stats": snapshot.get("stats") or {},
             "local_files": snapshot.get("local_files") or [],
             "owner_profile": owner_profile,
-            "success": bool(snapshot.get("success")),
+            "success": not bool(snapshot.get("error")),
             "error": snapshot.get("error"),
         }
 
@@ -3214,11 +3516,22 @@ class XHSMessageCenterService:
                 if account.id is not None:
                     account_lookup[account.id] = account
 
+            runtime_device_ids = (
+                {int(device.id) for device in devices if getattr(device, "id", None) is not None}
+                if device_id is None and not normalized_device_ids
+                else set()
+            )
             selected: list[dict[str, Any]] = []
             for device in devices:
                 if device_id is None and not normalized_device_ids and not DeviceManager.is_managed_device_record(device):
                     continue
-                if device_id is None and not normalized_device_ids and device.status not in {DeviceStatus.ONLINE, DeviceStatus.BUSY}:
+                runtime_confirmed = bool(device.id is not None and int(device.id) in runtime_device_ids)
+                if (
+                    device_id is None
+                    and not normalized_device_ids
+                    and not runtime_confirmed
+                    and device.status not in {DeviceStatus.ONLINE, DeviceStatus.BUSY}
+                ):
                     continue
                 current_account = account_lookup.get(device.current_account_id) if device.current_account_id else None
                 selected.append(
@@ -3230,7 +3543,7 @@ class XHSMessageCenterService:
                         "port": device.port,
                         "api_version": device.api_version,
                         "v3_bridged_mode": bool(getattr(device, "v3_bridged_mode", False)),
-                        "status": getattr(device.status, "value", str(device.status)).lower(),
+                        "status": "online" if runtime_confirmed else getattr(device.status, "value", str(device.status)).lower(),
                         "current_account_id": device.current_account_id,
                         "current_account_name": (current_account.display_name or current_account.nickname) if current_account else None,
                         "current_account_uid": current_account.xhs_user_id if current_account else None,
@@ -3375,6 +3688,42 @@ class XHSMessageCenterService:
         )
         messages = list(reversed([cls.serialize_message(item) for item in message_result.scalars().all()]))
         return cls.serialize_conversation(conversation, device=device), messages
+
+    @classmethod
+    async def mark_conversation_read(
+        cls,
+        db: AsyncSession,
+        conversation_id: int,
+    ) -> Optional[dict[str, Any]]:
+        result = await db.execute(
+            select(XHSConversation, Device)
+            .join(Device, Device.id == XHSConversation.device_id)
+            .where(XHSConversation.id == conversation_id)
+        )
+        row = result.first()
+        if not row:
+            return None
+        conversation, device = row
+        previous_unread_count = max(cls._parse_int(conversation.unread_count, 0), 0)
+        changed = previous_unread_count > 0
+        metadata = dict(conversation.metadata_json or {})
+        metadata.update(
+            {
+                "web_read_at": cls._now().isoformat(),
+                "web_read_last_message_at": conversation.last_message_at.isoformat() if conversation.last_message_at else None,
+                "web_read_last_message_text": cls._clean_text(conversation.last_message_text, max_length=1000) or "",
+            }
+        )
+        conversation.metadata_json = metadata
+        conversation.unread_count = 0
+        conversation.updated_at = cls._now()
+        await db.flush()
+        return {
+            "success": True,
+            "changed": changed,
+            "previous_unread_count": previous_unread_count,
+            "conversation": cls.serialize_conversation(conversation, device=device),
+        }
 
     @classmethod
     async def get_overview(cls, db: AsyncSession, *, conversation_limit: int = 100) -> dict[str, Any]:
@@ -3651,6 +4000,204 @@ class XHSMessageCenterService:
         }
 
     @classmethod
+    async def _last_full_sync_by_device_id(
+        cls,
+        db: AsyncSession,
+        device_ids: Iterable[int],
+    ) -> dict[int, datetime]:
+        normalized_device_ids = sorted(
+            {
+                int(item)
+                for item in device_ids
+                if str(item or "").strip().isdigit() and int(item) > 0
+            }
+        )
+        if not normalized_device_ids:
+            return {}
+
+        result = await db.execute(
+            select(XHSMessageSyncRun)
+            .where(
+                or_(
+                    XHSMessageSyncRun.device_id.in_(normalized_device_ids),
+                    XHSMessageSyncRun.device_id.is_(None),
+                ),
+                XHSMessageSyncRun.mode == "full",
+                XHSMessageSyncRun.status.in_(["success", "partial"]),
+            )
+            .order_by(XHSMessageSyncRun.finished_at.desc(), XHSMessageSyncRun.id.desc())
+        )
+        latest_by_device_id: dict[int, datetime] = {}
+        for run in result.scalars().all():
+            finished_at = cls._parse_datetime(run.finished_at) or cls._parse_datetime(run.started_at)
+            if not finished_at:
+                continue
+
+            if run.device_id is not None:
+                current_device_id = int(run.device_id)
+                if current_device_id in normalized_device_ids and current_device_id not in latest_by_device_id:
+                    latest_by_device_id[current_device_id] = finished_at
+                continue
+
+            stats = run.stats_json or {}
+            run_device_ids: set[int] = set()
+            for item in stats.get("devices") or []:
+                current_device_id = cls._parse_int(item.get("device_id"), 0)
+                if current_device_id > 0 and not str(item.get("error") or "").strip():
+                    run_device_ids.add(current_device_id)
+            if not run_device_ids:
+                for item in stats.get("requested_device_ids") or []:
+                    current_device_id = cls._parse_int(item, 0)
+                    if current_device_id > 0:
+                        run_device_ids.add(current_device_id)
+
+            for current_device_id in sorted(run_device_ids):
+                if current_device_id in normalized_device_ids and current_device_id not in latest_by_device_id:
+                    latest_by_device_id[current_device_id] = finished_at
+        return latest_by_device_id
+
+    @classmethod
+    async def _select_due_full_sync_device_ids(
+        cls,
+        *,
+        device_id: Optional[int] = None,
+        device_ids: Optional[Iterable[int]] = None,
+        max_age_seconds: Optional[int] = None,
+        force: bool = False,
+    ) -> list[int]:
+        settings = get_settings()
+        if not getattr(settings, "XHS_MESSAGE_FULL_SYNC_ENABLED", True):
+            return []
+
+        max_age = max(
+            int(
+                max_age_seconds
+                or getattr(settings, "XHS_MESSAGE_FULL_SYNC_MAX_AGE_SECONDS", 300)
+                or 300
+            ),
+            60,
+        )
+        cooldown_seconds = max(
+            int(getattr(settings, "XHS_MESSAGE_FULL_SYNC_COOLDOWN_SECONDS", 120) or 120),
+            30,
+        )
+        urgent_cooldown_seconds = max(
+            int(getattr(settings, "XHS_MESSAGE_FULL_SYNC_URGENT_COOLDOWN_SECONDS", 15) or 15),
+            5,
+        )
+        effective_cooldown_seconds = urgent_cooldown_seconds if force else cooldown_seconds
+        max_devices = max(
+            int(getattr(settings, "XHS_MESSAGE_FULL_SYNC_MAX_DEVICES_PER_RUN", 2) or 2),
+            1,
+        )
+        stale_before = cls._now() - timedelta(seconds=max_age)
+        now_monotonic = cls._monotonic()
+        normalized_device_ids = sorted(
+            {
+                int(item)
+                for item in (device_ids or [])
+                if str(item or "").strip().isdigit() and int(item) > 0
+            }
+        )
+
+        async with AsyncSessionLocal() as db:
+            if normalized_device_ids:
+                devices = (await db.execute(select(Device).where(Device.id.in_(normalized_device_ids)))).scalars().all()
+            elif device_id is not None:
+                devices = (await db.execute(select(Device).where(Device.id == int(device_id)))).scalars().all()
+            else:
+                devices = await DeviceManager.resolve_active_runtime_devices(db)
+            device_ids = [
+                int(device.id)
+                for device in devices
+                if getattr(device, "id", None) is not None
+                and getattr(device, "ip_address", None)
+                and getattr(device, "port", None)
+            ]
+            latest_full_sync = await cls._last_full_sync_by_device_id(db, device_ids)
+
+        due: list[int] = []
+        for current_device_id in device_ids:
+            last_started_at = cls._full_sync_last_started_at.get(int(current_device_id))
+            if last_started_at and (now_monotonic - last_started_at) < effective_cooldown_seconds:
+                continue
+            last_synced_at = latest_full_sync.get(int(current_device_id))
+            if force or last_synced_at is None or last_synced_at < stale_before:
+                due.append(int(current_device_id))
+
+        return due[:max_devices]
+
+    @classmethod
+    async def _run_full_sync_queue(cls) -> None:
+        while True:
+            async with cls._full_sync_lock:
+                if not cls._full_sync_pending_device_ids:
+                    cls._full_sync_task = None
+                    return
+                settings = get_settings()
+                max_devices = max(
+                    int(getattr(settings, "XHS_MESSAGE_FULL_SYNC_MAX_DEVICES_PER_RUN", 2) or 2),
+                    1,
+                )
+                device_ids = sorted(cls._full_sync_pending_device_ids)[:max_devices]
+                cls._full_sync_pending_device_ids.difference_update(device_ids)
+                now = cls._monotonic()
+                for device_id in device_ids:
+                    cls._full_sync_last_started_at[int(device_id)] = now
+
+            try:
+                await cls.run_sync(device_ids=device_ids, mode="full", trigger="auto_full")
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("私信完整自动同步失败 device_ids={}: {}", device_ids, exc)
+
+    @classmethod
+    async def schedule_full_sync(
+        cls,
+        *,
+        device_id: Optional[int] = None,
+        device_ids: Optional[Iterable[int]] = None,
+        max_age_seconds: Optional[int] = None,
+        force: bool = False,
+    ) -> list[int]:
+        due_device_ids = await cls._select_due_full_sync_device_ids(
+            device_id=device_id,
+            device_ids=device_ids,
+            max_age_seconds=max_age_seconds,
+            force=force,
+        )
+        if not due_device_ids:
+            return []
+
+        async with cls._full_sync_lock:
+            cls._full_sync_pending_device_ids.update(int(item) for item in due_device_ids)
+            if cls._full_sync_task is None or cls._full_sync_task.done():
+                cls._full_sync_task = asyncio.create_task(cls._run_full_sync_queue())
+
+        return due_device_ids
+
+    @classmethod
+    def _device_ids_with_message_signal(cls, results: list[dict[str, Any]]) -> list[int]:
+        device_ids: list[int] = []
+        seen: set[int] = set()
+        for item in results:
+            device_id = cls._parse_int(item.get("device_id"), 0)
+            if device_id <= 0 or device_id in seen:
+                continue
+            if str(item.get("error") or "").strip():
+                continue
+            has_signal = (
+                max(cls._parse_int(item.get("conversation_count"), 0), 0) > 0
+                or max(cls._parse_int(item.get("message_count"), 0), 0) > 0
+                or max(cls._parse_int(item.get("inserted_messages"), 0), 0) > 0
+            )
+            if has_signal:
+                seen.add(device_id)
+                device_ids.append(device_id)
+        return device_ids
+
+    @classmethod
     def _select_due_realtime_device_ids(
         cls,
         devices: list[dict[str, Any]],
@@ -3710,16 +4257,63 @@ class XHSMessageCenterService:
 
             cls._realtime_device_unreachable_counts.pop(device_id, None)
 
-            if success or conversation_count > 0 or message_count > 0 or inserted_messages > 0:
+            if conversation_count > 0 or message_count > 0 or inserted_messages > 0:
                 cls._realtime_device_skip_until.pop(device_id, None)
                 continue
 
             cls._realtime_device_skip_until[device_id] = now + float(empty_cooldown)
 
     @classmethod
+    async def _run_on_demand_realtime_sync(cls) -> None:
+        try:
+            devices = await cls._load_target_devices()
+            due_device_ids = cls._select_due_realtime_device_ids(devices)
+            if not due_device_ids:
+                return
+            await cls.run_sync(
+                device_ids=due_device_ids,
+                mode="notifications",
+                trigger="inbox_open",
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("私信页面打开触发快扫失败: {}", exc)
+
+    @classmethod
+    async def schedule_realtime_sync(
+        cls,
+        *,
+        min_interval_seconds: Optional[int] = None,
+    ) -> list[int]:
+        settings = get_settings()
+        if not bool(getattr(settings, "XHS_MESSAGE_REALTIME_ENABLED", True)):
+            return []
+        interval = max(
+            int(
+                min_interval_seconds
+                or getattr(settings, "XHS_MESSAGE_ON_DEMAND_SYNC_COOLDOWN_SECONDS", 5)
+                or 5
+            ),
+            2,
+        )
+        now = cls._monotonic()
+        if cls._on_demand_realtime_last_started_at and now - cls._on_demand_realtime_last_started_at < interval:
+            return []
+        devices = await cls._load_target_devices()
+        due_device_ids = cls._select_due_realtime_device_ids(devices)
+        if not due_device_ids:
+            return []
+        cls._on_demand_realtime_last_started_at = now
+        if cls._on_demand_realtime_task is None or cls._on_demand_realtime_task.done():
+            cls._on_demand_realtime_task = asyncio.create_task(cls._run_on_demand_realtime_sync())
+        return due_device_ids
+
+    @classmethod
     def _should_persist_sync_run(
         cls,
         *,
+        mode: str,
         trigger: str,
         success: bool,
         results: list[dict[str, Any]],
@@ -3732,9 +4326,11 @@ class XHSMessageCenterService:
         if any(str(item.get("error") or "").strip() for item in results):
             return False
 
+        if mode == "full" and success:
+            return True
+
         if any(
-            bool(item.get("success"))
-            or max(cls._parse_int(item.get("conversation_count"), 0), 0) > 0
+            max(cls._parse_int(item.get("conversation_count"), 0), 0) > 0
             or max(cls._parse_int(item.get("message_count"), 0), 0) > 0
             or max(cls._parse_int(item.get("inserted_messages"), 0), 0) > 0
             for item in results
@@ -3918,11 +4514,17 @@ class XHSMessageCenterService:
                     after_state = await cls._build_realtime_state(db, device_ids=target_device_ids)
 
             should_persist_run = cls._should_persist_sync_run(
+                mode=mode,
                 trigger=trigger,
                 success=success,
                 results=results,
                 before_state=before_state,
                 after_state=after_state,
+            )
+            realtime_changed = cls._should_emit_realtime_update(
+                before_state=before_state,
+                after_state=after_state,
+                results=results,
             )
 
             finished_run: Optional[XHSMessageSyncRun] = None
@@ -3948,11 +4550,7 @@ class XHSMessageCenterService:
 
             await InboxWorkbenchService.invalidate_cache()
 
-            if cls._should_emit_realtime_update(
-                before_state=before_state,
-                after_state=after_state,
-                results=results,
-            ):
+            if realtime_changed:
                 try:
                     await cls._emit_realtime_update(
                         mode=mode,
@@ -3968,6 +4566,7 @@ class XHSMessageCenterService:
             return {
                 "success": success,
                 "message": summary,
+                "changed": realtime_changed,
                 "run": cls.serialize_sync_run(finished_run) if finished_run else None,
                 "results": results,
             }
@@ -3991,19 +4590,40 @@ async def start_xhs_message_sync_scheduler() -> None:
         trigger = "scheduler"
 
     await asyncio.sleep(startup_delay_seconds)
+    last_full_sync_check_at = 0.0
     while True:
         try:
+            sync_result: Optional[dict[str, Any]] = None
             if trigger == "realtime":
                 devices = await XHSMessageCenterService._load_target_devices()
                 due_device_ids = XHSMessageCenterService._select_due_realtime_device_ids(devices)
                 if due_device_ids:
-                    await XHSMessageCenterService.run_sync(
+                    sync_result = await XHSMessageCenterService.run_sync(
                         device_ids=due_device_ids,
                         mode="notifications",
                         trigger=trigger,
                     )
             else:
-                await XHSMessageCenterService.run_sync(mode="notifications", trigger=trigger)
+                sync_result = await XHSMessageCenterService.run_sync(mode="notifications", trigger=trigger)
+
+            if bool(getattr(settings, "XHS_MESSAGE_FULL_SYNC_ENABLED", True)):
+                if bool((sync_result or {}).get("changed")):
+                    message_signal_device_ids = XHSMessageCenterService._device_ids_with_message_signal(
+                        (sync_result or {}).get("results") or []
+                    )
+                    if message_signal_device_ids:
+                        await XHSMessageCenterService.schedule_full_sync(
+                            device_ids=message_signal_device_ids,
+                            force=True,
+                        )
+                full_check_interval = max(
+                    int(getattr(settings, "XHS_MESSAGE_FULL_SYNC_CHECK_INTERVAL_SECONDS", 30) or 30),
+                    10,
+                )
+                now = XHSMessageCenterService._monotonic()
+                if now - last_full_sync_check_at >= full_check_interval:
+                    last_full_sync_check_at = now
+                    await XHSMessageCenterService.schedule_full_sync()
         except asyncio.CancelledError:
             raise
         except Exception as exc:

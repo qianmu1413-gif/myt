@@ -59,6 +59,7 @@ class AvatarCandidateRef:
     gender: str
     tag: str
     category: str
+    style_key: str = ""
     avatar_key: str = ""
 
 
@@ -74,6 +75,12 @@ class TagSource:
 class AvatarKeyIndex:
     exact_keys: set[str]
     fuzzy_pairs: list[tuple[int, int]]
+
+
+@dataclass
+class StyleHistoryIndex:
+    exact_keys: set[str]
+    recent_keys: list[str]
 
 
 def _build_tag_profile(gender: str, age_range: str) -> list[TagSource]:
@@ -115,98 +122,74 @@ def _build_tag_profile(gender: str, age_range: str) -> list[TagSource]:
             "小众静物头像",
             "鲜花头像",
             "ins静物头像",
-            "日系头像",
             "极简头像",
             "胶片静物头像",
         ],
     }
     person_tags: dict[tuple[str, str], list[str]] = {
         ("female", "22-25"): [
-            "头像女",
             "女生头像",
-            "女头",
-            "小众女头",
-            "可爱女头",
-            "少女头像",
-            "氛围感头像女",
-            "韩系女头",
-            "ins女头",
-            "干净女头",
-            "高级感女头",
-            "清透女头",
+            "真人女生头像",
+            "生活感女生头像",
+            "自然女生头像",
+            "真实感女生头像",
+            "氛围感女生头像",
+            "干净女生头像",
+            "侧脸女生头像",
             "胶片女头",
         ],
         ("female", "25-28"): [
-            "头像女",
             "女生头像",
-            "女头",
-            "小众女头",
-            "温柔女头",
-            "高级感女头",
-            "氛围感头像女",
+            "真人女生头像",
+            "温柔女生头像",
+            "高级感女生头像",
             "女生侧脸头像",
-            "韩系女头",
-            "ins女头",
-            "清冷女头",
-            "松弛感女头",
-            "法式女头",
+            "生活感女生头像",
+            "通勤女生头像",
+            "自然感女生头像",
             "胶片女头",
         ],
         ("female", "30-35"): [
-            "头像女",
             "女生头像",
-            "成熟女头",
+            "成熟女生头像",
             "成熟头像女",
-            "高级感女头",
+            "真实感女头像",
             "气质女头像",
-            "温柔女头",
             "女生侧脸头像",
-            "ins女头",
-            "知性女头",
-            "轻熟女头",
-            "极简女头",
+            "知性女头像",
+            "通勤女头像",
             "通勤女头",
         ],
         ("male", "22-25"): [
-            "头像男",
             "男生头像",
-            "男头",
-            "小众男头",
-            "少年感男头",
-            "氛围感男头",
+            "真人男生头像",
+            "生活感男生头像",
+            "自然男生头像",
+            "少年感男生头像",
             "男生侧脸头像",
-            "ins男头",
-            "干净男头",
-            "清爽男头",
+            "干净男生头像",
+            "清爽男生头像",
             "胶片男头",
-            "日系男头",
         ],
         ("male", "25-28"): [
-            "头像男",
             "男生头像",
-            "男头",
-            "小众男头",
-            "高级感男头",
-            "氛围感男头",
+            "真人男生头像",
+            "高级感男生头像",
+            "自然感男生头像",
+            "通勤男生头像",
             "男生侧脸头像",
-            "ins男头",
-            "冷感男头",
-            "松弛感男头",
-            "通勤男头",
+            "清爽男生头像",
             "胶片男头",
         ],
         ("male", "30-35"): [
-            "头像男",
             "男生头像",
-            "成熟男头",
+            "成熟男头像",
             "商务男头像",
-            "高级感男头",
+            "真实感男头像",
             "气质男头像",
             "男生侧脸头像",
-            "ins男头",
-            "稳重男头",
-            "通勤男头",
-            "极简男头",
+            "稳重男头像",
+            "通勤男头像",
             "商务头像男",
         ],
     }
@@ -222,22 +205,6 @@ def _build_tag_profile(gender: str, age_range: str) -> list[TagSource]:
     for category in ("back", "scenery", "pet", "still"):
         for tag in common_by_category[category]:
             combined.append(TagSource(tag, category))
-    if gender == "female":
-        combined.extend(
-            [
-                TagSource("我要个性女生头像", "person", source="woyaogexing", path="/touxiang/nv/"),
-                TagSource("我要个性风景头像", "scenery", source="woyaogexing", path="/touxiang/fengjing/"),
-                TagSource("我要个性卡通头像", "still", source="woyaogexing", path="/touxiang/katong/"),
-            ]
-        )
-    else:
-        combined.extend(
-            [
-                TagSource("我要个性男生头像", "person", source="woyaogexing", path="/touxiang/nan/"),
-                TagSource("我要个性风景头像", "scenery", source="woyaogexing", path="/touxiang/fengjing/"),
-                TagSource("我要个性卡通头像", "still", source="woyaogexing", path="/touxiang/katong/"),
-            ]
-        )
     return combined
 
 
@@ -274,6 +241,20 @@ class XHSAvatarProvider:
         ("male", "25-28"): {"person": 3, "back": 2, "scenery": 3, "pet": 1, "still": 1},
         ("male", "30-35"): {"person": 2, "back": 2, "scenery": 3, "pet": 1, "still": 2},
     }
+    _ANIME_LIKE_NEEDLES = (
+        "动漫",
+        "卡通",
+        "二次元",
+        "插画",
+        "手绘",
+        "q版",
+        "漫画",
+        "像素",
+        "拟人",
+        "乙女",
+        "男头",
+        "女头",
+    )
 
     @staticmethod
     def _normalize_gender(value: Optional[str]) -> str:
@@ -653,6 +634,154 @@ class XHSAvatarProvider:
             return False
 
     @classmethod
+    def _tag_looks_anime_like(cls, tag: str) -> bool:
+        text = str(tag or "").strip().lower()
+        if not text:
+            return False
+        return any(needle in text for needle in cls._ANIME_LIKE_NEEDLES)
+
+    @staticmethod
+    def _style_family(tag: str, category: str) -> str:
+        text = str(tag or "").strip().lower()
+        normalized_category = str(category or "").strip().lower() or "unknown"
+        if normalized_category == "person":
+            if any(needle in text for needle in ("侧脸", "侧颜")):
+                return "person-side"
+            if any(needle in text for needle in ("通勤", "商务", "职场")):
+                return "person-commute"
+            if any(needle in text for needle in ("胶片", "复古")):
+                return "person-film"
+            if any(needle in text for needle in ("温柔", "气质", "成熟", "知性", "高级")):
+                return "person-soft"
+            return "person-general"
+        if normalized_category == "back":
+            if any(needle in text for needle in ("海边", "海岸")):
+                return "back-sea"
+            if any(needle in text for needle in ("路灯", "夜景", "城市")):
+                return "back-city-night"
+            if any(needle in text for needle in ("逆光", "日落", "落日")):
+                return "back-sunset"
+            return "back-general"
+        if normalized_category == "scenery":
+            if any(needle in text for needle in ("海边", "海岸")):
+                return "scenery-sea"
+            if any(needle in text for needle in ("天空", "云", "日落", "落日")):
+                return "scenery-sky"
+            if any(needle in text for needle in ("森林", "草地", "山野")):
+                return "scenery-green"
+            if any(needle in text for needle in ("城市", "夜景")):
+                return "scenery-city"
+            if any(needle in text for needle in ("胶片", "复古")):
+                return "scenery-film"
+            return "scenery-general"
+        if normalized_category == "pet":
+            if any(needle in text for needle in ("猫", "猫咪", "小猫")):
+                return "pet-cat"
+            if any(needle in text for needle in ("狗", "狗狗", "小狗")):
+                return "pet-dog"
+            return "pet-general"
+        if normalized_category == "still":
+            if any(needle in text for needle in ("花", "鲜花", "花草")):
+                return "still-flower"
+            if any(needle in text for needle in ("极简", "ins", "静物")):
+                return "still-minimal"
+            if any(needle in text for needle in ("胶片", "复古")):
+                return "still-film"
+            return "still-general"
+        return normalized_category
+
+    @classmethod
+    def _build_style_key(cls, *, category: str, tag: str, avatar_key: str) -> str:
+        normalized_avatar_key = XHSProfileHistory.normalize_avatar_key(avatar_key)
+        family = cls._style_family(tag, category)
+        if not normalized_avatar_key:
+            return family
+        parsed = cls._parse_fuzzy_avatar_key(normalized_avatar_key)
+        if parsed is None:
+            return f"{family}:{normalized_avatar_key[:12]}"
+        difference, average = parsed
+        return f"{family}:{difference >> 48:04x}:{average >> 48:04x}"
+
+    @staticmethod
+    def _style_history_tail_size(count: int) -> int:
+        return max(4, min(12, count * 2))
+
+    @classmethod
+    def _build_style_history_index(cls, values: Sequence[str], *, count: int) -> StyleHistoryIndex:
+        recent: list[str] = []
+        exact: set[str] = set()
+        for item in values:
+            text = str(item or "").strip()
+            if not text:
+                continue
+            recent.append(text)
+        tail = recent[-cls._style_history_tail_size(count):]
+        for item in tail:
+            exact.add(item)
+        return StyleHistoryIndex(exact_keys=exact, recent_keys=tail)
+
+    @staticmethod
+    def _style_family_from_style_key(style_key: str) -> str:
+        normalized = str(style_key or "").strip()
+        if not normalized:
+            return ""
+        return normalized.split(":", 1)[0].strip()
+
+    @classmethod
+    def _style_key_recently_used(cls, style_key: str, index: StyleHistoryIndex) -> bool:
+        normalized = str(style_key or "").strip()
+        if not normalized:
+            return False
+        family = cls._style_family_from_style_key(normalized)
+        for existing in index.recent_keys:
+            if normalized == str(existing or "").strip():
+                return True
+            if family and family == cls._style_family_from_style_key(existing):
+                return True
+        return False
+
+    @classmethod
+    def _remember_style_key(cls, style_key: str, index: StyleHistoryIndex, *, count: int) -> None:
+        normalized = str(style_key or "").strip()
+        if not normalized:
+            return
+        index.recent_keys.append(normalized)
+        max_size = cls._style_history_tail_size(count)
+        if len(index.recent_keys) > max_size:
+            index.recent_keys = index.recent_keys[-max_size:]
+        index.exact_keys = set(index.recent_keys)
+
+    @classmethod
+    def _build_style_history(cls, candidates: Sequence[AvatarCandidate]) -> list[str]:
+        keys: list[str] = []
+        for item in candidates:
+            style_key = str(getattr(item, "tag", "") or "").strip()
+            avatar_key = str(getattr(item, "avatar_key", "") or "").strip()
+            category = cls._infer_category_from_candidate(item)
+            if not category:
+                continue
+            built = cls._build_style_key(category=category, tag=style_key, avatar_key=avatar_key)
+            if built:
+                keys.append(built)
+        return keys
+
+    @staticmethod
+    def _infer_category_from_candidate(candidate: AvatarCandidate) -> str:
+        source = str(getattr(candidate, "source", "") or "")
+        tag = str(getattr(candidate, "tag", "") or "")
+        filename = str(getattr(candidate, "filename", "") or "")
+        probe = " ".join([source, tag, filename]).lower()
+        if any(needle in probe for needle in ("背影", "侧背")):
+            return "back"
+        if any(needle in probe for needle in ("风景", "天空", "夜景", "森林", "海边", "日落")):
+            return "scenery"
+        if any(needle in probe for needle in ("宠物", "猫", "狗")):
+            return "pet"
+        if any(needle in probe for needle in ("静物", "花草", "鲜花", "极简", "ins")):
+            return "still"
+        return "person"
+
+    @classmethod
     def _collect_urls_for_tags(cls, tags: list[TagSource], *, limit: int) -> list[tuple[str, str, str]]:
         collected: list[tuple[str, str, str]] = []
         seen = set()
@@ -769,6 +898,8 @@ class XHSAvatarProvider:
         used_avatar_keys: set[str],
         seen_hashes: set[str],
     ) -> Optional[AvatarCandidateRef]:
+        if cls._tag_looks_anime_like(tag):
+            return None
         analysis = cls._inspect_candidate(image_url=image_url, category=category)
         if not analysis or not bool(analysis.get("usable")):
             return None
@@ -787,6 +918,7 @@ class XHSAvatarProvider:
             gender=normalized_gender,
             tag=tag,
             category=category,
+            style_key=cls._build_style_key(category=category, tag=tag, avatar_key=avatar_key),
             avatar_key=avatar_key,
         )
 
@@ -835,13 +967,20 @@ class XHSAvatarProvider:
         bucket: list[AvatarCandidateRef],
         *,
         blocked_keys: AvatarKeyIndex,
+        style_history: StyleHistoryIndex,
         used_urls: set[str],
+        count: int,
+        allow_recent_style_reuse: bool = False,
     ) -> Optional[AvatarCandidate]:
+        deferred: list[AvatarCandidateRef] = []
         while bucket:
             ref = bucket.pop(0)
             if ref.image_url in used_urls:
                 continue
             if cls._avatar_key_conflicts(ref.avatar_key, blocked_keys):
+                continue
+            if not allow_recent_style_reuse and cls._style_key_recently_used(ref.style_key, style_history):
+                deferred.append(ref)
                 continue
             try:
                 candidate = cls._materialize_candidate(ref)
@@ -849,7 +988,12 @@ class XHSAvatarProvider:
                 continue
             used_urls.add(candidate.image_url)
             cls._remember_avatar_key(candidate.avatar_key, blocked_keys)
+            cls._remember_style_key(ref.style_key, style_history, count=count)
+            if deferred:
+                bucket.extend(deferred)
             return candidate
+        if deferred:
+            bucket.extend(deferred)
         return None
 
     @classmethod
@@ -952,6 +1096,7 @@ class XHSAvatarProvider:
                 allow_history_reuse=allow_history_reuse,
                 exclude_avatar_keys=exclude_avatar_keys,
             )
+            style_history = cls._build_style_history_index([], count=count)
             used_urls: set[str] = set()
 
             for category in category_plan:
@@ -959,7 +1104,9 @@ class XHSAvatarProvider:
                 picked = cls._pop_next_candidate(
                     bucket,
                     blocked_keys=blocked_keys,
+                    style_history=style_history,
                     used_urls=used_urls,
+                    count=count,
                 )
                 if picked is None:
                     continue
@@ -974,7 +1121,10 @@ class XHSAvatarProvider:
                         candidate = cls._pop_next_candidate(
                             bucket,
                             blocked_keys=blocked_keys,
+                            style_history=style_history,
                             used_urls=used_urls,
+                            count=count,
+                            allow_recent_style_reuse=True,
                         )
                         if candidate is None:
                             break

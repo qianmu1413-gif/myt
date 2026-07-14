@@ -1,6 +1,33 @@
 # 魔云腾云机批量控制系统
 
-一个基于 Python FastAPI + Vue.js 3 的云机批量控制系统，用于管理魔云腾云机设备，实现小红书账号的自动化运营。
+一个基于 Python FastAPI + React 的云机批量控制系统，用于管理魔云腾云机设备，实现小红书账号的自动化运营。
+
+## 当前唯一标准入口
+
+以后统一只用这一套主链路：
+
+1. `/Users/qian/Downloads/魔云腾/xhs_batch_scheduler.py`
+2. `/Users/qian/Downloads/魔云腾/backend/app/services/xhs_registration_pipeline.py`
+3. `/Users/qian/Downloads/魔云腾/xiaohongshu_register_optimized.py`
+4. `/Users/qian/Downloads/魔云腾/xhs_app_backup_restore.py`
+5. `/Users/qian/Downloads/魔云腾/backend/app/services/xhs_app_backup_restore.py`
+
+唯一标准配置：
+
+- `/Users/qian/Downloads/魔云腾/configs/xhs_register_backup_standard.json`
+
+说明文档：
+
+- `/Users/qian/Downloads/魔云腾/docs/PRIMARY_ENTRYPOINTS.md`
+- `/Users/qian/Downloads/魔云腾/docs/REGISTER_BACKUP_STANDARD.md`
+
+> 以后批量注册、单次注册、注册后备份，都统一走这一套；旧入口脚本和实验配置已经迁移到 `deprecated/` 目录，不再作为主入口使用。
+
+当前主流程已固化为：
+
+- 7 个坑位固定各自订单
+- 每次注册前只在当前坑位自己的订单上换出新 IP
+- 默认不指定地区，只有显式传入时才做地区限制
 
 ## 功能特性
 
@@ -22,10 +49,10 @@
 - Playwright - 浏览器自动化
 
 ### 前端
-- Vue.js 3 - 前端框架
-- Element Plus - UI组件库
-- Pinia - 状态管理
-- ECharts - 数据可视化
+- React 19 - 前端框架
+- Vite - 构建工具
+- Tailwind CSS - 样式体系
+- Motion - 动效
 
 ### 部署
 - Docker & Docker Compose
@@ -53,7 +80,7 @@ cp backend/.env.example backend/.env
 
 3. 启动服务
 ```bash
-docker-compose up -d
+make up
 ```
 
 4. 访问服务
@@ -76,14 +103,14 @@ moyunteng-control/
 │   │   └── utils/          # 工具函数
 │   ├── requirements.txt
 │   └── Dockerfile
-├── frontend/               # 前端服务
+├── mytxt-ui/               # 统一前端服务
 │   ├── src/
 │   │   ├── views/         # 页面组件
 │   │   ├── components/    # 通用组件
-│   │   ├── router/        # 路由配置
-│   │   └── api/           # API调用
+│   │   ├── data/          # API 与数据层
+│   │   └── lib/           # 通用工具
 │   ├── package.json
-│   └── Dockerfile
+│   └── dist/              # 构建产物
 ├── nginx/                  # Nginx配置
 └── docker-compose.yml      # Docker编排
 ```
@@ -103,7 +130,7 @@ uvicorn app.main:app --reload
 
 #### 前端开发
 ```bash
-cd frontend
+cd mytxt-ui
 npm install
 npm run dev
 ```

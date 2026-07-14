@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.schemas.runtime_topology import RuntimeTopologySyncResponse, SlotListResponse, SlotResponse
+from app.services.register_slot_binding_service import collect_register_slot_bindings, sync_extra_runtime_slots
 from app.services.slot_runtime_service import SlotRuntimeService
 
 router = APIRouter()
@@ -20,6 +21,24 @@ async def list_slots(
     db: AsyncSession = Depends(get_db),
 ):
     slots = await SlotRuntimeService.list_slots(db, sync_before=sync_before)
+    register_slot_bindings = collect_register_slot_bindings()
+    existing_keys = {
+        (
+            str(slot.get("host_ip") or "").strip(),
+            int(slot.get("local_index") or slot.get("index_num") or 0),
+        )
+        for slot in slots
+        if isinstance(slot, dict)
+    }
+    for slot in sync_extra_runtime_slots(register_slot_bindings):
+        key = (
+            str(slot.get("host_ip") or "").strip(),
+            int(slot.get("local_index") or slot.get("index_num") or 0),
+        )
+        if key in existing_keys:
+            continue
+        slots.append(slot)
+        existing_keys.add(key)
     return {"total": len(slots), "slots": slots}
 
 

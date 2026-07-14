@@ -337,3 +337,118 @@ class IPHistoryCityExtractionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fallback_map[68]["cloud_name"], "95875154866")
         self.assertEqual(fallback_map[68]["device_id"], 11)
         self.assertEqual(fallback_map[68]["source"], "host_slot_inventory")
+
+    def test_reference_proxy_ip_override_keeps_history_ip_as_reference(self):
+        targets = [
+            {
+                "account_id": 68,
+                "current_ip": "58.209.33.212",
+                "ip_history": ["49.84.145.158", "58.209.33.212", "49.84.145.158"],
+                "ip_history_entries": [
+                    {
+                        "ip": "49.84.145.158",
+                        "proxy_region": "江苏省",
+                        "proxy_city": "苏州市",
+                        "order_id": 3271066,
+                        "source": "register_proxy_assignment",
+                    }
+                ],
+            },
+            {
+                "account_id": 69,
+                "current_ip": "36.212.11.11",
+                "ip_history": ["36.212.22.22"],
+            },
+        ]
+
+        updated = BatchNurtureService._apply_account_proxy_overrides(
+            targets,
+            {
+                "overrides": [
+                    {
+                        "account_id": 68,
+                        "reference_proxy_ip": "49.84.145.158",
+                    }
+                ]
+            },
+        )
+
+        self.assertEqual(updated[0]["current_ip"], "58.209.33.212")
+        self.assertEqual(updated[0]["reference_proxy_ip"], "49.84.145.158")
+        self.assertEqual(updated[0]["reference_proxy_source"], "register_proxy_assignment")
+        self.assertEqual(updated[0]["reference_proxy_region"], "江苏省")
+        self.assertEqual(updated[0]["reference_proxy_city"], "苏州")
+        self.assertEqual(updated[0]["reference_proxy_order_id"], 3271066)
+        self.assertNotIn("order_id", updated[0])
+        self.assertTrue(updated[0]["force_new_proxy_ip"])
+        self.assertEqual(updated[0]["ip_history"], ["49.84.145.158", "58.209.33.212"])
+        self.assertEqual(updated[1]["current_ip"], "36.212.11.11")
+        self.assertEqual(updated[1]["ip_history"], ["36.212.22.22"])
+
+    async def test_restore_account_target_uses_backup_manifest_proxy_reference(self):
+        archive_path = Path(self._tmpdir.name) / "小十-95828950082-xhs-app-20260602_141907.tar.gz"
+        manifest_path = archive_path.with_name("小十-95828950082-xhs-app-20260602_141907.manifest.json")
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "myt_device_profile": {
+                        "index_num": 2,
+                        "proxy": {
+                            "ip": "s104796.ips5.vip",
+                            "port": 9125,
+                            "username": "3174300",
+                            "password": "secret",
+                            "area_name": "江苏省",
+                            "provider_city": "苏州市",
+                        },
+                    },
+                    "live_proxy_profile": {
+                        "proxy": {
+                            "ip": "s127295.ips5.vip",
+                            "port": 9125,
+                            "username": "3174300",
+                            "password": "secret",
+                            "area_name": "江苏省",
+                            "provider_city": "苏州市",
+                        }
+                    },
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        service, session = await self._new_service()
+        try:
+            with mock.patch.object(
+                BatchNurtureService,
+                "_display_account_name",
+                return_value="小十",
+            ):
+                target = await service._build_restore_account_target(
+                    {
+                        "id": 88,
+                        "nickname": "小十",
+                        "xhs_user_id": "95828950082",
+                        "phone": "",
+                    },
+                    {
+                        "archive_path": str(archive_path),
+                        "archive_name": archive_path.name,
+                        "match_reason": "匹配小红书号 95828950082",
+                    },
+                )
+        finally:
+            await session.close()
+
+        self.assertIsNotNone(target)
+        assert target is not None
+        self.assertTrue(target["restore_required"])
+        self.assertEqual(target["reference_proxy_order_id"], 3174300)
+        self.assertIsNone(target["order_id"])
+        self.assertEqual(target["historical_proxy_order_id"], 3174300)
+        self.assertEqual(target["reference_proxy_region"], "江苏省")
+        self.assertEqual(target["reference_proxy_city"], "苏州")
+        self.assertEqual(target["reference_proxy_endpoint"], "s127295.ips5.vip")
+        self.assertEqual(target["reference_proxy_source"], "backup_manifest:live_proxy_profile")
+        self.assertTrue(target["force_new_proxy_ip"])

@@ -1,8 +1,11 @@
-import asyncio
-from urllib.parse import urlparse
+from __future__ import annotations
 
-import requests
+import asyncio
+import re
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -13,25 +16,32 @@ from app.schemas.content_studio import (
     ContentHotspotPipelineRequest,
 )
 from app.services.xhs_hotspot_service import XHSHotspotService
+from app.services.xhs_hotspot_runtime_config import XHSHotspotRuntimeConfig
+from app.services.spider_xhs_gateway import SpiderXHSGateway
+from app.services.xhs_hotspot_image_cache import (
+    ImageProxyTooLarge,
+    fetch_image,
+    is_allowed_image_url,
+    warm_image_cache_batch,
+)
 
 router = APIRouter()
 
 
-
-_IMAGE_PROXY_HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36',
-    'Referer': 'https://www.xiaohongshu.com/',
-    'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-}
-_ALLOWED_IMAGE_HOST_SUFFIXES = (
-    '.xhscdn.com',
-    '.xiaohongshu.com',
-)
-_MAX_IMAGE_PROXY_BYTES = 8 * 1024 * 1024
+class ImageCacheWarmRequest(BaseModel):
+    urls: list[str] = Field(default_factory=list, max_length=120)
 
 
-class ImageProxyTooLarge(RuntimeError):
-    pass
+class LoginBrowserRequest(BaseModel):
+    account_index: Optional[int] = Field(default=None, ge=1, le=50)
+    target_url: Optional[str] = Field(default=None, max_length=1000)
+
+
+def _safe_detail_message(error: Exception) -> str:
+    message = str(error or '').strip() or '未知错误'
+    message = re.sub(r'(socks5h?|https?)://([^:\s/@]+):([^@\s]+)@', r'\1://\2:***@', message)
+    message = re.sub(r'(Cookie|cookie)=([^;\s]+)', r'\1=***', message)
+    return message[:1000]
 
 
 def _placeholder_image_response() -> Response:
@@ -51,53 +61,13 @@ def _placeholder_image_response() -> Response:
     )
 
 
-def _is_allowed_image_url(url: str) -> bool:
-    try:
-        parsed = urlparse(str(url or '').strip())
-    except Exception:
-        return False
-    if parsed.scheme not in {'http', 'https'} or not parsed.netloc:
-        return False
-    host = parsed.hostname or ''
-    return host == 'xhscdn.com' or host == 'xiaohongshu.com' or any(host.endswith(suffix) for suffix in _ALLOWED_IMAGE_HOST_SUFFIXES)
-
-
-def _fetch_image(url: str) -> tuple[bytes, str]:
-    with requests.get(url, headers=_IMAGE_PROXY_HEADERS, timeout=(5, 15), stream=True) as response:
-        response.raise_for_status()
-        content_type = str(response.headers.get('content-type') or 'image/jpeg').split(';', 1)[0].strip()
-        if not content_type.startswith('image/'):
-            raise RuntimeError(f'远程资源不是图片: {content_type}')
-
-        content_length = response.headers.get('content-length')
-        if content_length:
-            try:
-                declared_size = int(content_length)
-            except ValueError:
-                declared_size = 0
-            if declared_size > _MAX_IMAGE_PROXY_BYTES:
-                raise ImageProxyTooLarge('图片超过代理大小限制')
-
-        chunks: list[bytes] = []
-        total_size = 0
-        for chunk in response.iter_content(chunk_size=64 * 1024):
-            if not chunk:
-                continue
-            total_size += len(chunk)
-            if total_size > _MAX_IMAGE_PROXY_BYTES:
-                raise ImageProxyTooLarge('图片超过代理大小限制')
-            chunks.append(chunk)
-
-    return b''.join(chunks), content_type
-
-
 @router.get('/image-proxy')
 async def proxy_hotspot_image(url: str = Query(..., min_length=8, max_length=2000)):
     clean_url = str(url or '').strip()
-    if not _is_allowed_image_url(clean_url):
+    if not is_allowed_image_url(clean_url):
         raise HTTPException(status_code=400, detail='只允许代理小红书图片资源')
     try:
-        content, content_type = await asyncio.to_thread(_fetch_image, clean_url)
+        content, content_type = await asyncio.to_thread(fetch_image, clean_url)
     except ImageProxyTooLarge as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except Exception as exc:
@@ -106,19 +76,70 @@ async def proxy_hotspot_image(url: str = Query(..., min_length=8, max_length=200
         content=content,
         media_type=content_type,
         headers={
-            'Cache-Control': 'public, max-age=86400',
+            'Cache-Control': 'public, max-age=604800, immutable',
             'Access-Control-Allow-Origin': '*',
         },
     )
 
 
+@router.post('/image-cache/warm')
+async def warm_hotspot_image_cache(payload: ImageCacheWarmRequest):
+    deduped: list[str] = []
+    for url in payload.urls:
+        clean_url = str(url or '').strip()
+        if clean_url and clean_url not in deduped and is_allowed_image_url(clean_url):
+            deduped.append(clean_url)
+    if deduped:
+        asyncio.create_task(warm_image_cache_batch(deduped))
+    return {'success': True, 'queued': len(deduped)}
+
+
+@router.get('/runtime-config')
+async def get_runtime_config():
+    return {'success': True, 'data': XHSHotspotRuntimeConfig.load(public=True)}
+
+
+@router.post('/runtime-config')
+async def save_runtime_config(payload: dict):
+    try:
+        data = XHSHotspotRuntimeConfig.save(payload if isinstance(payload, dict) else {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {'success': True, 'data': XHSHotspotRuntimeConfig._public(data)}
+
+
+@router.post('/runtime-config/test')
+async def test_runtime_config():
+    data = await asyncio.to_thread(XHSHotspotRuntimeConfig.test_proxy)
+    return {'success': bool(data.get('success')), 'data': data}
+
+
+@router.post('/login-browser/open')
+async def open_login_browser(payload: LoginBrowserRequest):
+    try:
+        data = await asyncio.to_thread(
+            SpiderXHSGateway.open_login_browser,
+            account_index=payload.account_index,
+            target_url=payload.target_url,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=_safe_detail_message(exc)) from exc
+    return {'success': True, 'data': data}
+
+
 @router.get('/projects/{project_id}')
 async def get_project_hotspots(
     project_id: int,
-    limit: int = Query(default=60, ge=1, le=120),
+    limit: int = Query(default=300, ge=1, le=1000),
+    include_references: bool = Query(default=True),
     db: AsyncSession = Depends(get_db),
 ):
-    data = await XHSHotspotService.list_project_hotspots(db, project_id, limit=limit)
+    data = await XHSHotspotService.list_project_hotspots(
+        db,
+        project_id,
+        limit=limit,
+        include_references=include_references,
+    )
     if not data:
         raise HTTPException(status_code=404, detail=f'项目 {project_id} 不存在')
     return {'success': True, 'data': data}
@@ -130,6 +151,8 @@ async def harvest_project_hotspots(payload: ContentHotspotHarvestRequest, db: As
         data = await XHSHotspotService.harvest_project_hotspots(db, payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f'爆款采集失败：{_safe_detail_message(exc)}') from exc
     return {'success': True, 'data': data}
 
 
@@ -153,6 +176,8 @@ async def hydrate_project_hotspots(payload: ContentHotspotHydrateRequest, db: As
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f'热点详情补全失败：{_safe_detail_message(exc)}') from exc
     return {'success': True, 'data': data}
 
 

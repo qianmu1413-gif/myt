@@ -77,7 +77,7 @@
         <el-scrollbar class="pane-scroll">
           <div class="seat-group" v-if="runningSeats.length">
             <div class="seat-group__title">
-              <strong>运行中</strong>
+              <strong>在线账号</strong>
               <span>{{ runningSeats.length }}</span>
             </div>
             <button
@@ -89,16 +89,17 @@
               @click="selectedSeatId = seat.account_id"
             >
               <div class="seat-item__head">
-                <el-avatar :size="42" :src="seat.avatar_url">{{ getInitial(getSeatName(seat)) }}</el-avatar>
+                <el-avatar :size="42" :src="seatAvatarUrl(seat)">{{ getInitial(getSeatName(seat)) }}</el-avatar>
                 <div class="seat-item__copy">
                   <div class="seat-item__title">
                     <strong>{{ getSeatName(seat) }}</strong>
                     <span>{{ formatMessageRelative(seat.latest_activity_at) }}</span>
                   </div>
-                  <p>{{ seat.xhs_user_id || '未识别小红书号' }}</p>
+                  <p>{{ seat.xhs_user_id || seat.phone || '未识别账号' }}</p>
                 </div>
               </div>
               <div class="seat-item__chips">
+                <span class="message-chip is-live">{{ getSeatStatusLabel(seat) }}</span>
                 <span class="message-chip">{{ readableRuntimeName(seat.runtime?.slot_name) || '未分配席位' }}</span>
                 <span class="message-chip">{{ seat.real_conversation_count }} 私信</span>
                 <span v-if="seat.notification_conversation_count" class="message-chip is-muted">{{ seat.notification_conversation_count }} 记录</span>
@@ -122,16 +123,17 @@
               @click="selectedSeatId = seat.account_id"
             >
               <div class="seat-item__head">
-                <el-avatar :size="42" :src="seat.avatar_url">{{ getInitial(getSeatName(seat)) }}</el-avatar>
+                <el-avatar :size="42" :src="seatAvatarUrl(seat)">{{ getInitial(getSeatName(seat)) }}</el-avatar>
                 <div class="seat-item__copy">
                   <div class="seat-item__title">
                     <strong>{{ getSeatName(seat) }}</strong>
                     <span>{{ formatMessageRelative(seat.latest_activity_at) }}</span>
                   </div>
-                  <p>{{ seat.xhs_user_id || '未识别小红书号' }}</p>
+                  <p>{{ seat.xhs_user_id || seat.phone || '未识别账号' }}</p>
                 </div>
               </div>
               <div class="seat-item__chips">
+                <span class="message-chip is-muted">{{ getSeatStatusLabel(seat) }}</span>
                 <span class="message-chip is-muted">{{ seat.real_conversation_count }} 私信</span>
                 <span v-if="seat.unread_real_count" class="message-chip is-alert">{{ seat.unread_real_count }} 待处理</span>
                 <span v-if="seat.notification_conversation_count" class="message-chip is-muted">{{ seat.notification_conversation_count }} 记录</span>
@@ -154,13 +156,13 @@
               @click="selectedSeatId = seat.account_id"
             >
               <div class="seat-item__head">
-                <el-avatar :size="42" :src="seat.avatar_url">{{ getInitial(getSeatName(seat)) }}</el-avatar>
+                <el-avatar :size="42" :src="seatAvatarUrl(seat)">{{ getInitial(getSeatName(seat)) }}</el-avatar>
                 <div class="seat-item__copy">
                   <div class="seat-item__title">
                     <strong>{{ getSeatName(seat) }}</strong>
                     <span>{{ formatMessageRelative(seat.latest_activity_at) }}</span>
                   </div>
-                  <p>{{ seat.xhs_user_id || '未识别小红书号' }}</p>
+                  <p>{{ seat.xhs_user_id || seat.phone || '未识别账号' }}</p>
                 </div>
               </div>
               <div class="seat-item__chips">
@@ -213,7 +215,7 @@
               :class="{ active: conversation.id === selectedConversationId }"
               @click="selectedConversationId = conversation.id"
             >
-              <el-avatar :size="40" :src="conversation.peer_avatar_url">{{ getInitial(getConversationName(conversation)) }}</el-avatar>
+              <el-avatar :size="40" :src="conversationAvatarUrl(conversation)">{{ getInitial(getConversationName(conversation)) }}</el-avatar>
               <div class="conversation-item__copy">
                 <div class="conversation-item__title">
                   <strong>{{ getConversationName(conversation) }}</strong>
@@ -266,7 +268,7 @@
             </div>
             <div v-else-if="messages.length" class="thread-stack">
               <article v-for="message in messages" :key="message.id || message.message_key || message.sent_at" class="thread-item" :class="{ 'is-outgoing': !message.is_incoming }">
-                <el-avatar :size="32" :src="message.is_incoming ? (message.sender_avatar_url || activeConversation.peer_avatar_url) : selectedSeat.avatar_url">
+                <el-avatar :size="32" :src="messageAvatarUrl(message)">
                   {{ getInitial(message.is_incoming ? (message.sender_name || getConversationName(activeConversation)) : getSeatName(selectedSeat)) }}
                 </el-avatar>
                 <div class="thread-bubble" :class="{ 'is-outgoing': !message.is_incoming }">
@@ -375,7 +377,11 @@ import {
   getInitial,
   getSeatName,
   getSeatPreview,
+  getSeatStatus,
+  getSeatStatusLabel,
+  markInboxConversationRead,
   normalizeText,
+  resolveInboxAvatarUrl,
   triggerFullMessageSync,
   triggerNotificationSync
 } from '../data/inboxWorkbench'
@@ -392,7 +398,7 @@ const includeOffline = ref(true)
 const includeNotificationSeats = ref(true)
 const sourceMode = ref('database')
 const queueFilter = ref('all')
-const seatScope = ref('all')
+const seatScope = ref('running')
 
 const workbench = ref({ summary: {}, latest_sync: null, seats: [] })
 const seatDetail = ref({ seat: null, queue_counts: {}, conversations: [] })
@@ -407,6 +413,7 @@ let refreshTimer = null
 let searchTimer = null
 let seatDetailRequestToken = 0
 let conversationRequestToken = 0
+let markReadRequestToken = 0
 const draftStorageKey = 'moyunteng-inbox-draft-store'
 
 const readableRuntimeName = (value) => formatBusinessDisplayName(value) || String(value || '').trim()
@@ -439,10 +446,10 @@ const allSeats = computed(() => Array.isArray(workbench.value.seats) ? workbench
 const filteredSeats = computed(() => {
   return allSeats.value.filter((seat) => {
     if (seatScope.value === 'running') {
-      return seat.seat_type === 'running'
+      return getSeatStatus(seat) === 'online'
     }
     if (seatScope.value === 'offline_snapshot') {
-      return seat.seat_type === 'offline_snapshot'
+      return seat.seat_type === 'offline_snapshot' || (seat.seat_type === 'running' && getSeatStatus(seat) !== 'online')
     }
     if (seatScope.value === 'notification_archive') {
       return seat.seat_type === 'notification_archive'
@@ -454,8 +461,8 @@ const filteredSeats = computed(() => {
   })
 })
 
-const runningSeats = computed(() => filteredSeats.value.filter((seat) => seat.seat_type === 'running'))
-const offlineSeats = computed(() => filteredSeats.value.filter((seat) => seat.seat_type === 'offline_snapshot'))
+const runningSeats = computed(() => filteredSeats.value.filter((seat) => getSeatStatus(seat) === 'online'))
+const offlineSeats = computed(() => filteredSeats.value.filter((seat) => seat.seat_type === 'offline_snapshot' || (seat.seat_type === 'running' && getSeatStatus(seat) !== 'online')))
 const archiveOnlySeats = computed(() => filteredSeats.value.filter((seat) => seat.seat_type === 'notification_archive'))
 const selectedSeat = computed(() => filteredSeats.value.find((seat) => seat.account_id === selectedSeatId.value) || allSeats.value.find((seat) => seat.account_id === selectedSeatId.value) || seatDetail.value.seat || null)
 const conversations = computed(() => Array.isArray(seatDetail.value.conversations) ? seatDetail.value.conversations : [])
@@ -484,7 +491,7 @@ const draftMessage = computed({
 })
 const draftLength = computed(() => draftMessage.value.trim().length)
 const canCompose = computed(() => Boolean(activeConversation.value?.source === 'database'))
-const canReply = computed(() => Boolean(selectedSeat.value?.seat_type === 'running' && canCompose.value))
+const canReply = computed(() => Boolean(getSeatStatus(selectedSeat.value) === 'online' && canCompose.value))
 const replyBlockedReason = computed(() => {
   if (!selectedSeat.value || !activeConversation.value) {
     return ''
@@ -492,7 +499,7 @@ const replyBlockedReason = computed(() => {
   if (activeConversation.value.source !== 'database') {
     return '当前是通知记录，只用于追踪，不建议在这里继续回复。'
   }
-  if (selectedSeat.value.seat_type !== 'running') {
+  if (getSeatStatus(selectedSeat.value) !== 'online') {
     return '当前账号不在运行中；可以先写草稿，启动对应席位后再发送。'
   }
   return ''
@@ -504,7 +511,7 @@ const composerPlaceholder = computed(() => {
   if (activeConversation.value.source !== 'database') {
     return '当前是通知记录，不提供回复输入。'
   }
-  if (selectedSeat.value?.seat_type !== 'running') {
+  if (getSeatStatus(selectedSeat.value) !== 'online') {
     return '可以先写草稿，启动对应席位后再发送。'
   }
   return '输入回复内容；支持 ⌘/Ctrl + Enter 快速发送。'
@@ -516,7 +523,7 @@ const composerHintText = computed(() => {
   if (activeConversation.value.source !== 'database') {
     return '这条记录是通知记录，只保留追踪，不建议在这里继续回复。'
   }
-  if (selectedSeat.value?.seat_type !== 'running') {
+  if (getSeatStatus(selectedSeat.value) !== 'online') {
     return '当前账号离线中，你可以先写草稿；系统会按当前会话单独保存。'
   }
   return '当前会话属于运行中账号，可直接编辑并准备发送。'
@@ -538,7 +545,7 @@ const primaryComposerActionLabel = computed(() => {
 const seatScopeOptions = computed(() => [
   { key: 'all', label: '全部席位', count: summary.value.total_seats || 0 },
   { key: 'actionable', label: '待处理', count: summary.value.actionable_seats || 0 },
-  { key: 'running', label: '运行中', count: summary.value.running_seats || 0 },
+  { key: 'running', label: '在线', count: summary.value.running_seats || 0 },
   { key: 'offline_snapshot', label: '离线快照', count: summary.value.offline_snapshot_seats || 0 },
   { key: 'notification_archive', label: '通知记录', count: summary.value.archived_only_seats || 0 }
 ])
@@ -633,7 +640,7 @@ const copyConversationSummary = async () => {
   }
   const summaryLines = [
     `账号：${getSeatName(selectedSeat.value)}`,
-    `本号：${selectedSeat.value.xhs_user_id || '未识别'}`,
+    `本号：${selectedSeat.value.xhs_user_id || selectedSeat.value.phone || '未识别账号'}`,
     `会话对象：${getConversationName(activeConversation.value)}`,
     `对方：${activeConversation.value.peer_user_id || '未识别'}`,
     `最新消息：${getConversationPreview(activeConversation.value)}`,
@@ -644,17 +651,114 @@ const copyConversationSummary = async () => {
 }
 
 const getSeatById = (accountId) => allSeats.value.find((seat) => seat.account_id === accountId) || null
+const clearLocalConversationUnread = (conversationId, previousUnreadCount = null) => {
+  if (!conversationId) {
+    return 0
+  }
+  let clearedCount = Number.isFinite(Number(previousUnreadCount)) ? Math.max(Number(previousUnreadCount), 0) : 0
+  const updateConversation = (conversation) => {
+    if (!conversation || conversation.id !== conversationId) {
+      return conversation
+    }
+    if (!clearedCount) {
+      clearedCount = Math.max(Number(conversation.unread_count || 0), 0)
+    }
+    return { ...conversation, unread_count: 0 }
+  }
+  seatDetail.value = {
+    ...seatDetail.value,
+    conversations: (seatDetail.value.conversations || []).map(updateConversation),
+  }
+  conversationDetail.value = {
+    ...conversationDetail.value,
+    conversation: updateConversation(conversationDetail.value.conversation),
+  }
+  if (!clearedCount) {
+    return 0
+  }
+  const activeAccountId = selectedSeat.value?.account_id || seatDetail.value.seat?.account_id
+  const applySeatUnread = (seat) => {
+    if (!seat || seat.account_id !== activeAccountId) {
+      return seat
+    }
+    const unreadField = activeConversation.value?.source === 'notification' ? 'unread_notification_count' : 'unread_real_count'
+    const nextUnread = Math.max(Number(seat[unreadField] || 0) - clearedCount, 0)
+    return {
+      ...seat,
+      [unreadField]: nextUnread,
+      action_required: unreadField === 'unread_real_count' ? nextUnread > 0 : seat.action_required,
+      account_state: unreadField === 'unread_real_count' && nextUnread === 0 ? 'active' : seat.account_state,
+    }
+  }
+  seatDetail.value = {
+    ...seatDetail.value,
+    seat: applySeatUnread(seatDetail.value.seat),
+  }
+  const updatedSeats = (workbench.value.seats || []).map(applySeatUnread)
+  workbench.value = {
+    ...workbench.value,
+    seats: updatedSeats,
+    summary: {
+      ...(workbench.value.summary || {}),
+      total_unread_real: activeConversation.value?.source === 'notification'
+        ? workbench.value.summary?.total_unread_real
+        : Math.max(Number(workbench.value.summary?.total_unread_real || 0) - clearedCount, 0),
+      total_unread_notifications: activeConversation.value?.source === 'notification'
+        ? Math.max(Number(workbench.value.summary?.total_unread_notifications || 0) - clearedCount, 0)
+        : workbench.value.summary?.total_unread_notifications,
+      actionable_seats: updatedSeats.filter((seat) => seat.action_required).length,
+    },
+  }
+  return clearedCount
+}
+
+const markActiveConversationRead = async () => {
+  const conversation = activeConversation.value
+  if (!conversation?.id || !conversation.unread_count) {
+    return
+  }
+  const conversationId = conversation.id
+  const optimisticCleared = clearLocalConversationUnread(conversationId)
+  const requestToken = ++markReadRequestToken
+  try {
+    const payload = await markInboxConversationRead(conversationId)
+    if (requestToken !== markReadRequestToken) {
+      return
+    }
+    if (!optimisticCleared && payload?.previous_unread_count) {
+      clearLocalConversationUnread(conversationId, payload.previous_unread_count)
+    }
+    if (payload?.seat) {
+      seatDetail.value = { ...seatDetail.value, seat: payload.seat }
+    }
+    if (payload?.conversation) {
+      conversationDetail.value = { ...conversationDetail.value, conversation: payload.conversation }
+    }
+  } catch (error) {
+    console.warn('mark conversation read failed', error)
+  }
+}
+
 const getSeatTypeLabel = (seat, detailed = false) => {
   if (!seat) {
     return '未识别'
   }
-  if (seat.seat_type === 'running') {
+  if (getSeatStatus(seat) === 'online') {
     return detailed ? '运行中' : '可实时处理'
   }
   if (seat.seat_type === 'notification_archive') {
     return detailed ? '通知记录' : '只看记录'
   }
   return detailed ? '离线快照' : '离线快照'
+}
+
+const seatAvatarUrl = (seat) => resolveInboxAvatarUrl(seat?.avatar_url, seat?.avatar_local_path)
+const conversationAvatarUrl = (conversation) => resolveInboxAvatarUrl(conversation?.peer_avatar_url, conversation?.peer_avatar_local_path)
+const messageAvatarUrl = (message) => {
+  if (message?.is_incoming) {
+    return resolveInboxAvatarUrl(message?.sender_avatar_url, message?.sender_avatar_local_path, activeConversation.value?.peer_avatar_url, activeConversation.value?.peer_avatar_local_path)
+  }
+  return seatAvatarUrl(selectedSeat.value)
 }
 
 const ensureSeatSelection = () => {
@@ -752,6 +856,7 @@ const loadConversationMessages = async () => {
       return
     }
     conversationDetail.value = payload
+    await markActiveConversationRead()
   } catch (error) {
     console.warn('load conversation messages failed', error)
   } finally {
@@ -1256,15 +1361,15 @@ onBeforeUnmount(() => {
 .conversation-item.active p,
 .conversation-item.active small,
 .conversation-item.active span {
-  color: #111827 !important;
+  color: #0f172a !important;
 }
 
 .seat-item--offline {
-  background: linear-gradient(180deg, #ffffff 0%, #fafbff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
 }
 
 .seat-item--archive {
-  background: linear-gradient(180deg, #ffffff 0%, #fffaf1 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
 }
 
 .seat-item__head,
@@ -1515,7 +1620,7 @@ onBeforeUnmount(() => {
 }
 
 .message-page :deep(.el-button:not(.el-button--primary)) {
-  background: rgba(255, 255, 255, 0.04);
+  background: #ffffff;
   border-color: rgba(255, 255, 255, 0.08);
   color: #eef5ff;
 }
@@ -1570,7 +1675,7 @@ onBeforeUnmount(() => {
 .pane-counter,
 .toolbar-mini {
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.05);
+  background: #ffffff;
   color: rgba(223, 233, 247, 0.76);
 }
 
@@ -1584,7 +1689,7 @@ onBeforeUnmount(() => {
 .detail-context,
 .detail-warning {
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
+  background: #ffffff;
 }
 
 .seat-item.active,
@@ -1718,7 +1823,7 @@ onBeforeUnmount(() => {
   padding: 14px 16px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.04);
+  background: #ffffff;
 }
 
 .message-toolbar {
@@ -1797,7 +1902,7 @@ onBeforeUnmount(() => {
 .toolbar-toggle,
 .pane-counter,
 .toolbar-mini {
-  background: rgba(255, 255, 255, 0.04);
+  background: #ffffff;
 }
 
 .scope-chip.active,
@@ -1854,48 +1959,55 @@ onBeforeUnmount(() => {
   }
 }
 
-/* --- redesign v7 editorial white message center --- */
+/* --- final dark workspace pass --- */
 .message-page {
   gap: 18px;
-  color: #14171a;
+  color: var(--theme-text);
 }
 
 .message-header,
 .message-toolbar,
 .message-workspace {
-  border: 1px solid rgba(17, 24, 39, 0.06);
+  border: 1px solid rgba(148, 163, 184, 0.12);
   border-radius: 28px;
   background: #ffffff;
-  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.035);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.18);
 }
 
 .message-header {
   gap: 18px;
-  padding: 24px;
+  padding: 22px;
+  background:
+    radial-gradient(circle at top right, rgba(138, 180, 255, 0.12), transparent 30%),
+    rgba(255, 255, 255, 0.04);
 }
 
 .message-header__eyebrow {
-  border-color: rgba(17, 24, 39, 0.06);
-  background: #f3f4f0;
-  color: #6b7786;
+  border-color: rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+  color: var(--theme-text-soft);
 }
 
 .message-header__main h2,
-.pane-head h3 {
-  color: #111111;
+.pane-head h3,
+.detail-summary-card strong,
+.thread-bubble__head strong,
+.conversation-seat-summary__head strong,
+.composer-panel__head strong {
+  color: var(--theme-text);
 }
 
 .message-header__main p,
 .pane-head p,
 .seat-item__copy p,
 .conversation-item__copy p,
-.thread-bubble__content,
+.thread-bubble p,
 .detail-summary-card p,
 .detail-context,
 .detail-warning,
 .composer-footnote,
 .message-metric-card small {
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--theme-text-muted);
 }
 
 .message-metric-card,
@@ -1911,8 +2023,8 @@ onBeforeUnmount(() => {
 .reply-template-card,
 .reply-template-row,
 .thread-anchor {
-  border: 1px solid rgba(17, 24, 39, 0.06);
-  background: #fbfbf8;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: rgba(255, 255, 255, 0.035);
   box-shadow: none;
 }
 
@@ -1921,12 +2033,8 @@ onBeforeUnmount(() => {
   padding: 14px;
 }
 
-.message-workspace {
-  overflow: hidden;
-}
-
 .message-pane {
-  border-right: 1px solid rgba(17, 24, 39, 0.06);
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
   background: transparent;
 }
 
@@ -1936,62 +2044,70 @@ onBeforeUnmount(() => {
 .toolbar-toggle,
 .pane-counter,
 .toolbar-mini {
-  border: 1px solid rgba(17, 24, 39, 0.06);
-  background: #f5f5f2;
-  color: #5f6c7b;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: #ffffff;
+  color: var(--theme-text-soft);
 }
 
 .message-chip.is-live,
 .scope-chip.active,
 .queue-chip.active,
 .toolbar-toggle.active {
-  border-color: rgba(183, 255, 44, 0.28);
-  background: rgba(183, 255, 44, 0.2);
-  color: #111111;
+  border-color: rgba(138, 180, 255, 0.24);
+  background: rgba(138, 180, 255, 0.14);
+  color: var(--theme-text);
 }
 
 .seat-item.active,
 .conversation-item.active {
-  border-color: rgba(17, 24, 39, 0.1);
-  background: #ffffff;
-  box-shadow: inset 3px 0 0 #b7ff2c;
+  border-color: rgba(138, 180, 255, 0.22);
+  background: rgba(138, 180, 255, 0.12);
+  box-shadow: inset 3px 0 0 var(--theme-primary);
 }
 
 .seat-item:hover,
 .conversation-item:hover {
-  background: #ffffff;
+  background: #f8fafc;
 }
 
 .thread-bubble.is-outgoing {
-  background: rgba(183, 255, 44, 0.12);
-}
-
-.thread-bubble__head strong,
-.detail-summary-card strong,
-.conversation-seat-summary__head strong,
-.composer-panel__head strong {
-  color: #111111;
+  background: rgba(138, 180, 255, 0.14);
 }
 
 .message-page :deep(.el-input__wrapper),
-.message-page :deep(.el-select__wrapper) {
+.message-page :deep(.el-select__wrapper),
+.message-page :deep(.el-textarea__inner) {
   background: #ffffff !important;
-  box-shadow: inset 0 0 0 1px rgba(17, 24, 39, 0.08) !important;
+  color: var(--theme-text) !important;
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.12) !important;
 }
 
+.message-page :deep(.el-input__inner),
+.message-page :deep(.el-select__selected-item),
+.message-page :deep(.el-select__placeholder),
+.message-page :deep(.el-textarea__inner) {
+  color: var(--theme-text) !important;
+}
 
-/* --- redesign v12 message center editorial refinement --- */
+.message-page :deep(.el-button:not(.el-button--primary)) {
+  background: #ffffff;
+  border-color: rgba(148, 163, 184, 0.14);
+  color: var(--theme-text);
+}
+
+.message-page :deep(.el-button--primary) {
+  --el-button-bg-color: linear-gradient(135deg, #8ab4ff, #6b93ff);
+  --el-button-border-color: rgba(138, 180, 255, 0.22);
+}
+
+.message-center-page .message-header,
+.message-center-page .message-toolbar,
+.message-center-page .message-workspace {
+  backdrop-filter: blur(18px);
+}
+
 .message-center-page .message-header {
-  gap: 16px;
-  padding: 22px;
-}
-
-.message-center-page .message-header__main {
-  max-width: 720px;
-}
-
-.message-center-page .message-metric-card {
-  padding: 14px 15px;
+  padding: 20px;
 }
 
 .message-center-page .message-toolbar {
@@ -2030,11 +2146,6 @@ onBeforeUnmount(() => {
 .message-center-page .empty-shell {
   min-height: 180px;
   border-radius: 22px;
-  background: #fcfcfa;
-}
-
-.message-center-page .seat-group__title {
-  padding: 0 2px;
 }
 
 .message-center-page .seat-item,
@@ -2054,7 +2165,7 @@ onBeforeUnmount(() => {
 
   .message-center-page .message-pane {
     border-bottom: 0 !important;
-    border-right: 1px solid rgba(17, 24, 39, 0.06);
+    border-right: 1px solid rgba(148, 163, 184, 0.12);
   }
 
   .message-center-page .message-pane:last-child {
@@ -2078,7 +2189,7 @@ onBeforeUnmount(() => {
   }
 
   .message-center-page .message-pane--seats {
-    border-right: 1px solid rgba(17, 24, 39, 0.06);
+    border-right: 1px solid rgba(148, 163, 184, 0.12);
   }
 
   .message-center-page .message-pane--conversations {
@@ -2087,7 +2198,149 @@ onBeforeUnmount(() => {
 
   .message-center-page .message-pane--detail {
     grid-column: 1 / -1;
-    border-top: 1px solid rgba(17, 24, 39, 0.06);
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
   }
+}
+
+/* --- final override: remove remaining light cards --- */
+.message-center-page.message-page {
+  background: linear-gradient(180deg, #ffffff 0%, #f7f8fb 100%);
+  color: #0f172a;
+}
+
+.message-center-page.message-page :deep(.el-input__wrapper),
+.message-center-page.message-page :deep(.el-select__wrapper),
+.message-center-page.message-page :deep(.el-textarea__inner) {
+  background: #ffffff !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+  color: #0f172a !important;
+  box-shadow: none !important;
+}
+
+.message-center-page.message-page :deep(.el-input__inner),
+.message-center-page.message-page :deep(.el-select__selected-item),
+.message-center-page.message-page :deep(.el-select__placeholder),
+.message-center-page.message-page :deep(.el-textarea__inner) {
+  color: #0f172a !important;
+}
+
+.message-center-page.message-page .message-header,
+.message-center-page.message-page .message-toolbar,
+.message-center-page.message-page .message-workspace,
+.message-center-page.message-page .message-pane,
+.message-center-page.message-page .seat-item,
+.message-center-page.message-page .conversation-item,
+.message-center-page.message-page .thread-bubble,
+.message-center-page.message-page .empty-shell,
+.message-center-page.message-page .conversation-seat-summary,
+.message-center-page.message-page .detail-summary-card,
+.message-center-page.message-page .detail-context,
+.message-center-page.message-page .detail-warning,
+.message-center-page.message-page .composer-panel,
+.message-center-page.message-page .reply-template-card,
+.message-center-page.message-page .reply-template-row,
+.message-center-page.message-page .thread-anchor {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
+  box-shadow: none !important;
+}
+
+.message-center-page.message-page .message-header {
+  background:
+    radial-gradient(circle at top right, rgba(138, 180, 255, 0.12), transparent 30%),
+    rgba(255, 255, 255, 0.035) !important;
+}
+
+.message-center-page.message-page .message-header__main h2,
+.message-center-page.message-page .pane-head h3,
+.message-center-page.message-page .detail-summary-card strong,
+.message-center-page.message-page .thread-bubble__head strong,
+.message-center-page.message-page .conversation-seat-summary__head strong,
+.message-center-page.message-page .composer-panel__head strong {
+  color: #0f172a !important;
+}
+
+.message-center-page.message-page .message-header__main p,
+.message-center-page.message-page .pane-head p,
+.message-center-page.message-page .seat-item__copy p,
+.message-center-page.message-page .conversation-item__copy p,
+.message-center-page.message-page .thread-bubble p,
+.message-center-page.message-page .detail-summary-card p,
+.message-center-page.message-page .detail-context,
+.message-center-page.message-page .detail-warning,
+.message-center-page.message-page .composer-footnote,
+.message-center-page.message-page .message-metric-card small {
+  color: rgba(15, 23, 42, 0.68) !important;
+}
+
+.message-center-page.message-page .message-chip,
+.message-center-page.message-page .scope-chip,
+.message-center-page.message-page .queue-chip,
+.message-center-page.message-page .toolbar-toggle,
+.message-center-page.message-page .pane-counter,
+.message-center-page.message-page .toolbar-mini {
+  background: #ffffff !important;
+  border: 1px solid rgba(148, 163, 184, 0.12) !important;
+  color: rgba(15, 23, 42, 0.74) !important;
+}
+
+.message-center-page.message-page .message-chip.is-live {
+  background: #f0fdf4 !important;
+  border-color: rgba(110, 211, 166, 0.2) !important;
+  color: #15803d !important;
+}
+
+.message-center-page.message-page .message-chip.is-muted {
+  color: rgba(15, 23, 42, 0.52) !important;
+}
+
+.message-center-page.message-page .message-chip.is-alert {
+  background: #fff1f2 !important;
+  border-color: rgba(231, 138, 152, 0.2) !important;
+  color: #be123c !important;
+}
+
+.message-center-page.message-page .seat-item.active,
+.message-center-page.message-page .conversation-item.active {
+  background: #eff6ff !important;
+  box-shadow: inset 3px 0 0 #111827 !important;
+}
+
+.message-center-page.message-page .seat-item:hover,
+.message-center-page.message-page .conversation-item:hover {
+  background: #f8fafc !important;
+}
+
+.message-center-page.message-page .seat-item.active strong,
+.message-center-page.message-page .seat-item.active p,
+.message-center-page.message-page .seat-item.active small,
+.message-center-page.message-page .seat-item.active span,
+.message-center-page.message-page .conversation-item.active strong,
+.message-center-page.message-page .conversation-item.active p,
+.message-center-page.message-page .conversation-item.active small,
+.message-center-page.message-page .conversation-item.active span {
+  color: #0f172a !important;
+}
+
+.message-center-page.message-page .thread-bubble.is-outgoing {
+  background: #eff6ff !important;
+}
+
+.message-center-page.message-page .empty-shell {
+  background: #ffffff !important;
+  border-style: dashed !important;
+}
+
+.message-center-page.message-page :deep(.el-button:not(.el-button--primary)) {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
+}
+
+.message-center-page.message-page :deep(.el-button--primary) {
+  --el-button-bg-color: #8ab4ff;
+  --el-button-border-color: #8ab4ff;
+  color: #ffffff !important;
 }
 </style>

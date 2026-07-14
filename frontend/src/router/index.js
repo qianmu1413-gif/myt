@@ -1,12 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Layout from '../components/Layout.vue'
 
-const CommercialLanding = () => import('../views/CommercialLanding.vue')
-
 const Dashboard = () => import('../views/DashboardDelivery.vue')
 const AccountWorkbench = () => import('../views/AccountWorkbench.vue')
 const MessageCenter = () => import('../views/MessageCenter.vue')
 const DeviceManage = () => import('../views/DeviceManage.vue')
+const DeviceSlots = () => import('../views/DeviceSlots.vue')
 const BackupCenter = () => import('../views/BackupCenter.vue')
 const AccountManage = () => import('../views/AccountManage.vue')
 const TaskManage = () => import('../views/TaskManage.vue')
@@ -17,16 +16,12 @@ const ContentStudio = () => import('../views/ContentStudio.vue')
 const StreamingWall = () => import('../views/StreamingWall.vue')
 const NurturingCenter = () => import('../views/NurturingCenter.vue')
 const LegacyCreatorEntry = () => import('../views/LegacyCreatorEntry.vue')
+const FalseNoteReport = () => import('../views/FalseNoteReport.vue')
 
 const routes = [
   {
     path: '/',
-    name: 'CommercialLanding',
-    component: CommercialLanding,
-    meta: {
-      title: '魔云腾企业级云机运营平台',
-      description: '魔云腾企业级云机运营平台，统一管理云机、账号、任务、投屏与交付。'
-    }
+    redirect: '/overview'
   },
   {
     path: '/console',
@@ -140,6 +135,18 @@ const routes = [
         }
       },
       {
+        path: 'false-note-reports',
+        name: 'FalseNoteReport',
+        component: FalseNoteReport,
+        meta: {
+          section: '核心操作',
+          title: '虚假笔记举报',
+          subtitle: '核验线索、证据和举报说明。',
+          headerMode: 'compact',
+          hideSectionSwitcher: true
+        }
+      },
+      {
         path: 'creator-legacy',
         name: 'LegacyCreatorEntry',
         component: LegacyCreatorEntry,
@@ -180,6 +187,18 @@ const routes = [
           section: '资源支撑',
           title: '云机管理',
           subtitle: '管理云机资源。',
+          headerMode: 'compact',
+          hideSectionSwitcher: true
+        }
+      },
+      {
+        path: 'device-slots',
+        name: 'DeviceSlots',
+        component: DeviceSlots,
+        meta: {
+          section: '资源支撑',
+          title: '设备坑位',
+          subtitle: '统一维护坑位、订单和设备绑定。',
           headerMode: 'compact',
           hideSectionSwitcher: true
         }

@@ -277,12 +277,22 @@ def resolve_device_host(default_host: Optional[str], port: Optional[int]) -> str
     public_host = get_configured_public_host_ip()
     prefer_lan_value = bool(getattr(settings, "MYT_ENDPOINT_PREFER_LAN", False))
 
-    if _is_private_like_ip(normalized_host):
+    explicit_private_host = normalized_host if _is_private_like_ip(normalized_host) else ""
+
+    if explicit_private_host:
+        configured_hosts = {
+            item
+            for item in (lan_host, public_host, _clean_text(getattr(settings, "MYT_HOST_IP", "")))
+            if item
+        }
+        if normalized_host not in configured_hosts:
+            return normalized_host
         preferred_private_host = normalized_host
         _add_candidate(normalized_host)
-    if not preferred_private_host and prefer_lan_value and _is_private_like_ip(lan_host):
-        preferred_private_host = lan_host
-    _add_candidate(lan_host)
+    else:
+        if prefer_lan_value and _is_private_like_ip(lan_host):
+            preferred_private_host = lan_host
+        _add_candidate(lan_host)
 
     if normalized_host and normalized_host != public_host:
         _add_candidate(normalized_host)
@@ -298,13 +308,10 @@ def resolve_device_host(default_host: Optional[str], port: Optional[int]) -> str
             timeout_seconds=probe_timeout,
             ttl_seconds=cache_ttl,
         ):
-            if preferred_private_host and not _is_private_like_ip(host):
-                continue
             return host
-
-    if preferred_private_host:
-        return preferred_private_host
 
     if first_public_host:
         return first_public_host
+    if preferred_private_host:
+        return preferred_private_host
     return normalized_host

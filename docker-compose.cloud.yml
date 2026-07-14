@@ -1,0 +1,159 @@
+name: moyunteng-cloud
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-moyunteng}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-moyunteng_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-moyunteng}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-moyunteng}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:${PUBLIC_BACKEND_PORT:-18000}:8000"
+    volumes:
+      - ./backend:/app
+      - ./mytxt-ui/dist:/app/mytxt-ui/dist:ro
+      - run_logs:/app/run-logs
+      - run_logs:/run-logs
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-moyunteng}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-moyunteng_db}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-moyunteng}:${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      HOST: 0.0.0.0
+      PORT: 8000
+      MYT_ENDPOINT_PREFER_LAN: ${MYT_ENDPOINT_PREFER_LAN:-false}
+      MYT_HOST_API_URL: ${MYT_HOST_API_URL:-}
+      MYT_HOST_IP: ${MYT_HOST_IP:-}
+      MYT_PUBLIC_HOST_API_URL: ${MYT_PUBLIC_HOST_API_URL:-}
+      MYT_PUBLIC_HOST_IP: ${MYT_PUBLIC_HOST_IP:-}
+      MYT_LAN_HOST_API_URL: ${MYT_LAN_HOST_API_URL:-}
+      MYT_LAN_HOST_IP: ${MYT_LAN_HOST_IP:-}
+      MYT_SUPER_SDK_URL: ${MYT_SUPER_SDK_URL:-}
+      MYT_SUPER_SDK_HOST_IP: ${MYT_SUPER_SDK_HOST_IP:-}
+      MYT_PUBLIC_SUPER_SDK_URL: ${MYT_PUBLIC_SUPER_SDK_URL:-}
+      MYT_PUBLIC_SUPER_SDK_HOST_IP: ${MYT_PUBLIC_SUPER_SDK_HOST_IP:-}
+      MOYUNTENG_API_KEY: ${MOYUNTENG_API_KEY:-}
+      MOYUNTENG_API_VERSION: ${MOYUNTENG_API_VERSION:-v3}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  celery_worker:
+    build: ./backend
+    restart: unless-stopped
+    command: celery -A app.tasks.celery_app worker --loglevel=info --concurrency=${CELERY_WORKER_CONCURRENCY:-4}
+    volumes:
+      - ./backend:/app
+      - run_logs:/app/run-logs
+      - run_logs:/run-logs
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-moyunteng}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-moyunteng_db}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-moyunteng}:${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      MYT_ENDPOINT_PREFER_LAN: ${MYT_ENDPOINT_PREFER_LAN:-false}
+      MYT_HOST_API_URL: ${MYT_HOST_API_URL:-}
+      MYT_HOST_IP: ${MYT_HOST_IP:-}
+      MYT_PUBLIC_HOST_API_URL: ${MYT_PUBLIC_HOST_API_URL:-}
+      MYT_PUBLIC_HOST_IP: ${MYT_PUBLIC_HOST_IP:-}
+      MYT_LAN_HOST_API_URL: ${MYT_LAN_HOST_API_URL:-}
+      MYT_LAN_HOST_IP: ${MYT_LAN_HOST_IP:-}
+      MYT_SUPER_SDK_URL: ${MYT_SUPER_SDK_URL:-}
+      MYT_SUPER_SDK_HOST_IP: ${MYT_SUPER_SDK_HOST_IP:-}
+      MYT_PUBLIC_SUPER_SDK_URL: ${MYT_PUBLIC_SUPER_SDK_URL:-}
+      MYT_PUBLIC_SUPER_SDK_HOST_IP: ${MYT_PUBLIC_SUPER_SDK_HOST_IP:-}
+      MOYUNTENG_API_KEY: ${MOYUNTENG_API_KEY:-}
+      MOYUNTENG_API_VERSION: ${MOYUNTENG_API_VERSION:-v3}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  celery_beat:
+    build: ./backend
+    restart: unless-stopped
+    command: celery -A app.tasks.celery_app beat --loglevel=info --schedule=/run-logs/celerybeat-schedule
+    volumes:
+      - ./backend:/app
+      - run_logs:/app/run-logs
+      - run_logs:/run-logs
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-moyunteng}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-moyunteng_db}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-moyunteng}:${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      MYT_ENDPOINT_PREFER_LAN: ${MYT_ENDPOINT_PREFER_LAN:-false}
+      MYT_HOST_API_URL: ${MYT_HOST_API_URL:-}
+      MYT_HOST_IP: ${MYT_HOST_IP:-}
+      MYT_PUBLIC_HOST_API_URL: ${MYT_PUBLIC_HOST_API_URL:-}
+      MYT_PUBLIC_HOST_IP: ${MYT_PUBLIC_HOST_IP:-}
+      MYT_LAN_HOST_API_URL: ${MYT_LAN_HOST_API_URL:-}
+      MYT_LAN_HOST_IP: ${MYT_LAN_HOST_IP:-}
+      MYT_SUPER_SDK_URL: ${MYT_SUPER_SDK_URL:-}
+      MYT_SUPER_SDK_HOST_IP: ${MYT_SUPER_SDK_HOST_IP:-}
+      MYT_PUBLIC_SUPER_SDK_URL: ${MYT_PUBLIC_SUPER_SDK_URL:-}
+      MYT_PUBLIC_SUPER_SDK_HOST_IP: ${MYT_PUBLIC_SUPER_SDK_HOST_IP:-}
+      MOYUNTENG_API_KEY: ${MOYUNTENG_API_KEY:-}
+      MOYUNTENG_API_VERSION: ${MOYUNTENG_API_VERSION:-v3}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  run_logs:

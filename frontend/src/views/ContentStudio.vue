@@ -39,13 +39,14 @@
             <el-option
               v-for="item in projects"
               :key="item.id"
-              :label="item.name"
+              :label="projectOptionLabel(item)"
               :value="item.id"
             />
           </el-select>
         </div>
 
         <div class="studio-hero__actions">
+          <el-button type="primary" @click="handlePrimaryFlowAction">{{ primaryFlowAction.label }}</el-button>
           <el-button @click="createProjectDialogVisible = true">新建项目</el-button>
           <el-button :loading="loadingBootstrap || loadingWorkspace" @click="refreshAll">刷新链路</el-button>
         </div>
@@ -67,6 +68,93 @@
             <small>{{ workspace.project?.goal || '待补内容目标' }}</small>
           </article>
         </div>
+      </div>
+    </section>
+
+    <section v-if="workspace.project" class="studio-flow" aria-label="内容创作流程">
+      <button
+        v-for="step in studioFlowSteps"
+        :key="step.key"
+        type="button"
+        class="studio-flow__step"
+        :class="{
+          'studio-flow__step--done': step.done,
+          'studio-flow__step--active': activeTab === step.tab
+        }"
+        @click="activeTab = step.tab"
+      >
+        <span>{{ step.index }}</span>
+        <strong>{{ step.title }}</strong>
+        <small>{{ step.description }}</small>
+      </button>
+    </section>
+
+    <section v-if="workspace.project" class="strategy-board">
+      <div class="strategy-board__head">
+        <div>
+          <span class="strategy-board__eyebrow">笔记策略</span>
+          <h3>先定搜索词、人群痛点和点击理由</h3>
+          <p>一篇小红书笔记先解决“谁会搜、为什么点、看完做什么”，再去找对标和生成草稿。</p>
+        </div>
+        <div class="strategy-board__actions">
+          <el-button type="primary" @click="handleApplyStrategyToWorkflow">套用到创作链路</el-button>
+          <el-button :disabled="!activeProjectId" @click="handleOpenReferenceResearch">找对标</el-button>
+        </div>
+      </div>
+
+      <div class="strategy-layout">
+        <section class="strategy-fields">
+          <label class="strategy-field strategy-field--wide">
+            <span>搜索关键词</span>
+            <el-input v-model="strategyForm.keywordsText" type="textarea" :rows="3" resize="none" placeholder="每行一个：装修避坑 / 上海租房 / 小红书运营" />
+          </label>
+          <label class="strategy-field">
+            <span>目标人群</span>
+            <el-input v-model="strategyForm.audience" placeholder="例如：第一次装修的 90 后业主" />
+          </label>
+          <label class="strategy-field">
+            <span>核心痛点</span>
+            <el-input v-model="strategyForm.painPoint" placeholder="例如：怕踩坑、预算失控、看不懂报价" />
+          </label>
+          <label class="strategy-field">
+            <span>使用场景</span>
+            <el-input v-model="strategyForm.scene" placeholder="例如：收藏后按清单检查 / 私信领取资料" />
+          </label>
+          <label class="strategy-field">
+            <span>点击承诺</span>
+            <el-input v-model="strategyForm.promise" placeholder="例如：3 分钟看懂避坑清单" />
+          </label>
+          <label class="strategy-field">
+            <span>封面钩子</span>
+            <el-input v-model="strategyForm.coverHook" placeholder="例如：别再这样装！预算多花 30%" />
+          </label>
+          <label class="strategy-field">
+            <span>正文结构</span>
+            <el-select v-model="strategyForm.structure" placeholder="正文结构">
+              <el-option label="痛点 - 原因 - 方法 - 行动" value="痛点-原因-方法-行动" />
+              <el-option label="误区 - 对比 - 清单 - 收藏" value="误区-对比-清单-收藏" />
+              <el-option label="场景 - 步骤 - 案例 - 私信" value="场景-步骤-案例-私信" />
+              <el-option label="结论 - 证据 - 细节 - 评论" value="结论-证据-细节-评论" />
+            </el-select>
+          </label>
+        </section>
+
+        <aside class="strategy-aside">
+          <div class="strategy-checklist">
+            <div class="strategy-checklist__title">对标筛选</div>
+            <label v-for="item in strategyChecklistOptions" :key="item.key" class="strategy-checkline">
+              <input v-model="strategyForm.referenceFilters" type="checkbox" :value="item.key" />
+              <span>{{ item.label }}</span>
+            </label>
+          </div>
+          <div class="strategy-output">
+            <div class="strategy-checklist__title">生成约束</div>
+            <p>{{ strategyBriefSummary }}</p>
+            <div class="analysis-pill-row">
+              <span v-for="item in strategyBriefTags" :key="`strategy-tag-${item}`" class="analysis-pill">{{ item }}</span>
+            </div>
+          </div>
+        </aside>
       </div>
     </section>
 
@@ -102,7 +190,7 @@
                   <el-button :loading="hydratingHotspots" :disabled="!activeProjectId" @click="handleHydrateHotspots">补全{{ selectedHotspotIds.length ? '选中' : '最近' }}</el-button>
                   <el-button :loading="importingHotspots" :disabled="!selectedHotspotIds.length" @click="handleImportHotspots">导入对标</el-button>
                   <el-button :loading="loadingHotspots" :disabled="!activeProjectId" @click="loadHotspots(activeProjectId)">刷新列表</el-button>
-                  <el-button type="primary" plain :loading="generatingHotspotDrafts" :disabled="!activeProjectId" @click="handleGenerateDraftsFromHotspots">生成草稿</el-button>
+                  <el-button type="primary" plain :loading="generatingHotspotDrafts" :disabled="!activeProjectId || !hasUsableHotspots" @click="handleGenerateDraftsFromHotspots">{{ hotspotDraftButtonLabel }}</el-button>
                 </div>
                 <div class="hotspot-commandbar__toggles">
                   <button type="button" class="text-button" @click="showHarvestSettings = !showHarvestSettings">
@@ -167,7 +255,7 @@
 
                   <div class="hotspot-checkline hotspot-checkline--stack">
                     <el-checkbox v-model="hotspotForm.forceDetail">采集时自动补全详情</el-checkbox>
-                    <span>同时补抓正文、附图、点赞、收藏、评论。</span>
+                    <span>关闭时先快速找候选；开启后会同时补抓正文、附图、点赞、收藏、评论。</span>
                   </div>
                 </section>
 
@@ -366,6 +454,29 @@
                         </button>
                       </div>
 
+                      <div v-if="hotspotComments(activeHotspot).length" class="hotspot-detail-comments">
+                        <div class="hotspot-detail-comments__title">热评</div>
+                        <div v-for="comment in hotspotComments(activeHotspot)" :key="`${activeHotspot.id}-${comment.id || comment.content}`" class="hotspot-detail-comment">
+                          <div class="hotspot-detail-comment__avatar">
+                            <img
+                              v-if="comment.user_avatar_url"
+                              :src="hotspotImageSrc(comment.user_avatar_url)"
+                              referrerpolicy="no-referrer"
+                              alt="评论头像"
+                              @error="handleHotspotAssetError($event, comment.user_avatar_url)"
+                            />
+                            <span v-else>{{ String(comment.user_name || '评').slice(0, 1) }}</span>
+                          </div>
+                          <div class="hotspot-detail-comment__body">
+                            <div>
+                              <strong>{{ comment.user_name || '热评用户' }}</strong>
+                              <small v-if="Number(comment.like_count || 0)">{{ formatMetricCount(comment.like_count) }} 赞</small>
+                            </div>
+                            <p>{{ comment.content }}</p>
+                          </div>
+                        </div>
+                      </div>
+
                       <div class="inline-actions inline-actions--tight hotspot-detail-actions">
                         <el-button size="small" :disabled="activeHotspot.status === 'imported'" @click="handleImportSingleHotspot(activeHotspot.id)">导入这篇</el-button>
                         <el-button size="small" :loading="hydratingHotspots" @click="handleHydrateSingleHotspot(activeHotspot.id)">重新补全</el-button>
@@ -386,7 +497,7 @@
                 <header class="reference-header">
                   <div>
                     <h2 class="reference-title">对标库</h2>
-                    <p class="reference-subtitle">这里先选素材，再做分析。</p>
+                    <p class="reference-subtitle">{{ activeProjectName ? `当前项目：${activeProjectName}` : '这里先选素材，再做分析。' }}</p>
                   </div>
                   <div class="reference-summary">
                     <span>对标 {{ workspace.references.length }}</span>
@@ -470,6 +581,40 @@
 
                 <section class="panel-card reference-sidecard">
                   <div class="reference-sidecard__head">
+                    <div class="panel-title">抓爆款入库</div>
+                    <el-button size="small" text :loading="harvestingReferences" :disabled="!activeProjectId" @click="handleHarvestReferences">一键抓取</el-button>
+                  </div>
+                  <div class="cover-form-grid">
+                    <el-input v-model="referenceHarvestForm.keywordsText" type="textarea" :rows="3" resize="none" placeholder="关键词，每行一个" />
+                    <el-input v-model="referenceHarvestForm.channelsText" type="textarea" :rows="2" resize="none" placeholder="频道，每行一个，默认推荐流" />
+                    <el-input-number v-model="referenceHarvestForm.keywordLimit" :min="1" :max="20" />
+                    <el-input-number v-model="referenceHarvestForm.channelLimit" :min="1" :max="20" />
+                    <el-select v-model="referenceHarvestForm.sortTypeChoice" placeholder="搜索排序">
+                      <el-option label="最多点赞" :value="2" />
+                      <el-option label="综合排序" :value="0" />
+                      <el-option label="最新发布" :value="1" />
+                      <el-option label="最多评论" :value="3" />
+                      <el-option label="最多收藏" :value="4" />
+                    </el-select>
+                    <el-select v-model="referenceHarvestForm.noteTime" placeholder="时间范围">
+                      <el-option label="不限" :value="0" />
+                      <el-option label="一天内" :value="1" />
+                      <el-option label="一周内" :value="2" />
+                      <el-option label="半年内" :value="3" />
+                    </el-select>
+                    <el-input-number v-model="referenceHarvestForm.importTopN" :min="1" :max="30" />
+                  </div>
+                  <div class="hotspot-checkline hotspot-checkline--stack">
+                    <el-checkbox v-model="referenceHarvestForm.forceDetail">自动补全详情</el-checkbox>
+                    <span>入库前会补正文、图片和评论；开启后候选列表也同步补全。</span>
+                  </div>
+                  <div class="inline-actions">
+                    <el-button :loading="loadingHotspots" :disabled="!activeProjectId" @click="loadHotspots(activeProjectId)">先看热点池</el-button>
+                  </div>
+                </section>
+
+                <section class="panel-card reference-sidecard">
+                  <div class="reference-sidecard__head">
                     <div class="panel-title">参考图拆词</div>
                   </div>
                   <div class="cover-form-grid">
@@ -533,8 +678,9 @@
                     </div>
                     <el-input v-model="personaExtractName" placeholder="可选：给这个人设起个名字" />
                     <div class="inline-actions">
-                      <el-button :disabled="!selectedReferenceIds.length" :loading="extractingPersona" @click="handleExtractPersona(false)">保存为项目人设</el-button>
-                      <el-button :disabled="!selectedReferenceIds.length" :loading="extractingPersona" @click="handleExtractPersona(true)">保存为共享人设</el-button>
+                      <el-button :disabled="!canUseReferenceSelection" :loading="extractingPersona" @click="handleExtractPersona(false)">保存为项目人设</el-button>
+                      <el-button :disabled="!canUseReferenceSelection" :loading="extractingPersona" @click="handleExtractPersona(true)">保存为共享人设</el-button>
+                      <span class="panel-subtitle">{{ referenceSelectionHint }}</span>
                     </div>
                     <div class="persona-list persona-list--workspace">
                       <button
@@ -554,8 +700,13 @@
                     <div class="workspace-section-head">
                       <div>
                         <div class="panel-title">2. 生成简报</div>
-                        <div class="panel-subtitle">把目标、方向和限制写清楚。</div>
+                        <div class="panel-subtitle">先把人群、痛点、点击理由和正文结构写清楚。</div>
                       </div>
+                      <el-button size="small" plain @click="handleApplyStrategyToWorkflow">套用策略板</el-button>
+                    </div>
+                    <div class="strategy-mini">
+                      <strong>{{ strategyBriefSummary }}</strong>
+                      <span>对标筛选：{{ activeReferenceFilterLabels }}</span>
                     </div>
                     <div class="form-grid">
                       <el-input v-model="briefForm.name" placeholder="简报名称（可选）" />
@@ -576,7 +727,9 @@
                       <el-input v-model="briefForm.mustAvoidText" type="textarea" :rows="3" resize="none" placeholder="必须避免的内容，每行一条" />
                     </div>
                     <div class="inline-actions">
-                      <el-button type="primary" :disabled="!selectedReferenceIds.length" :loading="generatingBrief" @click="handleGenerateBrief">生成简报</el-button>
+                      <el-button type="primary" :disabled="!canGenerateBrief" :loading="generatingBrief" @click="handleGenerateBrief">生成简报</el-button>
+                      <el-button :disabled="!workspace.references.length" @click="handleAutoSelectReferences">自动选对标</el-button>
+                      <span class="panel-subtitle">{{ referenceSelectionHint }}</span>
                     </div>
 
                     <div v-if="activeBrief" class="brief-preview">
@@ -628,7 +781,9 @@
                       </div>
                     </article>
                   </div>
-                  <el-empty v-if="!workspace.drafts.length && !loadingWorkspace" description="先生成几版草稿" :image-size="72" />
+                  <el-empty v-if="!workspace.drafts.length && !loadingWorkspace" description="先生成几版草稿" :image-size="72">
+                    <el-button type="primary" plain @click="handlePrimaryFlowAction">{{ primaryFlowAction.label }}</el-button>
+                  </el-empty>
                 </section>
               </section>
             </div>
@@ -681,7 +836,9 @@
                         </div>
                       </div>
                     </div>
-                    <el-empty v-if="!workspace.drafts.length && !loadingWorkspace" description="当前项目还没有草稿" :image-size="72" />
+                    <el-empty v-if="!workspace.drafts.length && !loadingWorkspace" description="当前项目还没有草稿" :image-size="72">
+                      <el-button type="primary" plain @click="activeTab = 'create'">去生成草稿</el-button>
+                    </el-empty>
                   </section>
 
                   <section class="panel-card publish-column">
@@ -1171,7 +1328,15 @@
             </div>
           </template>
 
-          <el-empty v-else description="先在中间选中一篇草稿" :image-size="72" />
+          <div v-else class="publish-empty-guide">
+            <strong>{{ workspace.drafts.length ? '请选择一篇草稿' : '还没有可发布的草稿' }}</strong>
+            <span>{{ workspace.drafts.length ? '左侧草稿队列点一下就能在这里编辑和指派账号。' : '先完成智能起稿，再回来编辑封面、正文和账号。' }}</span>
+            <div class="inline-actions">
+              <el-button v-if="workspace.drafts.length" type="primary" @click="handleDraftSelect(workspace.drafts[0].id)">选择第一篇草稿</el-button>
+              <el-button v-else type="primary" @click="activeTab = 'create'">去创作台</el-button>
+              <el-button v-if="!workspace.drafts.length" @click="activeTab = 'hotspots'">去热点池</el-button>
+            </div>
+          </div>
         </div>
       </aside>
     </div>
@@ -1216,6 +1381,7 @@ import {
   generateContentBrief,
   generateContentDrafts,
   harvestProjectHotspots,
+  harvestContentReferences,
   hydrateProjectHotspots,
   importProjectHotspots,
   runProjectAutoHotspotPipeline,
@@ -1228,6 +1394,7 @@ import {
 import {
   createDirectPublishRecord,
   fetchAccountOpsBootstrap,
+  formatBusinessDisplayNameOrFallback,
   normalizeApiErrorMessage,
   uploadAccountOpsAsset,
 } from '../data/controlCenter'
@@ -1235,8 +1402,81 @@ import {
 const route = useRoute()
 const router = useRouter()
 const VALID_TABS = new Set(['hotspots', 'references', 'create', 'publish', 'review'])
+const ACTIVE_PROJECT_STORAGE_KEY = 'content-studio-active-project-id'
 
-const activeTab = ref(VALID_TABS.has(String(route.query.tab || '')) ? String(route.query.tab) : 'references')
+const parseProjectId = (value) => {
+  const raw = Array.isArray(value) ? value[0] : value
+  const numeric = Number(raw)
+  return Number.isInteger(numeric) && numeric > 0 ? numeric : null
+}
+
+const readStoredProjectId = () => {
+  if (typeof window === 'undefined') return null
+  try {
+    return parseProjectId(window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY))
+  } catch {
+    return null
+  }
+}
+
+const persistProjectId = (projectId) => {
+  if (typeof window === 'undefined') return
+  try {
+    const numericId = parseProjectId(projectId)
+    if (numericId) {
+      window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, String(numericId))
+    } else {
+      window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage failures in private mode or restricted browser contexts.
+  }
+}
+
+const normalizeQueryValue = (value) => {
+  if (Array.isArray(value)) return value.map((item) => String(item)).join(',')
+  return value === undefined || value === null ? '' : String(value)
+}
+
+const syncStudioQuery = (patch = {}) => {
+  const nextQuery = {
+    ...route.query,
+    ...patch,
+  }
+  delete nextQuery.projectId
+  Object.keys(nextQuery).forEach((key) => {
+    if (nextQuery[key] === undefined || nextQuery[key] === null || nextQuery[key] === '') {
+      delete nextQuery[key]
+    }
+  })
+  const currentKeys = Object.keys(route.query).sort()
+  const nextKeys = Object.keys(nextQuery).sort()
+  const isSame = currentKeys.length === nextKeys.length && nextKeys.every((key, index) => (
+    key === currentKeys[index] && normalizeQueryValue(route.query[key]) === normalizeQueryValue(nextQuery[key])
+  ))
+  if (!isSame) {
+    router.replace({ query: nextQuery }).catch(() => {})
+  }
+}
+
+const resolveRouteTab = () => {
+  const requestedTab = String(route.query.tab || '')
+  return VALID_TABS.has(requestedTab) ? requestedTab : null
+}
+
+const setActiveProjectId = (projectId, { syncRoute = true } = {}) => {
+  const numericId = parseProjectId(projectId)
+  activeProjectId.value = numericId
+  persistProjectId(numericId)
+  if (syncRoute) {
+    syncStudioQuery({
+      tab: activeTab.value,
+      project_id: numericId ? String(numericId) : undefined,
+    })
+  }
+}
+
+const activeTab = ref(resolveRouteTab() || 'hotspots')
 const loadingBootstrap = ref(false)
 const loadingWorkspace = ref(false)
 const creatingProject = ref(false)
@@ -1272,7 +1512,7 @@ const showHarvestSettings = ref(false)
 const showAutoSettings = ref(false)
 
 const projects = ref([])
-const activeProjectId = ref(null)
+const activeProjectId = ref(parseProjectId(route.query.project_id) || parseProjectId(route.query.projectId) || readStoredProjectId())
 const publishableAccounts = ref([])
 const selectedHotspotIds = ref([])
 const activeHotspotId = ref(null)
@@ -1285,6 +1525,7 @@ const referenceImportText = ref('')
 const personaExtractName = ref('')
 const projectReview = ref(null)
 const referenceImageFile = ref(null)
+const harvestingReferences = ref(false)
 const hotspotBoard = reactive({
   items: [],
   jobs: [],
@@ -1386,6 +1627,28 @@ const referenceImageForm = reactive({
   focusText: '',
 })
 
+const strategyForm = reactive({
+  keywordsText: '',
+  audience: '',
+  painPoint: '',
+  scene: '',
+  promise: '',
+  coverHook: '',
+  structure: '痛点-原因-方法-行动',
+  referenceFilters: ['highCollect', 'strongCover', 'commentNeeds'],
+})
+
+const referenceHarvestForm = reactive({
+  keywordsText: '',
+  channelsText: '',
+  keywordLimit: 6,
+  channelLimit: 6,
+  sortTypeChoice: 2,
+  noteTime: 0,
+  forceDetail: false,
+  importTopN: 12,
+})
+
 const hotspotForm = reactive({
   keywordsText: '',
   channelsText: '',
@@ -1393,7 +1656,7 @@ const hotspotForm = reactive({
   channelLimit: 6,
   sortTypeChoice: 2,
   noteTime: 0,
-  forceDetail: true,
+  forceDetail: false,
 })
 
 const autoHotspotForm = reactive({
@@ -1405,6 +1668,14 @@ const autoHotspotForm = reactive({
   wordLimit: 300,
   strictMode: true,
 })
+
+const strategyChecklistOptions = [
+  { key: 'highCollect', label: '收藏高，说明信息密度够' },
+  { key: 'strongCover', label: '封面一眼能看懂利益点' },
+  { key: 'commentNeeds', label: '评论区有追问或真实需求' },
+  { key: 'sameAudience', label: '人群和自己的账号一致' },
+  { key: 'recent', label: '近期发布，话题还没冷' },
+]
 
 const parseLines = (text) => {
   return String(text || '')
@@ -1455,6 +1726,23 @@ const bodyPreviewText = computed(() => {
   if (!content) return '输入正文描述，预览会实时显示在这里。'
   return content.length > 110 ? `${content.slice(0, 110)}…` : content
 })
+const strategyKeywords = computed(() => parseLines(strategyForm.keywordsText))
+const strategyBriefTags = computed(() => [
+  strategyForm.audience || workspace.project?.target_audience || '未定人群',
+  strategyForm.structure || '未定结构',
+  strategyForm.promise || workspace.project?.goal || '未定点击承诺',
+].filter(Boolean))
+const activeReferenceFilterLabels = computed(() => strategyChecklistOptions
+  .filter((item) => strategyForm.referenceFilters.includes(item.key))
+  .map((item) => item.label.replace(/，.*/, ''))
+  .join(' / ') || '按同人群、强封面、高收藏筛选')
+const strategyBriefSummary = computed(() => {
+  const topic = strategyKeywords.value[0] || workspace.project?.track || workspace.project?.name || '当前选题'
+  const audience = strategyForm.audience || workspace.project?.target_audience || '目标人群'
+  const painPoint = strategyForm.painPoint || '一个明确痛点'
+  const promise = strategyForm.promise || workspace.project?.goal || '一个可兑现的结果'
+  return `${topic}｜给${audience}解决${painPoint}，封面先交代${promise}。`
+})
 
 const titleCount = computed(() => String(editor.title || '').length)
 const bodyCount = computed(() => String(editor.bodyText || '').length)
@@ -1463,25 +1751,122 @@ const selectedAccount = computed(() => publishableAccounts.value.find((item) => 
 const selectedAccountName = computed(() => {
   const account = selectedAccount.value
   if (!account) return ''
-  return account.current_name || account.display_name || account.nickname || account.xhs_user_id || `账号 ${account.id}`
+  return formatBusinessDisplayNameOrFallback(
+    account.current_name || account.display_name || account.nickname || account.xhs_user_id,
+    `账号 ${account.id}`
+  )
 })
 
 const activeHotspot = computed(() => hotspotBoard.items.find((item) => item.id === activeHotspotId.value) || hotspotBoard.items[0] || null)
 const hotspotCompleteCount = computed(() => hotspotBoard.items.filter((item) => hotspotCompletenessMeta(item).label === '已补全').length)
+const activeProjectName = computed(() => projects.value.find((item) => Number(item.id) === Number(activeProjectId.value))?.name || workspace.project?.name || '')
+const defaultReferenceIds = computed(() => [...workspace.references]
+  .sort((left, right) => (
+    new Date(right.updated_at || right.created_at || 0).getTime() - new Date(left.updated_at || left.created_at || 0).getTime()
+    || Number(right.id || 0) - Number(left.id || 0)
+  ))
+  .map((item) => item.id)
+  .filter(Boolean)
+  .slice(0, 3))
+const usableReferenceIds = computed(() => workspace.references.map((item) => item.id).filter(Boolean))
+const effectiveReferenceIds = computed(() => (
+  selectedReferenceIds.value.length ? selectedReferenceIds.value : defaultReferenceIds.value
+))
+const canUseReferenceSelection = computed(() => Boolean(effectiveReferenceIds.value.length))
+const canGenerateBrief = computed(() => Boolean(activeProjectId.value && canUseReferenceSelection.value))
+const hasUsableHotspots = computed(() => Boolean(
+  selectedHotspotIds.value.length
+  || hotspotBoard.items.length
+  || hotspotBoard.summary.total
+  || workspace.project?.stats?.hotspot_count
+))
+const referenceSelectionHint = computed(() => {
+  if (selectedReferenceIds.value.length) return `已选 ${selectedReferenceIds.value.length} 篇对标`
+  if (defaultReferenceIds.value.length) return '未手动勾选时，会默认使用最近 3 篇对标'
+  return '先去对标库导入或从热点导入对标'
+})
+const hotspotDraftButtonLabel = computed(() => (
+  selectedHotspotIds.value.length ? `按选中 ${selectedHotspotIds.value.length} 条生成草稿` : '按热度生成草稿'
+))
+const studioFlowSteps = computed(() => [
+  {
+    key: 'hotspots',
+    tab: 'hotspots',
+    index: 1,
+    title: '找热点',
+    description: hotspotBoard.summary.total || workspace.project?.stats?.hotspot_count
+      ? `${hotspotBoard.summary.total || workspace.project?.stats?.hotspot_count} 条可用`
+      : '采集或补全选题',
+    done: Boolean(hotspotBoard.summary.total || workspace.project?.stats?.hotspot_count),
+  },
+  {
+    key: 'references',
+    tab: 'references',
+    index: 2,
+    title: '选对标',
+    description: workspace.references.length ? `${workspace.references.length} 篇对标` : '导入爆款样本',
+    done: Boolean(workspace.references.length),
+  },
+  {
+    key: 'create',
+    tab: 'create',
+    index: 3,
+    title: '生成草稿',
+    description: workspace.drafts.length ? `${workspace.drafts.length} 篇草稿` : '简报到草稿',
+    done: Boolean(workspace.drafts.length),
+  },
+  {
+    key: 'publish',
+    tab: 'publish',
+    index: 4,
+    title: '发布交付',
+    description: workspace.dispatchSummary.total ? `${workspace.dispatchSummary.total} 条指派` : '编辑并派发账号',
+    done: Boolean(workspace.dispatchSummary.total),
+  },
+])
+const primaryFlowAction = computed(() => {
+  if (!workspace.project) return { label: '新建项目', tab: null, action: 'create-project' }
+  if (!workspace.references.length && !(hotspotBoard.summary.total || workspace.project?.stats?.hotspot_count)) {
+    return { label: '开始采集热点', tab: 'hotspots', action: 'tab' }
+  }
+  if (!workspace.references.length) return { label: '导入对标', tab: 'references', action: 'tab' }
+  if (!workspace.drafts.length) return { label: '生成草稿', tab: 'create', action: 'tab' }
+  return { label: '编辑发布', tab: 'publish', action: 'tab' }
+})
 
 
 watch(activeTab, (value) => {
-  router.replace({ query: { ...route.query, tab: value } })
+  syncStudioQuery({
+    tab: value,
+    project_id: activeProjectId.value ? String(activeProjectId.value) : undefined,
+  })
+  if (value === 'review' && activeProjectId.value) {
+    loadProjectReview(activeProjectId.value)
+  }
+  if (value === 'hotspots' && activeProjectId.value) {
+    loadHotspots(activeProjectId.value)
+  }
 })
 
-watch([activeTab, activeProjectId], async ([tab, projectId]) => {
-  if (tab === 'review' && projectId) {
-    await loadProjectReview(projectId)
+watch(
+  () => [route.query.tab, route.query.project_id, route.query.projectId],
+  async () => {
+    const nextTab = resolveRouteTab()
+    if (nextTab && nextTab !== activeTab.value) {
+      activeTab.value = nextTab
+    }
+
+    const nextProjectId = parseProjectId(route.query.project_id) || parseProjectId(route.query.projectId)
+    if (nextProjectId && nextProjectId !== activeProjectId.value) {
+      setActiveProjectId(nextProjectId, { syncRoute: false })
+      selectedHotspotIds.value = []
+      selectedReferenceIds.value = []
+      await loadWorkspace(nextProjectId)
+      if (activeTab.value === 'hotspots') await loadHotspots(nextProjectId)
+      if (activeTab.value === 'review') await loadProjectReview(nextProjectId)
+    }
   }
-  if (tab === 'hotspots' && projectId) {
-    await loadHotspots(projectId)
-  }
-})
+)
 
 const applyHotspotBoard = (payload = {}) => {
   hotspotBoard.items = payload.items || []
@@ -1541,6 +1926,46 @@ const applyAutoHotspotConfig = (project) => {
   autoHotspotForm.variantCount = Number.isFinite(Number(config.variant_count)) ? Number(config.variant_count) : 3
   autoHotspotForm.wordLimit = Number.isFinite(Number(config.word_limit)) ? Number(config.word_limit) : 300
   autoHotspotForm.strictMode = config.strict_mode !== false
+
+  if (!referenceHarvestForm.keywordsText.trim() && hotspotForm.keywordsText.trim()) {
+    referenceHarvestForm.keywordsText = hotspotForm.keywordsText
+  }
+  if (!referenceHarvestForm.channelsText.trim() && hotspotForm.channelsText.trim()) {
+    referenceHarvestForm.channelsText = hotspotForm.channelsText
+  }
+  if (Number.isFinite(Number(hotspotForm.keywordLimit))) {
+    referenceHarvestForm.keywordLimit = Number(hotspotForm.keywordLimit)
+  }
+  if (Number.isFinite(Number(hotspotForm.channelLimit))) {
+    referenceHarvestForm.channelLimit = Number(hotspotForm.channelLimit)
+  }
+  if (Number.isFinite(Number(hotspotForm.sortTypeChoice))) {
+    referenceHarvestForm.sortTypeChoice = Number(hotspotForm.sortTypeChoice)
+  }
+  if (Number.isFinite(Number(hotspotForm.noteTime))) {
+    referenceHarvestForm.noteTime = Number(hotspotForm.noteTime)
+  }
+  referenceHarvestForm.forceDetail = hotspotForm.forceDetail
+}
+
+const applyProjectStrategyDefaults = (project) => {
+  if (!project) return
+  if (!strategyForm.keywordsText.trim()) {
+    const keywords = [
+      project.track,
+      ...(Array.isArray(project.strategy_config?.auto_hotspot?.keywords) ? project.strategy_config.auto_hotspot.keywords : []),
+    ].filter(Boolean)
+    strategyForm.keywordsText = [...new Set(keywords)].slice(0, 5).join('\n')
+  }
+  if (!strategyForm.audience && project.target_audience) {
+    strategyForm.audience = project.target_audience
+  }
+  if (!strategyForm.promise && project.goal) {
+    strategyForm.promise = project.goal
+  }
+  if (!strategyForm.coverHook && project.track) {
+    strategyForm.coverHook = `${project.track}避坑清单`
+  }
 }
 
 const applyWorkspace = (payload = {}) => {
@@ -1563,6 +1988,7 @@ const applyWorkspace = (payload = {}) => {
   workspace.coverAnalyses = payload.cover_analyses || []
   workspace.coverGenerations = payload.cover_generations || []
   applyAutoHotspotConfig(workspace.project)
+  applyProjectStrategyDefaults(workspace.project)
 
   if (selectedPersonaId.value && !workspace.personas.some((item) => item.id === selectedPersonaId.value)) {
     selectedPersonaId.value = workspace.personas[0]?.id || null
@@ -1598,8 +2024,21 @@ const applyWorkspace = (payload = {}) => {
 }
 
 const accountOptionLabel = (account) => {
-  const base = account.current_name || account.display_name || account.nickname || account.xhs_user_id || `账号 ${account.id}`
+  const base = formatBusinessDisplayNameOrFallback(
+    account.current_name || account.display_name || account.nickname || account.xhs_user_id,
+    `账号 ${account.id}`
+  )
   return `${base} · 席位 ${account.current_slot_index || '--'} · ${account.proxy_region || '未识别地区'}`
+}
+
+const projectOptionLabel = (project) => {
+  const name = project?.name || '未命名项目'
+  const referenceCount = Number(project?.stats?.reference_count || 0)
+  const hotspotCount = Number(project?.stats?.hotspot_count || 0)
+  const stats = []
+  if (referenceCount > 0) stats.push(`${referenceCount} 对标`)
+  if (hotspotCount > 0) stats.push(`${hotspotCount} 热点`)
+  return stats.length ? `${name}（${stats.join(' · ')}）` : name
 }
 
 const draftStatusMeta = (status) => {
@@ -1687,7 +2126,7 @@ const normalizeHotspotAssetUrl = (url) => {
 const isXhsAssetUrl = (url) => {
   try {
     const parsed = new URL(normalizeHotspotAssetUrl(url))
-    return /(^|\.)(xhscdn|xiaohongshu)\.com$/i.test(parsed.hostname)
+    return /(^|\.)(xhscdn|rednotecdn|xiaohongshu)\.com$/i.test(parsed.hostname)
   } catch (error) {
     return false
   }
@@ -1732,6 +2171,24 @@ const hotspotPrimaryImage = (item) => hotspotImageList(item)[0] || ''
 const hotspotExtraImages = (item) => hotspotImageList(item).slice(1, 5)
 
 const hotspotAuthorAvatar = (item) => normalizeHotspotAssetUrl(item?.source_meta?.author_avatar_url || '')
+
+const hotspotComments = (item) => {
+  const comments = Array.isArray(item?.comment_preview)
+    ? item.comment_preview
+    : Array.isArray(item?.source_meta?.comment_preview)
+      ? item.source_meta.comment_preview
+      : []
+  return comments
+    .map((comment, index) => ({
+      id: comment?.id || `${index}`,
+      user_name: String(comment?.user_name || comment?.nickname || '').trim(),
+      user_avatar_url: normalizeHotspotAssetUrl(comment?.user_avatar_url || comment?.avatar_url || ''),
+      content: String(comment?.content || '').trim(),
+      like_count: Number(comment?.like_count || 0),
+    }))
+    .filter((comment) => comment.content)
+    .slice(0, 3)
+}
 
 const hotspotAuthorInitial = (item) => {
   const value = String(item?.author_name || item?.title || '热').trim()
@@ -1791,6 +2248,17 @@ const hotspotCompletenessMeta = (item) => {
 
 const handleActiveHotspot = (hotspotId) => {
   activeHotspotId.value = hotspotId
+}
+
+const handlePrimaryFlowAction = () => {
+  const action = primaryFlowAction.value
+  if (action.action === 'create-project') {
+    createProjectDialogVisible.value = true
+    return
+  }
+  if (action.tab) {
+    activeTab.value = action.tab
+  }
 }
 
 const resetEditor = () => {
@@ -1881,6 +2349,76 @@ const toggleHotspotSelection = (hotspotId) => {
   }
 }
 
+const handleAutoSelectReferences = () => {
+  if (!workspace.references.length) {
+    ElMessage.warning('请先导入对标')
+    activeTab.value = 'references'
+    return
+  }
+  selectedReferenceIds.value = defaultReferenceIds.value
+  ElMessage.success(`已选择 ${selectedReferenceIds.value.length} 篇对标`)
+}
+
+const handleApplyStrategyToWorkflow = () => {
+  const keywordsText = strategyForm.keywordsText.trim()
+  const audience = strategyForm.audience.trim()
+  const painPoint = strategyForm.painPoint.trim()
+  const scene = strategyForm.scene.trim()
+  const promise = strategyForm.promise.trim()
+  const coverHook = strategyForm.coverHook.trim()
+  const structure = strategyForm.structure.trim()
+  const mustInclude = [
+    painPoint && `明确痛点：${painPoint}`,
+    scene && `使用场景：${scene}`,
+    promise && `点击承诺：${promise}`,
+    coverHook && `封面钩子：${coverHook}`,
+    structure && `正文结构：${structure}`,
+  ].filter(Boolean)
+
+  if (keywordsText) {
+    hotspotForm.keywordsText = keywordsText
+    referenceHarvestForm.keywordsText = keywordsText
+  }
+  if (audience) briefForm.audience = audience
+  if (promise) briefForm.goal = promise
+  if (coverHook) {
+    briefForm.topic = coverHook
+    coverForm.titleOverride = coverHook
+  } else if (strategyKeywords.value[0]) {
+    briefForm.topic = strategyKeywords.value[0]
+  }
+  if (painPoint || promise) {
+    coverForm.benefit = promise || painPoint
+  }
+  briefForm.innovationStrategy = `对标只借结构和情绪，不搬运案例；围绕${painPoint || '用户痛点'}给出可执行答案。`
+  briefForm.ctaStyle = scene.includes('私信') ? '私信' : '收藏'
+  briefForm.evidenceStyle = structure.includes('清单') ? '清单/步骤' : '经验/案例/步骤'
+  briefForm.mustIncludeText = [...new Set([
+    ...parseLines(briefForm.mustIncludeText),
+    ...mustInclude,
+  ])].join('\n')
+  briefForm.mustAvoidText = [...new Set([
+    ...parseLines(briefForm.mustAvoidText),
+    '不要照搬对标原文或案例',
+    '不要写泛泛而谈的空话',
+    '不要标题党但正文兑现不了',
+  ])].join('\n')
+  coverForm.visualPreference = coverForm.visualPreference || '小红书真实感、信息明确、封面一眼能读懂'
+  coverForm.preferredHeadlineStyle = coverForm.preferredHeadlineStyle || '痛点型 / 清单型 / 对比型'
+  bodyImageForm.sceneHint = bodyImageForm.sceneHint || scene || '真实使用场景'
+  bodyImageForm.promptFocus = bodyImageForm.promptFocus || [painPoint, promise].filter(Boolean).join('，')
+  showHarvestSettings.value = true
+  ElMessage.success('已把笔记策略同步到采集、简报和封面表单')
+}
+
+const handleOpenReferenceResearch = () => {
+  handleApplyStrategyToWorkflow()
+  activeTab.value = workspace.references.length ? 'references' : 'hotspots'
+  if (!workspace.references.length && !hotspotBoard.items.length) {
+    ElMessage.info('先按关键词采集热点，再把合适的笔记导入对标')
+  }
+}
+
 const handleReferenceImageSelected = (event) => {
   const file = event?.target?.files?.[0] || null
   referenceImageFile.value = file
@@ -1948,8 +2486,23 @@ const loadBootstrap = async () => {
       .filter((item) => item.operation_flags?.can_publish)
       .sort((left, right) => String(left.current_name || '').localeCompare(String(right.current_name || ''), 'zh-CN'))
 
-    if (!activeProjectId.value && projects.value.length) {
-      activeProjectId.value = projects.value[0].id
+    if (projects.value.length) {
+      const availableIds = new Set(projects.value.map((item) => Number(item.id)))
+      const queryProjectId = parseProjectId(route.query.project_id) || parseProjectId(route.query.projectId)
+      const storedProjectId = readStoredProjectId()
+      const bestReferenceProject = [...projects.value]
+        .filter((item) => Number(item.stats?.reference_count || 0) > 0)
+        .sort((left, right) => (
+          Number(right.stats?.reference_count || 0) - Number(left.stats?.reference_count || 0)
+          || Number(right.stats?.hotspot_count || 0) - Number(left.stats?.hotspot_count || 0)
+          || Number(right.id || 0) - Number(left.id || 0)
+        ))[0]
+      const resolvedProjectId = [queryProjectId, activeProjectId.value, storedProjectId, bestReferenceProject?.id, projects.value[0]?.id]
+        .map(parseProjectId)
+        .find((projectId) => projectId && availableIds.has(projectId))
+      if (resolvedProjectId) {
+        setActiveProjectId(resolvedProjectId)
+      }
     }
   } catch (error) {
     pageError.value = normalizeApiErrorMessage(error, '内容工坊初始化失败')
@@ -1972,7 +2525,7 @@ const refreshAll = async () => {
 }
 
 const handleProjectSelect = async (projectId) => {
-  activeProjectId.value = projectId
+  setActiveProjectId(projectId)
   selectedHotspotIds.value = []
   selectedReferenceIds.value = []
   await loadWorkspace(projectId)
@@ -2003,7 +2556,7 @@ const handleCreateProject = async () => {
     newProjectForm.track = ''
     newProjectForm.targetAudience = ''
     newProjectForm.goal = ''
-    activeProjectId.value = response.data.id
+    setActiveProjectId(response.data.id)
     await loadWorkspace(response.data.id)
     if (activeTab.value === 'hotspots') {
       await loadHotspots(response.data.id)
@@ -2036,17 +2589,10 @@ const handleHarvestHotspots = async () => {
       note_time: hotspotForm.noteTime,
       force_detail: hotspotForm.forceDetail,
     })
-    const savedIds = (response.data?.items || []).map((item) => item.id).filter(Boolean)
-    if (hotspotForm.forceDetail && savedIds.length) {
-      await hydrateProjectHotspots({
-        project_id: activeProjectId.value,
-        hotspot_ids: savedIds,
-        limit: Math.min(savedIds.length, 20),
-      })
-    }
     await loadHotspots(activeProjectId.value)
     const summary = response.data?.summary || {}
-    ElMessage.success(`热点采集完成：新增 ${summary.created_count || 0} 条，更新 ${summary.updated_count || 0} 条，已自动补全详情`)
+    const detailText = hotspotForm.forceDetail ? '，已补正文和评论' : '，当前为快速候选模式'
+    ElMessage.success(`热点采集完成：新增 ${summary.created_count || 0} 条，更新 ${summary.updated_count || 0} 条${detailText}`)
   } catch (error) {
     pageError.value = normalizeApiErrorMessage(error, '采集热点失败')
   } finally {
@@ -2158,6 +2704,10 @@ const handleGenerateDraftsFromHotspots = async () => {
     ElMessage.warning('请先选择项目')
     return
   }
+  if (!hasUsableHotspots.value) {
+    ElMessage.warning('请先采集热点，再按热度生成草稿')
+    return
+  }
   generatingHotspotDrafts.value = true
   try {
     const response = await generateDraftsFromHotspots({
@@ -2174,9 +2724,14 @@ const handleGenerateDraftsFromHotspots = async () => {
       loadHotspots(activeProjectId.value),
     ])
     const firstDraftId = response.data?.drafts?.[0]?.id
-    if (firstDraftId) handleDraftSelect(firstDraftId)
-    activeTab.value = 'create'
-    ElMessage.success(`已从热点生成 ${response.data?.summary?.draft_count || 0} 篇草稿`)
+    if (firstDraftId) handleDraftSelect(firstDraftId, false)
+    activeTab.value = firstDraftId ? 'publish' : 'create'
+    const draftCount = Number(response.data?.summary?.draft_count || response.data?.drafts?.length || 0)
+    if (draftCount > 0) {
+      ElMessage.success(`已从热点生成 ${draftCount} 篇草稿`)
+    } else {
+      ElMessage.warning('这批热点还没有生成草稿，建议先补全热点详情后再试')
+    }
   } catch (error) {
     pageError.value = normalizeApiErrorMessage(error, '根据热点生成草稿失败')
   } finally {
@@ -2197,9 +2752,14 @@ const handleRunAutoHotspotPipeline = async () => {
       loadHotspots(activeProjectId.value),
     ])
     const firstDraftId = response.data?.pipeline?.drafts?.[0]?.id
-    if (firstDraftId) handleDraftSelect(firstDraftId)
-    activeTab.value = 'create'
-    ElMessage.success(`自动链路完成：生成 ${response.data?.summary?.draft_count || 0} 篇草稿`)
+    if (firstDraftId) handleDraftSelect(firstDraftId, false)
+    activeTab.value = firstDraftId ? 'publish' : 'create'
+    const draftCount = Number(response.data?.summary?.draft_count || response.data?.pipeline?.drafts?.length || 0)
+    if (draftCount > 0) {
+      ElMessage.success(`自动链路完成：生成 ${draftCount} 篇草稿`)
+    } else {
+      ElMessage.warning('自动链路完成，但没有生成可用草稿')
+    }
   } catch (error) {
     pageError.value = normalizeApiErrorMessage(error, '执行自动热点链路失败')
   } finally {
@@ -2226,6 +2786,35 @@ const handleImportReferences = async () => {
     pageError.value = normalizeApiErrorMessage(error, '导入对标失败')
   } finally {
     importingReferences.value = false
+  }
+}
+
+const handleHarvestReferences = async () => {
+  if (!activeProjectId.value) {
+    ElMessage.warning('请先选择一个项目')
+    return
+  }
+  harvestingReferences.value = true
+  try {
+    const response = await harvestContentReferences({
+      project_id: activeProjectId.value,
+      keywords: parseLines(referenceHarvestForm.keywordsText),
+      channels: parseLines(referenceHarvestForm.channelsText),
+      keyword_limit: Number(referenceHarvestForm.keywordLimit || 6),
+      channel_limit: Number(referenceHarvestForm.channelLimit || 6),
+      sort_type_choice: Number(referenceHarvestForm.sortTypeChoice || 2),
+      note_time: Number(referenceHarvestForm.noteTime || 0),
+      force_detail: referenceHarvestForm.forceDetail,
+      import_top_n: Number(referenceHarvestForm.importTopN || 12),
+    })
+    await loadWorkspace(activeProjectId.value)
+    await loadHotspots(activeProjectId.value)
+    const summary = response.data?.summary || {}
+    ElMessage.success(`已抓取并入库：新增 ${summary.imported_count || 0} 条，已存在 ${summary.existing_count || 0} 条`)
+  } catch (error) {
+    pageError.value = normalizeApiErrorMessage(error, '抓取爆款并导入对标失败')
+  } finally {
+    harvestingReferences.value = false
   }
 }
 
@@ -2263,15 +2852,16 @@ const handleAggregateAnalysis = async () => {
 }
 
 const handleExtractPersona = async (shared) => {
-  if (!activeProjectId.value || !selectedReferenceIds.value.length) {
-    ElMessage.warning('请先选中至少一篇对标')
+  const referenceIds = effectiveReferenceIds.value
+  if (!activeProjectId.value || !referenceIds.length) {
+    ElMessage.warning('请先导入或选中至少一篇对标')
     return
   }
   extractingPersona.value = true
   try {
     const response = await extractContentPersona({
       project_id: activeProjectId.value,
-      reference_ids: selectedReferenceIds.value,
+      reference_ids: referenceIds,
       name: personaExtractName.value,
       is_shared: shared,
     })
@@ -2287,15 +2877,16 @@ const handleExtractPersona = async (shared) => {
 }
 
 const handleGenerateBrief = async () => {
-  if (!activeProjectId.value || !selectedReferenceIds.value.length) {
-    ElMessage.warning('请先选中对标后再生成简报')
+  const referenceIds = effectiveReferenceIds.value
+  if (!activeProjectId.value || !referenceIds.length) {
+    ElMessage.warning('请先导入或选中对标后再生成简报')
     return
   }
   generatingBrief.value = true
   try {
     const response = await generateContentBrief({
       project_id: activeProjectId.value,
-      reference_ids: selectedReferenceIds.value,
+      reference_ids: referenceIds,
       persona_id: selectedPersonaId.value,
       name: briefForm.name,
       topic: briefForm.topic,
@@ -2849,6 +3440,183 @@ small {
 .studio-toolbar {
   justify-content: space-between;
   padding: 10px 14px;
+}
+
+.studio-flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.studio-flow__step {
+  min-width: 0;
+  min-height: 86px;
+  padding: 14px;
+  border: 1px solid #eef2f7;
+  border-radius: 18px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: start;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.studio-flow__step:hover {
+  border-color: #ffb6c2;
+  transform: translateY(-1px);
+}
+
+.studio-flow__step span {
+  grid-row: span 2;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.studio-flow__step strong {
+  color: #111827;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.studio-flow__step small {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.studio-flow__step--done span {
+  background: #fff1f4;
+  color: #ff2442;
+}
+
+.studio-flow__step--active {
+  border-color: #ff2442;
+  box-shadow: 0 14px 28px rgba(255, 36, 66, 0.08);
+}
+
+.strategy-board {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #e8edf3;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.05);
+}
+
+.strategy-board__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.strategy-board__eyebrow {
+  color: #ff2442;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.strategy-board h3 {
+  margin: 4px 0 6px;
+  color: #111827;
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.strategy-board p,
+.strategy-output p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.strategy-board__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.strategy-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.strategy-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.strategy-field {
+  display: grid;
+  gap: 7px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.strategy-field--wide {
+  grid-row: span 2;
+}
+
+.strategy-aside,
+.strategy-checklist,
+.strategy-output,
+.strategy-mini {
+  display: grid;
+  gap: 10px;
+}
+
+.strategy-checklist,
+.strategy-output,
+.strategy-mini {
+  padding: 12px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #edf2f7;
+}
+
+.strategy-checklist__title {
+  color: #111827;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.strategy-checkline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.strategy-mini strong {
+  color: #111827;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.strategy-mini span {
+  color: #64748b;
+  font-size: 12px;
 }
 
 .studio-toolbar__left {
@@ -4162,6 +4930,26 @@ small {
   color: #be123c;
 }
 
+.publish-empty-guide {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px dashed #ffd0d8;
+  border-radius: 18px;
+  background: #fff8fa;
+}
+
+.publish-empty-guide strong {
+  color: #111827;
+  font-size: 16px;
+}
+
+.publish-empty-guide span {
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
 .publish-row {
   padding: 10px 0;
   border-bottom: 1px solid #f1f5f9;
@@ -4245,6 +5033,14 @@ small {
     padding: 18px;
   }
 
+  .strategy-board__head {
+    display: grid;
+  }
+
+  .strategy-board__actions {
+    justify-content: flex-start;
+  }
+
   .studio-hero__copy h2 {
     max-width: none;
     font-size: 28px;
@@ -4273,6 +5069,9 @@ small {
     position: static;
   }
 
+  .studio-flow,
+  .strategy-layout,
+  .strategy-fields,
   .create-grid,
   .draft-card-grid,
   .persona-list,
@@ -4669,6 +5468,78 @@ small {
   overflow: hidden;
   background: #f1f5f9;
   cursor: pointer;
+}
+
+.hotspot-detail-comments {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+.hotspot-detail-comments__title {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hotspot-detail-comment {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.hotspot-detail-comment__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #e2e8f0;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hotspot-detail-comment__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hotspot-detail-comment__body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.hotspot-detail-comment__body > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.hotspot-detail-comment__body strong {
+  color: #334155;
+  font-size: 12px;
+}
+
+.hotspot-detail-comment__body small {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.hotspot-detail-comment__body p {
+  margin: 0;
+  color: #111827;
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: break-word;
 }
 
 .hotspot-detail-actions {

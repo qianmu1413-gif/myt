@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from loguru import logger
 from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,12 +18,20 @@ from app.models.account import Account
 from app.services.account_overview_service import AccountOverviewService
 from app.services.batch_nurture_service import BatchNurtureService
 from app.services.cache_service import cache_service
+from app.services.xhs_publish_defaults import (
+    DEFAULT_PUBLISH_ALBUM_NAME,
+    DEFAULT_PUBLISH_REMOTE_ALBUM_DIR,
+)
 from app.services.xhs_note_publish_runner import (
     XHSNotePublishOptions,
     XHSNotePublishRuntime,
     normalize_topics,
     run_note_publish,
 )
+
+
+def _trim_dispatch_text(value: Any) -> str:
+    return str(value or '').strip()
 
 
 PUBLISH_FLOW_STEPS: list[dict[str, Any]] = [
@@ -42,6 +51,100 @@ class BatchPublishService(BatchNurtureService):
     @staticmethod
     def get_flow_steps() -> list[dict[str, Any]]:
         return deepcopy(PUBLISH_FLOW_STEPS)
+
+    @staticmethod
+    def _batch_dispatch_client_note_id(batch_id: str, account_id: int) -> str:
+        return f'batch-publish-{_trim_dispatch_text(batch_id)}-{int(account_id)}'[:191]
+
+    async def _upsert_publish_dispatch_record(
+        self,
+        batch_id: str,
+        target: Dict[str, Any],
+        plan: Dict[str, Any],
+        *,
+        status: str,
+        note_link: str = '',
+        error_message: str = '',
+        publish_payload: Optional[dict[str, Any]] = None,
+    ) -> None:
+        config_payload: dict[str, Any] = {}
+        try:
+            config_payload = self._parse_payload((await self.db.execute(
+                text("SELECT config FROM batch_tasks WHERE batch_id = :batch_id LIMIT 1"),
+                {'batch_id': _trim_dispatch_text(batch_id)},
+            )).scalar() or None)
+        except Exception:
+            config_payload = {}
+        if not bool(config_payload.get('track_dispatch_records', False)):
+            return
+        if not bool((plan or {}).get('enabled', True)):
+            return
+        account_id = int(target.get('account_id') or 0)
+        if not account_id:
+            return
+        creator_dispatch = config_payload.get('creator_dispatch') if isinstance(config_payload.get('creator_dispatch'), dict) else {}
+        client_note_id = _trim_dispatch_text(creator_dispatch.get('client_note_id')) or self._batch_dispatch_client_note_id(batch_id, account_id)
+        source_project_id = _trim_dispatch_text(creator_dispatch.get('source_project_id')) or None
+        source_project_name = _trim_dispatch_text(creator_dispatch.get('source_project_name')) or None
+        title = _trim_dispatch_text(plan.get('title')) or _trim_dispatch_text(target.get('account_name')) or f'发布笔记 {account_id}'
+        payload = {
+            'channel': 'batch_publish',
+            'title': title,
+            'note_body': _trim_dispatch_text(plan.get('body')),
+            'topics': list(plan.get('topics') or []),
+            'cover_image': plan.get('cover_image'),
+            'image_paths': list(plan.get('image_paths') or []),
+            'batch_id': _trim_dispatch_text(batch_id),
+            'publish': publish_payload or {},
+        }
+        await self.db.execute(
+            text(
+                """
+                INSERT INTO note_publish_dispatches (
+                    client_note_id, source_project_id, source_project_name, account_id, account_name,
+                    title, batch_id, status, attempt_count, note_link, error_message, payload, published_at, updated_at
+                ) VALUES (
+                    :client_note_id, :source_project_id, :source_project_name, :account_id, :account_name,
+                    :title, :batch_id, :status, 1, :note_link, :error_message, :payload,
+                    CASE WHEN :status = 'published' THEN CURRENT_TIMESTAMP ELSE NULL END,
+                    CURRENT_TIMESTAMP
+                )
+                ON CONFLICT(client_note_id) DO UPDATE SET
+                    source_project_id = COALESCE(excluded.source_project_id, note_publish_dispatches.source_project_id),
+                    source_project_name = COALESCE(excluded.source_project_name, note_publish_dispatches.source_project_name),
+                    account_id = excluded.account_id,
+                    account_name = COALESCE(excluded.account_name, note_publish_dispatches.account_name),
+                    title = COALESCE(excluded.title, note_publish_dispatches.title),
+                    batch_id = excluded.batch_id,
+                    status = excluded.status,
+                    attempt_count = CASE
+                        WHEN excluded.status = 'queued' THEN COALESCE(note_publish_dispatches.attempt_count, 0) + 1
+                        ELSE note_publish_dispatches.attempt_count
+                    END,
+                    note_link = COALESCE(NULLIF(excluded.note_link, ''), note_publish_dispatches.note_link),
+                    error_message = excluded.error_message,
+                    payload = excluded.payload,
+                    published_at = CASE
+                        WHEN excluded.status = 'published' AND note_publish_dispatches.published_at IS NULL THEN CURRENT_TIMESTAMP
+                        ELSE note_publish_dispatches.published_at
+                    END,
+                    updated_at = CURRENT_TIMESTAMP
+                """
+            ),
+            {
+                'client_note_id': client_note_id,
+                'source_project_id': source_project_id,
+                'source_project_name': source_project_name,
+                'account_id': account_id,
+                'account_name': _trim_dispatch_text(target.get('account_name')) or None,
+                'title': title,
+                'batch_id': _trim_dispatch_text(batch_id),
+                'status': _trim_dispatch_text(status).lower() or 'queued',
+                'note_link': _trim_dispatch_text(note_link) or None,
+                'error_message': _trim_dispatch_text(error_message) or None,
+                'payload': json.dumps(payload, ensure_ascii=False),
+            },
+        )
 
     @staticmethod
     def _split_text_list(value: Any) -> List[str]:
@@ -116,12 +219,30 @@ class BatchPublishService(BatchNurtureService):
         if explicit_body_lines:
             body_lines = [line for line in explicit_body_lines if line is not None]
 
+        while title and body_lines and str(body_lines[0] or '').strip() == title:
+            body_lines.pop(0)
+
         body = '\n'.join([line for line in body_lines]).strip()
         return {
             'title': title,
             'body': body,
             'topics': topic_bucket,
         }
+
+    @classmethod
+    def _strip_repeated_title_from_body(cls, body: Any, title: Any) -> str:
+        text_value = str(body or '').replace('\r\n', '\n').strip()
+        title_value = cls._clean_text(title)
+        if not text_value or not title_value:
+            return text_value
+        lines = text_value.split('\n')
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and lines[0].strip() == title_value:
+            lines.pop(0)
+            while lines and not lines[0].strip():
+                lines.pop(0)
+        return '\n'.join(lines).strip()
 
     @classmethod
     def _collect_image_paths(cls, plan: Dict[str, Any]) -> tuple[Optional[str], List[str]]:
@@ -180,7 +301,7 @@ class BatchPublishService(BatchNurtureService):
 
         parsed = cls._parse_combined_text(effective.get('combined_text'))
         title = cls._clean_text(effective.get('title')) or parsed['title']
-        body = cls._clean_text(effective.get('body')) or parsed['body']
+        body = cls._strip_repeated_title_from_body(cls._clean_text(effective.get('body')) or parsed['body'], title)
         topics = normalize_topics(
             list(effective.get('topics') or [])
             + cls._split_text_list(effective.get('topics_text'))
@@ -197,8 +318,8 @@ class BatchPublishService(BatchNurtureService):
             'cover_image': cover_image,
             'image_paths': image_paths,
             'timeout_seconds': cls._coerce_int(effective.get('timeout_seconds'), 420, minimum=30),
-            'remote_album_dir': cls._clean_text(effective.get('remote_album_dir')),
-            'album_name': cls._clean_text(effective.get('album_name')),
+            'remote_album_dir': cls._clean_text(effective.get('remote_album_dir')) or DEFAULT_PUBLISH_REMOTE_ALBUM_DIR,
+            'album_name': cls._clean_text(effective.get('album_name')) or DEFAULT_PUBLISH_ALBUM_NAME,
             'fail_pipeline_on_error': bool(effective.get('fail_pipeline_on_error', True)),
         }
 
@@ -211,6 +332,41 @@ class BatchPublishService(BatchNurtureService):
             or cls._clean_text(plan.get('cover_image'))
             or list(plan.get('image_paths') or [])
         )
+
+    @classmethod
+    def _publish_plan_image_paths(cls, plan: Dict[str, Any]) -> List[str]:
+        paths: List[str] = []
+        cover_image = cls._clean_text(plan.get('cover_image'))
+        if cover_image:
+            paths.append(cover_image)
+        for path in list(plan.get('image_paths') or []):
+            text_value = cls._clean_text(path)
+            if text_value and text_value not in paths:
+                paths.append(text_value)
+        return paths
+
+    @classmethod
+    def _validate_publish_plan_ready(cls, plan: Dict[str, Any]) -> str:
+        if str(plan.get('mode') or 'publish').strip().lower() != 'publish':
+            return ''
+        image_paths = cls._publish_plan_image_paths(plan)
+        if not image_paths:
+            return '发布模式必须至少提供一张图片'
+        missing_paths: List[str] = []
+        for image_path in image_paths:
+            try:
+                candidate = Path(image_path).expanduser()
+            except Exception:
+                missing_paths.append(image_path)
+                continue
+            if not candidate.is_file():
+                missing_paths.append(image_path)
+        if missing_paths:
+            preview = ', '.join(missing_paths[:3])
+            if len(missing_paths) > 3:
+                preview = f'{preview} 等 {len(missing_paths)} 个'
+            return f'发布图片不存在或不可读取：{preview}'
+        return ''
 
     async def _load_publish_targets(self, account_ids: List[int]) -> List[Dict[str, Any]]:
         overview = await AccountOverviewService.get_overview(self.db, limit=max(len(account_ids) * 5, 2000))
@@ -305,6 +461,10 @@ class BatchPublishService(BatchNurtureService):
             if not self._plan_has_content(effective_plan):
                 skipped_accounts.append({'account_id': target['account_id'], 'account_name': target['account_name'], 'reason': '未填写标题/正文/话题/图片'})
                 continue
+            validation_error = self._validate_publish_plan_ready(effective_plan)
+            if validation_error:
+                skipped_accounts.append({'account_id': target['account_id'], 'account_name': target['account_name'], 'reason': validation_error})
+                continue
             ready_targets.append(target)
 
         if not ready_targets:
@@ -332,6 +492,7 @@ class BatchPublishService(BatchNurtureService):
         for target in ready_targets:
             plan = self._resolve_effective_publish_plan(normalized_config, int(target['account_id']))
             note_label = plan.get('title') or target['account_name']
+            await self._upsert_publish_dispatch_record(batch_id, target, plan, status='queued')
             await self.db.execute(
                 text(
                     """
@@ -385,7 +546,11 @@ class BatchPublishService(BatchNurtureService):
         runnable_targets: List[Dict[str, Any]] = []
         for target in targets:
             plan = self._resolve_effective_publish_plan(config, int(target['account_id']))
-            if bool(plan.get('enabled', True)) and self._plan_has_content(plan):
+            if (
+                bool(plan.get('enabled', True))
+                and self._plan_has_content(plan)
+                and not self._validate_publish_plan_ready(plan)
+            ):
                 runnable_targets.append(target)
         if not runnable_targets:
             await self._update_batch_status(batch_id, 'failed', success_count=0, failed_count=0)
@@ -473,6 +638,9 @@ class BatchPublishService(BatchNurtureService):
         effective_plan = self._resolve_effective_publish_plan(config, account_id)
         note_title = effective_plan.get('title') or account_name
         try:
+            validation_error = self._validate_publish_plan_ready(effective_plan)
+            if validation_error:
+                raise RuntimeError(validation_error)
             await self._update_task_progress(batch_id, account_id, 'running', 4, f'开始发文：{account_name}')
             await self._append_task_log(
                 batch_id=batch_id,
@@ -589,6 +757,8 @@ class BatchPublishService(BatchNurtureService):
                 line_callback=_line_callback,
             )
             note_link = str(result.get('note_link') or '').strip()
+            if str(effective_plan.get('mode') or 'publish').strip().lower() == 'publish' and not note_link:
+                raise RuntimeError('发布脚本未返回笔记链接，按固定流程拒绝标记成功')
             summary_message = f"发布成功：{note_link or note_title or account_name}"
             final_payload = {
                 'account': {
@@ -621,6 +791,19 @@ class BatchPublishService(BatchNurtureService):
                 payload=final_payload,
             )
             await self._update_task_progress(batch_id, account_id, 'success', 100, summary_message)
+            try:
+                await self._upsert_publish_dispatch_record(
+                    batch_id,
+                    target,
+                    effective_plan,
+                    status='published',
+                    note_link=note_link,
+                    publish_payload=result,
+                )
+                await self.db.commit()
+            except Exception as dispatch_exc:  # noqa: BLE001
+                await self.db.rollback()
+                logger.warning('发布追踪记录写入失败: batch_id={} account_id={} error={}', batch_id, account_id, dispatch_exc)
             await self._touch_account_after_success(account_id)
             await push_task_progress_update(batch_id, {
                 'batch_id': batch_id,
@@ -648,6 +831,18 @@ class BatchPublishService(BatchNurtureService):
                 payload={'error': error_text, 'target': target, 'plan': effective_plan},
             )
             await self._update_task_progress(batch_id, account_id, 'failed', current_progress, error_text)
+            try:
+                await self._upsert_publish_dispatch_record(
+                    batch_id,
+                    target,
+                    effective_plan,
+                    status='failed',
+                    error_message=error_text,
+                )
+                await self.db.commit()
+            except Exception as dispatch_exc:  # noqa: BLE001
+                await self.db.rollback()
+                logger.warning('发布追踪失败记录写入失败: batch_id={} account_id={} error={}', batch_id, account_id, dispatch_exc)
             await push_task_progress_update(batch_id, {
                 'batch_id': batch_id,
                 'account_id': account_id,

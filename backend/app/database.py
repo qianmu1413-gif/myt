@@ -392,6 +392,18 @@ def _ensure_content_studio_columns(sync_conn):
             sync_conn.exec_driver_sql(sql)
 
 
+def _ensure_account_profile_observation_indexes(sync_conn):
+    inspector = inspect(sync_conn)
+    if "account_profile_observations" not in inspector.get_table_names():
+        return
+    sync_conn.exec_driver_sql(
+        """
+        CREATE INDEX IF NOT EXISTS ix_account_profile_observations_account_recent
+        ON account_profile_observations(account_id, observed_at DESC, id DESC)
+        """
+    )
+
+
 def _ensure_proxy_order_lease_tables(sync_conn):
     """为跨计划代理 order 调度补齐统一租约表。"""
     sync_conn.exec_driver_sql(
@@ -454,6 +466,7 @@ async def ensure_database_schema():
         await conn.run_sync(_ensure_batch_task_tables)
         await conn.run_sync(_ensure_note_dispatch_tables)
         await conn.run_sync(_ensure_content_studio_columns)
+        await conn.run_sync(_ensure_account_profile_observation_indexes)
         await conn.run_sync(_ensure_proxy_order_lease_tables)
 
 

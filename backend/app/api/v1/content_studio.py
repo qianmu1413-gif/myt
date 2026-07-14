@@ -1,6 +1,8 @@
 import json
+from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -14,6 +16,7 @@ from app.schemas.content_studio import (
     ContentDraftImageGenerateRequest,
     ContentDraftGenerateRequest,
     ContentDraftUpdateRequest,
+    ContentReferenceHarvestRequest,
     ContentPersonaExtractRequest,
     ContentPlaybookSuggestRequest,
     ContentProjectReferenceImageAnalyzeRequest,
@@ -21,9 +24,51 @@ from app.schemas.content_studio import (
     ContentProjectUpdate,
     ContentReferenceImportRequest,
 )
+from app.services.ai_gateway_settings import (
+    load_ai_gateway_settings,
+    public_ai_gateway_settings,
+    save_ai_gateway_settings,
+    test_ai_gateway_settings,
+)
 from app.services.content_studio_service import ContentStudioService
 
 router = APIRouter()
+
+
+class AiGatewaySettingsRequest(BaseModel):
+    enabled: bool = Field(default=True)
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+    text_model: Optional[str] = None
+    image_base_url: Optional[str] = None
+    image_api_key: Optional[str] = None
+    image_model: Optional[str] = None
+    image_strict_model_match: bool = True
+    timeout_seconds: Optional[float] = None
+    apply_to_captcha: bool = True
+
+
+@router.get('/ai-settings')
+async def get_ai_gateway_settings():
+    return {'success': True, 'data': public_ai_gateway_settings(load_ai_gateway_settings())}
+
+
+@router.post('/ai-settings')
+async def update_ai_gateway_settings(payload: AiGatewaySettingsRequest):
+    try:
+        saved = save_ai_gateway_settings(payload.model_dump(exclude_none=True))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f'保存 AI 接口配置失败: {exc}') from exc
+    return {'success': True, 'message': 'AI 接口配置已保存', 'data': public_ai_gateway_settings(saved)}
+
+
+@router.post('/ai-settings/test')
+async def test_ai_gateway_settings_endpoint(payload: AiGatewaySettingsRequest):
+    try:
+        result = await test_ai_gateway_settings(payload.model_dump(exclude_none=True))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f'测试 AI 接口失败: {exc}') from exc
+    return result
 
 
 @router.get('/bootstrap')
@@ -63,6 +108,18 @@ async def import_content_references(payload: ContentReferenceImportRequest, db: 
     if not project:
         raise HTTPException(status_code=404, detail=f'项目 {payload.project_id} 不存在')
     return {'success': True, 'data': await ContentStudioService.import_references(db, payload.project_id, payload.raw_text)}
+
+
+@router.post('/references/harvest')
+async def harvest_content_references(payload: ContentReferenceHarvestRequest, db: AsyncSession = Depends(get_db)):
+    project = await ContentStudioService.get_project(db, payload.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail=f'项目 {payload.project_id} 不存在')
+    try:
+        data = await ContentStudioService.harvest_references_from_xhs(db, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {'success': True, 'data': data}
 
 
 @router.post('/projects/{project_id}/reference-images/analyze')

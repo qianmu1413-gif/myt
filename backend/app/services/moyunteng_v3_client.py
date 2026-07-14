@@ -43,6 +43,7 @@ class MoyuntengV3Client(MoyuntengBaseClient):
         # 桥接模式固定 9082，非桥接模式通常是 30001/30101/...
         self.api_port = port
         self.streaming_port = self._resolve_streaming_port(port)
+        self.webrtc_udp_port = self._resolve_webrtc_udp_port(port)
         self.control_port_candidates = self._build_control_port_candidates(port)
         self.control_port = self._resolve_control_port(port)
         self.base_url = f"http://{ip}:{self.api_port}"
@@ -53,6 +54,14 @@ class MoyuntengV3Client(MoyuntengBaseClient):
         if api_port % 100 == 1:
             return api_port + 6
         logger.warning(f"[v3] 未识别的非桥接 API 端口: {api_port}，投屏端口将沿用当前端口")
+        return api_port
+
+    def _resolve_webrtc_udp_port(self, api_port: int) -> int:
+        if self.bridged_mode:
+            return 10008
+        if api_port % 100 == 1:
+            return api_port + 7
+        logger.warning(f"[v3] 未识别的非桥接 API 端口: {api_port}，WebRTC UDP 端口将沿用当前端口")
         return api_port
 
     def _build_control_port_candidates(self, api_port: int) -> List[int]:
@@ -255,15 +264,43 @@ class MoyuntengV3Client(MoyuntengBaseClient):
         url = f"{self.base_url}/modifydev?cmd=7&{query_string}"
         return self._request("GET", url)
 
-    def set_language_and_country(self, language: str, country: str) -> Dict[str, Any]:
-        url = f"{self.base_url}/modifydev?cmd=12&language={quote(language)}&country={quote(country)}"
+    def set_language_and_country(
+        self,
+        language: str,
+        country: str,
+        latitude: Optional[float] = None,
+        longitude: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        params: Dict[str, Any] = {
+            "cmd": "12",
+            "language": language,
+            "country": country,
+        }
+        if latitude is not None and longitude is not None:
+            params["lat"] = latitude
+            params["lng"] = longitude
+        url = f"{self.base_url}/modifydev?{urlencode(params)}"
         return self._request("GET", url)
 
     # ==================== 位置 ====================
 
-    def set_location(self, latitude: float, longitude: float) -> Dict[str, Any]:
+    def set_location(
+        self,
+        latitude: float,
+        longitude: float,
+        language: str = "zh",
+        country: str = "CN",
+    ) -> Dict[str, Any]:
         # 公开 v3 文档暂未提供直接经纬度写入的新接口，保留旧接口兼容现有流程。
-        url = f"{self.base_url}/modifydev?cmd=13&lat={latitude}&lon={longitude}"
+        params = {
+            "cmd": "13",
+            "lat": latitude,
+            "lon": longitude,
+            "lng": longitude,
+            "language": language,
+            "country": country,
+        }
+        url = f"{self.base_url}/modifydev?{urlencode(params)}"
         return self._request("GET", url)
 
     # ==================== ADB 命令 ====================
@@ -377,6 +414,7 @@ class MoyuntengV3Client(MoyuntengBaseClient):
                 "url": stream_url,
                 "api_port": self.api_port,
                 "streaming_port": self.streaming_port,
+                "webrtc_udp_port": self.webrtc_udp_port,
                 "control_port": self.control_port,
                 "webrtc": self.get_webrtc_config(),
                 "bridged_mode": self.bridged_mode,
@@ -390,7 +428,8 @@ class MoyuntengV3Client(MoyuntengBaseClient):
         return {
             "host": self.ip,
             "tcp_port": self.streaming_port,
-            "udp_port": self.control_port,
+            "udp_port": self.webrtc_udp_port,
+            "control_port": self.control_port,
             "api_port": self.api_port,
             "instance_index": self.instance_index,
             "bridged_mode": self.bridged_mode,

@@ -12,6 +12,7 @@ import httpx
 
 from app.config import Settings, get_settings
 from app.models.cover import CoverAnalysisMode, CoverPlatform
+from app.services.ai_gateway_settings import AI_GATEWAY_SETTINGS_FILE, load_ai_gateway_settings, redact_ai_secret_text
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
@@ -27,23 +28,35 @@ class CoverAIProviderError(RuntimeError):
 class CoverAIGateway:
     def __init__(self, settings: Optional[Settings] = None):
         self.settings = settings or get_settings()
-        shared_base_url = str(self.settings.COVER_AI_BASE_URL or "").rstrip("/")
-        shared_api_key = str(self.settings.COVER_AI_API_KEY or "").strip()
-        self.text_base_url = str(self.settings.COVER_TEXT_BASE_URL or shared_base_url).rstrip("/")
-        self.text_api_key = str(self.settings.COVER_TEXT_API_KEY or shared_api_key).strip()
-        self.image_base_url = str(self.settings.COVER_IMAGE_BASE_URL or shared_base_url).rstrip("/")
-        self.image_api_key = str(self.settings.COVER_IMAGE_API_KEY or shared_api_key).strip()
-        self.text_model = str(self.settings.COVER_TEXT_MODEL or "gpt-5.4").strip()
-        self.image_model = str(self.settings.COVER_IMAGE_MODEL or DEFAULT_IMAGE_MODEL).strip()
-        self.image_strict_model_match = bool(self.settings.COVER_IMAGE_STRICT_MODEL_MATCH)
-        self.timeout = float(self.settings.COVER_AI_TIMEOUT_SECONDS or 60.0)
         self.jshook_path = Path(str(self.settings.COVER_JSHOOK_PATH or (PROJECT_ROOT / "jshook.py"))).resolve()
         self._validated_jshook = False
+        self._settings_mtime_ns: Optional[int] = None
+        self._apply_runtime_settings(force=True)
+
+    def _apply_runtime_settings(self, *, force: bool = False) -> None:
+        try:
+            mtime_ns = AI_GATEWAY_SETTINGS_FILE.stat().st_mtime_ns
+        except OSError:
+            mtime_ns = None
+        if not force and mtime_ns == self._settings_mtime_ns:
+            return
+        config = load_ai_gateway_settings(self.settings)
+        self._settings_mtime_ns = mtime_ns
+        self.text_base_url = str(config.get("base_url") or "").rstrip("/")
+        self.text_api_key = str(config.get("api_key") or "").strip()
+        self.image_base_url = str(config.get("image_base_url") or self.text_base_url or "").rstrip("/")
+        self.image_api_key = str(config.get("image_api_key") or self.text_api_key or "").strip()
+        self.text_model = str(config.get("text_model") or "gpt-5.4").strip()
+        self.image_model = str(config.get("image_model") or DEFAULT_IMAGE_MODEL).strip()
+        self.image_strict_model_match = bool(config.get("image_strict_model_match"))
+        self.timeout = float(config.get("timeout_seconds") or self.settings.COVER_AI_TIMEOUT_SECONDS or 60.0)
 
     def is_text_configured(self) -> bool:
+        self._apply_runtime_settings()
         return bool(self.text_base_url and self.text_api_key and self.text_model and self.jshook_path)
 
     def is_image_configured(self) -> bool:
+        self._apply_runtime_settings()
         return bool(self.image_base_url and self.image_api_key and self.image_model and self.jshook_path)
 
     def _ensure_jshook(self) -> None:
@@ -111,6 +124,7 @@ class CoverAIGateway:
         base_url: Optional[str] = None,
         api_key: Optional[str] = None,
     ) -> dict[str, Any]:
+        self._apply_runtime_settings()
         self._ensure_jshook()
         chosen_api_key = str(api_key or "").strip()
         chosen_base_url = str(base_url or "").rstrip("/")
@@ -128,7 +142,7 @@ class CoverAIGateway:
 
         text = response.text
         if response.status_code >= 400:
-            detail = text[:1200]
+            detail = redact_ai_secret_text(text[:1200], chosen_api_key, self.text_api_key, self.image_api_key)
             hint = self._diagnose_error_hint(detail)
             message = f"AI 网关调用失败 {response.status_code}: {detail}"
             if hint:
@@ -142,17 +156,19 @@ class CoverAIGateway:
         try:
             return response.json()
         except Exception as exc:
-            raise CoverAIProviderError(f"AI 网关返回非 JSON: {text[:500]}") from exc
+            detail = redact_ai_secret_text(text[:500], chosen_api_key, self.text_api_key, self.image_api_key)
+            raise CoverAIProviderError(f"AI 网关返回非 JSON: {detail}") from exc
 
     async def _download_binary(self, url: str, *, api_key: str) -> tuple[bytes, str]:
         self._ensure_jshook()
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.get(url, headers={"Authorization": f"Bearer {api_key}"})
         if response.status_code >= 400:
+            detail = redact_ai_secret_text(response.text[:300], api_key, self.text_api_key, self.image_api_key)
             raise CoverAIProviderError(
-                f"下载生成图片失败 {response.status_code}: {response.text[:300]}",
+                f"下载生成图片失败 {response.status_code}: {detail}",
                 status_code=response.status_code,
-                payload=response.text[:300],
+                payload=detail,
             )
         mime_type = response.headers.get("content-type", "image/png").split(";")[0].strip() or "image/png"
         return response.content, mime_type
@@ -412,6 +428,7 @@ class CoverAIGateway:
         return normalized.startswith("gpt-image-") or normalized.startswith("dall-e-")
 
     def requires_direct_model_match(self, model: Optional[str] = None) -> bool:
+        self._apply_runtime_settings()
         selected_model = str(model or self.image_model or DEFAULT_IMAGE_MODEL).strip()
         return bool(self.image_strict_model_match and self._is_direct_image_model(selected_model))
 

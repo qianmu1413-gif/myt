@@ -1,0 +1,39 @@
+ARG BASE_IMAGE=local/myt-dobox:selfbuilt-a16-xhs-pass-latest
+
+FROM ${BASE_IMAGE}
+
+ARG MYT_IMAGE_DATE=selfbuilt-xhsapp
+ARG MYT_IMAGE_M=Q16
+ARG XHS_VERSION=9.33.4
+ARG XHS_VERSION_CODE=9334801
+
+LABEL d="${MYT_IMAGE_DATE}" \
+      m="${MYT_IMAGE_M}" \
+      v="3" \
+      org.opencontainers.image.title="selfbuilt-a16-xhs-pass-xhsapp" \
+      org.opencontainers.image.base.name="${BASE_IMAGE}" \
+      org.opencontainers.image.description="Self-built Moyunteng Android 16 V3 helper overlay. Android dynamic partitions inside super.img are not patched by this Dockerfile." \
+      myt.v3.overlay_only="true" \
+      myt.v3.dynamic_partitions_patched="false" \
+      myt.v3.xhs_preload="apk-file-only-not-package-installed" \
+      com.xingin.xhs.version="${XHS_VERSION}" \
+      com.xingin.xhs.version_code="${XHS_VERSION_CODE}"
+
+COPY rootfs/usr/local/bin/myt-v3-entrypoint.sh /usr/local/bin/myt-v3-entrypoint.sh
+COPY rootfs/usr/local/bin/myt-v3-runtime-fix.sh /usr/local/bin/myt-v3-runtime-fix.sh
+# These /system paths are only Docker overlay files on V3 images with super.img.
+# They are kept for historical compatibility, but they do not patch the real
+# Android dynamic partitions. Use a super.img/data-template patch for image-body fixes.
+COPY rootfs/system/bin/myt-v3-health-fix.sh /system/bin/myt-v3-health-fix.sh
+COPY rootfs/system/bin/myt-phone-baseline.sh /system/bin/myt-phone-baseline.sh
+COPY rootfs/system/etc/init/myt-v3-health-fix.rc /system/etc/init/myt-v3-health-fix.rc
+COPY rootfs/usr/local/share/myt-preload/Xiaohongshu.apk /usr/local/share/myt-preload/Xiaohongshu.apk
+
+ENV MYT_DISABLE_CPUFREQ_WHOLE_TREE=1 \
+    MYT_NTP_DIRECT_SERVERS="203.107.6.88 120.25.115.20" \
+    MYT_RUNTIME_FIX_SUPERVISE_PASSES=21600 \
+    MYT_RUNTIME_FIX_SUPERVISE_INTERVAL_SECONDS=4
+
+EXPOSE 5555 9082 9083 10000 10006 10007 10008
+
+ENTRYPOINT ["/system/bin/sh", "/usr/local/bin/myt-v3-entrypoint.sh", "ro.setupwizard.mode=DISABLED"]

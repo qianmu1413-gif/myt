@@ -4,7 +4,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
@@ -12,19 +12,50 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal, engine, ensure_database_schema
+from app.security import http_request_has_console_token, http_request_requires_console_token
+from app.services.batch_nurture_service import BatchNurtureService
+from app.services.batch_register_service import BatchRegisterService, start_batch_register_reconcile_scheduler
 from app.services.slot_runtime_service import SlotRuntimeService, start_slot_runtime_sync_scheduler
 from app.services.websocket_manager import start_heartbeat_checker
 from app.services.xhs_account_profile_sync import start_xhs_account_profile_sync_scheduler
+from app.services.xhs_avatar_pool_service import start_xhs_avatar_pool_scheduler
 from app.services.xhs_hotspot_scheduler import start_xhs_hotspot_scheduler
 from app.services.xhs_message_center import start_xhs_message_sync_scheduler
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
-FRONTEND_DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+CURRENT_FILE = Path(__file__).resolve()
+
+
+def _detect_project_root() -> Path:
+    candidates = [
+        CURRENT_FILE.parents[2],
+        CURRENT_FILE.parents[1],
+        Path("/app"),
+    ]
+    for candidate in candidates:
+        if (candidate / "mytxt-ui").exists():
+            return candidate
+    return CURRENT_FILE.parents[2]
+
+
+PROJECT_ROOT = _detect_project_root()
+FRONTEND_DIST_CANDIDATES = [PROJECT_ROOT / "mytxt-ui" / "dist", Path("/app/mytxt-ui/dist")]
+FRONTEND_DIST_DIR = next((path for path in FRONTEND_DIST_CANDIDATES if path.exists()), FRONTEND_DIST_CANDIDATES[0])
 FRONTEND_DIST_ROOT = FRONTEND_DIST_DIR.resolve()
-LEGACY_CREATOR_DIST_DIR = Path(__file__).resolve().parents[2] / "xiaohongshu-creator-main" / "dist"
-RUN_LOGS_DIR = (Path(__file__).resolve().parents[2] / "run-logs").resolve()
+LEGACY_CREATOR_DIST_DIR = PROJECT_ROOT / "xiaohongshu-creator-main" / "dist"
+RUN_LOGS_DIR = (PROJECT_ROOT / "run-logs").resolve()
 RUN_LOGS_DIR.mkdir(parents=True, exist_ok=True)
+MESSAGE_ASSET_ALLOWED_PREFIXES = (
+    ("account-ops-assets",),
+    ("batch-register-assets",),
+    ("content-studio-seeds",),
+    ("cover-studio",),
+    ("profile-updates",),
+    ("registrations",),
+    ("xhs-hotspot-assets",),
+    ("message-center", "remote-avatars"),
+)
 
 
 def _frontend_response(path: str = ""):
@@ -114,20 +145,54 @@ def _legacy_creator_response():
     )
 
 
+def _message_asset_response(asset_path: str):
+    parts = tuple(part for part in Path(asset_path).parts if part not in {"", "."})
+    if not parts or any(part == ".." for part in parts):
+        raise HTTPException(status_code=404, detail="Asset not found")
+    allowed = any(parts[: len(prefix)] == prefix for prefix in MESSAGE_ASSET_ALLOWED_PREFIXES)
+    if not allowed:
+        raise HTTPException(status_code=404, detail="Asset not found")
+
+    requested = (RUN_LOGS_DIR / Path(*parts)).resolve()
+    if requested != RUN_LOGS_DIR and RUN_LOGS_DIR not in requested.parents:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    if not requested.is_file():
+        raise HTTPException(status_code=404, detail="Asset not found")
+    return FileResponse(requested)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await ensure_database_schema()
+    if bool(getattr(settings, "SLOT_RUNTIME_SYNC_ENABLED", True)):
+        try:
+            async with AsyncSessionLocal() as db:
+                await SlotRuntimeService.sync_runtime_topology(db)
+        except Exception as exc:
+            logger.warning("Initial slot runtime sync failed: %s", exc)
     try:
-        async with AsyncSessionLocal() as db:
-            await SlotRuntimeService.sync_runtime_topology(db)
+        recovered_running = await BatchRegisterService.recover_interrupted_batches()
+        if recovered_running:
+            logger.warning("Recovered interrupted register batches on startup: %s", recovered_running)
+        recovered = await BatchRegisterService.reconcile_stale_register_batches()
+        if recovered:
+            logger.warning("Recovered stale register batches on startup: %s", recovered)
     except Exception as exc:
-        logger.warning("Initial slot runtime sync failed: %s", exc)
+        logger.warning("Initial batch register recovery failed: %s", exc)
+    try:
+        recovered_nurture = await BatchNurtureService.recover_interrupted_batches()
+        if recovered_nurture:
+            logger.warning("Recovered interrupted nurture batches on startup: %s", recovered_nurture)
+    except Exception as exc:
+        logger.warning("Initial batch nurture recovery failed: %s", exc)
     background_tasks = [
         asyncio.create_task(start_heartbeat_checker()),
         asyncio.create_task(start_slot_runtime_sync_scheduler()),
         asyncio.create_task(start_xhs_message_sync_scheduler()),
         asyncio.create_task(start_xhs_account_profile_sync_scheduler()),
+        asyncio.create_task(start_xhs_avatar_pool_scheduler()),
         asyncio.create_task(start_xhs_hotspot_scheduler()),
+        asyncio.create_task(start_batch_register_reconcile_scheduler()),
     ]
 
     try:
@@ -154,7 +219,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/message-assets", StaticFiles(directory=RUN_LOGS_DIR), name="message-assets")
+
+@app.middleware("http")
+async def console_api_token_middleware(request: Request, call_next):
+    if http_request_requires_console_token(request) and not http_request_has_console_token(request):
+        return JSONResponse(status_code=401, content={"detail": "Console API token required"})
+    return await call_next(request)
+
 if LEGACY_CREATOR_DIST_DIR.exists():
     app.mount("/legacy-creator-static", StaticFiles(directory=LEGACY_CREATOR_DIST_DIR), name="legacy-creator-static")
 
@@ -177,6 +248,11 @@ async def legacy_creator_root():
 @app.get("/legacy-creator/{full_path:path}", include_in_schema=False)
 async def legacy_creator_app(full_path: str):
     return _legacy_creator_response()
+
+
+@app.get("/message-assets/{asset_path:path}", include_in_schema=False)
+async def message_assets(asset_path: str):
+    return _message_asset_response(asset_path)
 
 
 @app.get("/service-worker.js", include_in_schema=False)
@@ -218,6 +294,7 @@ from app.api.v1 import (
     inbox,
     messages,
     nurturing,
+    slot_configs,
     slots,
     statistics,
     streaming,
@@ -228,6 +305,7 @@ from app.api.v1 import (
 
 app.include_router(devices.router, prefix="/api/v1/devices", tags=["Device Management"])
 app.include_router(slots.router, prefix="/api/v1/slots", tags=["Slot Management"])
+app.include_router(slot_configs.router, prefix="/api/v1/slot-configs", tags=["Slot Config Management"])
 app.include_router(cloud_instances.router, prefix="/api/v1/cloud-instances", tags=["Cloud Instance Management"])
 app.include_router(accounts.router, prefix="/api/v1/accounts", tags=["Account Management"])
 app.include_router(account_ops.router, prefix="/api/v1/account-ops", tags=["Account Operations"])

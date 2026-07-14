@@ -123,6 +123,7 @@
             刷新实例
           </el-button>
           <el-button plain @click="openTaskCenter">任务队列</el-button>
+          <el-button plain @click="openBackupCenter">备份中心</el-button>
           <el-button @click="selectAllRunnableOnHost">全选</el-button>
           <el-button @click="clearSelection">清空</el-button>
           <el-button
@@ -306,6 +307,46 @@
               >
                 接管
               </el-button>
+            </div>
+
+            <div v-if="getSelectedSlotCloud(slot)" class="instance-slot-fixed-flow">
+              <div class="instance-slot-fixed-flow__head">
+                <span>固定备份恢复</span>
+                <el-tag
+                  v-if="getSlotXhsFlowJob(slot)"
+                  size="small"
+                  :type="getSlotXhsFlowJob(slot).kind === 'restore' ? getRestoreStatusMeta(getSlotXhsFlowJob(slot).status).type : getBackupStatusMeta(getSlotXhsFlowJob(slot).status).type"
+                  effect="light"
+                >
+                  {{ getSlotXhsFlowJob(slot).kind === 'restore' ? getRestoreStatusMeta(getSlotXhsFlowJob(slot).status).label : getBackupStatusMeta(getSlotXhsFlowJob(slot).status).label }}
+                </el-tag>
+              </div>
+              <div v-if="getSlotXhsFlowJob(slot)" class="instance-slot-fixed-flow__status">
+                <span>{{ getSlotXhsFlowJob(slot).label }}</span>
+                <strong>{{ normalizeProgress(getSlotXhsFlowJob(slot).progress_percentage) }}%</strong>
+              </div>
+              <div class="instance-slot-fixed-flow__actions">
+                <el-button
+                  size="small"
+                  type="success"
+                  plain
+                  :loading="slotXhsBackupLoading[getSlotCloudFlowKey(getSelectedSlotCloud(slot))]"
+                  :disabled="isSlotXhsFlowBusy(slot)"
+                  @click="startSlotXhsAppBackup(slot)"
+                >
+                  小红书备份
+                </el-button>
+                <el-button
+                  size="small"
+                  type="primary"
+                  plain
+                  :loading="slotXhsRestoreLoading[getSlotCloudFlowKey(getSelectedSlotCloud(slot))]"
+                  :disabled="isSlotXhsFlowBusy(slot) || !successfulXhsAppBackupItems.length"
+                  @click="openSlotXhsRestoreDialog(slot)"
+                >
+                  恢复备份
+                </el-button>
+              </div>
             </div>
 
             <div v-if="getSlotCloudOptions(slot).length" class="instance-slot-roster">
@@ -503,7 +544,7 @@
       destroy-on-close
       :modal="true"
       :lock-scroll="true"
-      :title="activeDevice?.display_name || activeDevice?.device_name || '设备接管'"
+      :show-close="false"
       class="control-drawer"
     >
       <template v-if="activeDevice">
@@ -511,142 +552,146 @@
           class="control-drawer-layout"
           :class="{ 'control-drawer-layout--tools-hidden': !controlToolsExpanded }"
         >
-          <section class="control-preview-panel">
-            <div class="control-preview-head">
-              <div>
-                <div class="control-preview-title">
-                  {{ activeDevice.display_name || activeDevice.device_name }}
-                </div>
-                <div class="control-preview-subtitle">
-                  {{ activeDevice.display_subtitle || activeDevice.instance_label }}
-                  <span v-if="controlDeviceIndexLabel" class="control-preview-index">{{ controlDeviceIndexLabel }}</span>
+          <section class="control-preview-panel control-window">
+            <div class="control-window-titlebar">
+              <div class="control-window-titlebar__left">
+                <span class="control-window-dot control-window-dot--red"></span>
+                <span class="control-window-dot control-window-dot--yellow"></span>
+                <span class="control-window-dot control-window-dot--green"></span>
+                <div class="control-window-heading">
+                  <el-icon><Iphone /></el-icon>
+                  <span>{{ activeDevice.display_name || activeDevice.device_name }}</span>
                 </div>
               </div>
+              <div class="control-window-titlebar__right">
+                <span class="control-meta-pill">
+                  <el-icon><Monitor /></el-icon>
+                  IPv4：{{ activeDevice.runtime_ip_address || activeDevice.ip_address || '--' }}
+                </span>
+                <span class="control-meta-pill">
+                  <el-icon><Aim /></el-icon>
+                  ID：{{ activeDevice.slot_index || activeDevice.id || '--' }}
+                </span>
+                <span v-if="controlDeviceIndexLabel" class="control-meta-pill">{{ controlDeviceIndexLabel }}</span>
+                <button type="button" class="control-close-button" @click="controlVisible = false">
+                  <el-icon><Close /></el-icon>
+                </button>
+              </div>
+            </div>
 
-              <div class="control-preview-actions">
-                <div class="control-mode-switch">
-                  <el-button
-                    size="small"
-                    :type="controlViewMode === 'fast' ? 'primary' : 'default'"
-                    @click="switchControlViewMode('fast')"
-                  >
-                    极速操控
-                  </el-button>
-                  <el-button
-                    v-if="controlCanUseRealtime"
-                    size="small"
-                    :type="controlViewMode === 'realtime' ? 'primary' : 'default'"
-                    :loading="controlRealtimeLoading"
+            <div class="control-monitor-card">
+              <div class="control-monitor-card__head">
+                <div class="control-live-title">
+                  <span class="control-live-dot"></span>
+                  <span>实时操作监视</span>
+                </div>
+                <div class="control-monitor-card__actions">
+                  <button
+                    type="button"
+                    class="control-mode-chip"
+                    :class="{ 'is-active': controlViewMode === 'realtime' }"
+                    :disabled="!controlCanUseRealtime || controlRealtimeLoading"
                     @click="switchControlViewMode('realtime')"
                   >
-                    实时模式
-                  </el-button>
+                    实时 WebRTC
+                  </button>
+                  <button
+                    type="button"
+                    class="control-mode-chip"
+                    :class="{ 'is-active': controlViewMode === 'fast' }"
+                    @click="switchControlViewMode('fast')"
+                  >
+                    截图兜底
+                  </button>
+                  <button type="button" class="control-mode-chip" @click="controlToolsExpanded = !controlToolsExpanded">
+                    <el-icon><Operation /></el-icon>
+                    {{ controlToolsExpanded ? '收起控制区' : '展开控制区' }}
+                  </button>
+                  <button type="button" class="control-mode-chip" @click="controlVisible = false">
+                    <el-icon><Close /></el-icon>
+                  </button>
                 </div>
+              </div>
 
-                <div class="control-action-row">
-                  <el-button
-                    plain
-                    :disabled="!hasPreviousControlDevice"
-                    @click="focusNearbyDevice(-1)"
-                  >
-                    上一台
-                  </el-button>
-                  <el-button
-                    plain
-                    :disabled="!hasNextControlDevice"
-                    @click="focusNearbyDevice(1)"
-                  >
-                    下一台
-                  </el-button>
-                  <el-button
-                    plain
-                    :disabled="!canPreviewDevice(activeDevice)"
-                    @click="refreshCurrentPreview"
-                  >
-                    刷新画面
-                  </el-button>
-                  <el-button plain @click="controlToolsExpanded = !controlToolsExpanded">
-                    {{ controlToolsExpanded ? '收起工具' : '展开工具' }}
-                  </el-button>
-                  <el-button :disabled="!currentSession" @click="stopStreaming(activeDevice.id)">停止</el-button>
-                  <el-button
+              <div class="control-preview-stage">
+                <div class="control-stage-surface">
+                  <div class="control-preview-screen control-phone-screen" :style="controlScreenStyle">
+                    <div ref="controlScreenRef" class="control-phone-viewport">
+                      <iframe
+                        v-if="controlShowsRealtime"
+                        :src="controlPlayerUrl"
+                        class="drawer-preview-frame"
+                        allow="autoplay; camera; microphone; fullscreen"
+                      ></iframe>
+                      <img
+                        v-else-if="currentSession?.screenshot"
+                        :src="currentSession.screenshot"
+                        class="drawer-preview-image"
+                      />
+                      <div v-else class="drawer-preview-placeholder drawer-preview-placeholder--inline">
+                        <div class="placeholder-name">
+                          {{ activeDevice.display_name || activeDevice.device_name }}
+                        </div>
+                        <p>{{ controlStatusLabel }}</p>
+                        <el-button
+                          type="primary"
+                          :disabled="!canPreviewDevice(activeDevice)"
+                          @click="switchControlViewMode(controlCanUseRealtime ? 'realtime' : 'fast')"
+                        >
+                          {{ canPreviewDevice(activeDevice) ? '建立实时画面' : '当前设备不可投屏' }}
+                        </el-button>
+                      </div>
+                    </div>
+                    <div
+                      v-if="currentSession"
+                      class="control-touch-layer"
+                      @pointerdown="handleControlPointerDown"
+                      @pointermove="handleControlPointerMove"
+                      @pointerup="handleControlPointerUp"
+                      @pointercancel="handleControlPointerCancel"
+                      @lostpointercapture="handleControlPointerCancel"
+                    >
+                      <span
+                        v-if="controlTouchMarker"
+                        class="control-touch-marker"
+                        :style="{
+                          left: `${controlTouchMarker.left}%`,
+                          top: `${controlTouchMarker.top}%`
+                        }"
+                      ></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="control-bottom-dock">
+                <div class="control-bottom-copy">
+                  <span>实时控制</span>
+                  <strong>{{ controlStatusLabel }}</strong>
+                </div>
+                <div class="control-bottom-actions">
+                  <button type="button" class="control-round-button" @click="sendKeyEvent(4)">
+                    <el-icon><Back /></el-icon>
+                    返回
+                  </button>
+                  <button type="button" class="control-round-button" @click="sendKeyEvent(3)">
+                    <el-icon><House /></el-icon>
+                    Home
+                  </button>
+                  <button type="button" class="control-icon-button" @click="refreshCurrentPreview" title="刷新画面">
+                    <el-icon><Refresh /></el-icon>
+                  </button>
+                  <button
                     v-if="currentSession && isRealtimeSession(currentSession)"
-                    plain
+                    type="button"
+                    class="control-icon-button"
                     @click="openExternalPlayer(currentSession)"
+                    title="新窗打开"
                   >
-                    新窗打开
-                  </el-button>
+                    <el-icon><FullScreen /></el-icon>
+                  </button>
                 </div>
               </div>
-            </div>
-
-            <div class="control-preview-note">
-              {{ controlStatusLabel }}
-            </div>
-
-            <div class="control-preview-stage">
-              <div ref="controlScreenRef" class="control-preview-screen" :style="controlScreenStyle">
-              <iframe
-                v-if="controlShowsRealtime"
-                :src="controlPlayerUrl"
-                class="drawer-preview-frame"
-                allow="autoplay; camera; microphone; fullscreen"
-              ></iframe>
-              <img
-                v-else-if="currentSession?.screenshot"
-                :src="currentSession.screenshot"
-                class="drawer-preview-image"
-              />
-              <div v-else class="drawer-preview-placeholder drawer-preview-placeholder--inline">
-                <div class="placeholder-name">
-                  {{ activeDevice.display_name || activeDevice.device_name }}
-                </div>
-                <p>{{ controlStatusLabel }}</p>
-                <el-button
-                  type="primary"
-                  :disabled="!canPreviewDevice(activeDevice)"
-                  @click="switchControlViewMode('fast')"
-                >
-                  {{ canPreviewDevice(activeDevice) ? '建立极速预览' : '当前设备不可投屏' }}
-                </el-button>
-              </div>
-              </div>
-              <div
-                v-if="currentSession"
-                class="control-touch-layer control-touch-layer--stage"
-                :style="controlScreenStyle"
-                @pointerdown="handleControlPointerDown"
-                @pointermove="handleControlPointerMove"
-                @pointerup="handleControlPointerUp"
-                @pointercancel="handleControlPointerCancel"
-                @lostpointercapture="handleControlPointerCancel"
-              >
-                <span
-                  v-if="controlTouchMarker"
-                  class="control-touch-marker"
-                  :style="{
-                    left: `${controlTouchMarker.left}%`,
-                    top: `${controlTouchMarker.top}%`
-                  }"
-                ></span>
-                <span class="control-touch-hint">Tap or drag to control</span>
-              </div>
-            </div>
-
-            <div class="control-preview-footer">
-              <span>{{ activeDevice.slot_label }}</span>
-              <span>接入 {{ activeDevice.ip_address || '--' }}</span>
-              <span>运行 {{ activeDevice.runtime_ip_address || '--' }}</span>
-              <span>{{ activeDevice.instance_label }}</span>
-            </div>
-
-            <div v-if="!controlToolsExpanded" class="control-compact-dock">
-              <el-button plain @click="sendKeyEvent(3)">Home</el-button>
-              <el-button plain @click="sendKeyEvent(4)">返回</el-button>
-              <el-button plain @click="sendQuickSwipe('up')">上滑</el-button>
-              <el-button plain @click="sendQuickSwipe('down')">下滑</el-button>
-              <el-button plain @click="refreshCurrentPreview">刷新</el-button>
-              <el-button type="primary" @click="controlToolsExpanded = true">更多工具</el-button>
             </div>
           </section>
 
@@ -852,25 +897,106 @@
         </div>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="xhsRestoreDialogVisible" title="恢复小红书备份" width="680px" destroy-on-close>
+      <div v-if="xhsRestoreTargetCloud" class="xhs-restore-dialog">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="目标云机">{{ getSlotCloudPrimaryLabel(xhsRestoreTargetCloud) }}</el-descriptions-item>
+          <el-descriptions-item label="固定流程">strict clone / 清空后恢复 / 恢复后启动</el-descriptions-item>
+        </el-descriptions>
+
+        <el-alert
+          title="恢复会覆盖目标云机当前小红书应用数据，请确认已选对目标云机和备份包。"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+
+        <el-select
+          v-model="xhsRestoreSelectedKey"
+          class="xhs-restore-select"
+          filterable
+          placeholder="选择一个成功的小红书备份包"
+        >
+          <el-option
+            v-for="option in xhsRestoreBackupOptions"
+            :key="option.key"
+            :label="option.label"
+            :value="option.key"
+          />
+        </el-select>
+
+        <div v-if="xhsRestoreSelectedOption" class="xhs-restore-picked">
+          <div>
+            <span>来源云机</span>
+            <strong>{{ xhsRestoreSelectedOption.item.cloud_name || '--' }}</strong>
+          </div>
+          <div>
+            <span>账号</span>
+            <strong>{{ xhsRestoreSelectedOption.item.account_display || snapshotSubLabel(xhsRestoreSelectedOption.item.source_xhs_snapshot) }}</strong>
+          </div>
+          <div>
+            <span>备份包</span>
+            <strong>{{ xhsRestoreSelectedOption.item.artifact_name }}</strong>
+          </div>
+          <div>
+            <span>备份耗时</span>
+            <strong>{{ formatDurationSeconds(xhsRestoreSelectedOption.item.duration_seconds) }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="xhs-restore-dialog__footer">
+          <el-button @click="xhsRestoreDialogVisible = false">取消</el-button>
+          <el-button
+            type="primary"
+            :loading="xhsRestoreSubmitting"
+            :disabled="!xhsRestoreSelectedOption"
+            @click="submitSlotXhsRestore"
+          >
+            开始恢复
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  Aim,
+  Back,
+  Close,
+  FullScreen,
+  House,
+  Iphone,
+  Monitor,
+  Operation,
+  Refresh
+} from '@element-plus/icons-vue'
 import axios from 'axios'
 import {
+  createXhsAppBackupJob,
+  createXhsAppRestoreJob,
   emitAccountsRefreshEvent,
   fetchCloudInstances,
-  formatBusinessDisplayName,
   normalizeBusinessDisplayName,
   fetchDeviceXhsNoteLink,
   fetchDeviceInventory,
+  fetchXhsAppBackupJobs,
+  fetchXhsAppRestoreJobs,
   fetchSlotTopology,
   formatDateTime,
+  getBackupStatusMeta,
   getDeviceStatusMeta,
+  getRestoreStatusMeta,
+  normalizeXhsAppBackupJob,
   normalizeApiErrorMessage,
+  normalizeXhsAppRestoreJob,
   publishDeviceXhsNote,
   recognizeDeviceInstances,
   runCloudInstanceLifecycleAction,
@@ -902,7 +1028,7 @@ const activeDeviceId = ref(null)
 const controlVisible = ref(false)
 const controlViewMode = ref('fast')
 const controlRealtimeLoading = ref(false)
-const controlToolsExpanded = ref(false)
+const controlToolsExpanded = ref(true)
 const controlInput = ref('')
 const profileNickname = ref('')
 const profileAvatarFile = ref(null)
@@ -932,12 +1058,24 @@ const slotGridWrapWidth = ref(0)
 const slotGridWrapHeight = ref(0)
 const slotTopology = ref([])
 const cloudInstances = ref([])
+const xhsAppBackupJobs = ref([])
+const xhsAppRestoreJobs = ref([])
 const slotTopologyLoading = ref(false)
 const slotTopologyErrorText = ref('')
 const slotTopologySyncTime = ref('')
 const selectedCloudInstanceIds = ref({})
 const slotLifecycleLoading = ref({})
+const slotXhsBackupLoading = ref({})
+const slotXhsRestoreLoading = ref({})
+const xhsRestoreDialogVisible = ref(false)
+const xhsRestoreSubmitting = ref(false)
+const xhsRestoreTargetCloud = ref(null)
+const xhsRestoreSelectedKey = ref('')
 let inventoryTimer = null
+let backupSocket = null
+let backupHeartbeatTimer = null
+let backupReconnectTimer = null
+let manualBackupSocketClose = false
 let screenshotTimer = null
 let controlGesture = null
 let autoPreviewTimer = null
@@ -979,11 +1117,19 @@ const resolveSessionActionId = (session) => {
   return Number.isFinite(candidate) && candidate > 0 ? candidate : null
 }
 
+const resolveControlActionId = () => {
+  return resolveSessionActionId(currentSession.value) || resolveDeviceActionId(activeDevice.value)
+}
+
 const isSessionCoolingDown = (session) => Boolean(session?.preview_retry_at && Date.now() < session.preview_retry_at)
 
 const recognizedDevices = computed(() => recognizeDeviceInstances(deviceRecords.value))
 
 const inferSlotIndex = (device, fallbackIndex) => {
+  const explicit = Number(device?.target_index ?? device?.slot_index)
+  if (Number.isFinite(explicit) && explicit > 0) {
+    return explicit
+  }
   const port = Number(device.port)
   if (device.api_version === 'v3' && Number.isFinite(port) && port >= 30001 && port % 100 === 1) {
     return Math.floor((port - 30001) / 100) + 1
@@ -1105,7 +1251,7 @@ const visibleHostDevices = computed(() => {
 })
 
 const normalizeSlotIndex = (slot) => {
-  const value = Number(slot?.index_num ?? slot?.slot_index)
+  const value = Number(slot?.target_index ?? slot?.slot_index ?? slot?.index_num)
   return Number.isFinite(value) && value > 0 ? value : null
 }
 
@@ -1177,7 +1323,8 @@ const makeVirtualSlot = (index) => ({
 
 const visibleInstanceSlots = computed(() => {
   const byIndex = new Map(actualSlots.value.map((slot) => [normalizeSlotIndex(slot), slot]))
-  return Array.from({ length: 7 }, (_, offset) => {
+  const maxIndex = Math.max(7, ...actualSlots.value.map((slot) => normalizeSlotIndex(slot) || 0))
+  return Array.from({ length: maxIndex }, (_, offset) => {
     const index = offset + 1
     return byIndex.get(index) || makeVirtualSlot(index)
   })
@@ -1477,6 +1624,69 @@ const currentHostStats = computed(() => {
   }
 })
 
+const normalizeProgress = (value) => Math.max(0, Math.min(100, Math.round(Number(value || 0) || 0)))
+
+const sortJobs = (jobs = []) => [...jobs].sort((left, right) => String(right.created_at || '').localeCompare(String(left.created_at || '')))
+
+const isActiveJobStatus = (status) => ['queued', 'running'].includes(String(status || '').toLowerCase())
+
+const formatDurationSeconds = (value) => {
+  const seconds = Number(value || 0)
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return '--'
+  }
+  if (seconds < 60) {
+    return `${seconds.toFixed(seconds < 10 ? 1 : 0)} 秒`
+  }
+  const minutes = Math.floor(seconds / 60)
+  const rest = Math.round(seconds % 60)
+  return `${minutes} 分 ${rest} 秒`
+}
+
+const snapshotSubLabel = (snapshot = {}) => {
+  if (!snapshot || snapshot.status === 'skipped') return '未提取到账号摘要'
+  const display = String(snapshot.account_display || '').trim()
+  if (display) return display
+  const owner = snapshot.owner_profile || {}
+  const fields = [owner.owner_name, owner.owner_red_id || owner.owner_user_id].filter(Boolean)
+  if (fields.length) return fields.join(' / ')
+  if (snapshot.warnings?.length) return snapshot.warnings[0]
+  return snapshot.artifact_name || '--'
+}
+
+const successfulXhsAppBackupItems = computed(() => {
+  return xhsAppBackupJobs.value
+    .flatMap((job) => {
+      return (job.items || [])
+        .filter((item) => item.status === 'success' && item.artifact_name)
+        .map((item) => ({ job, item }))
+    })
+    .sort((left, right) => String(right.item.finished_at || right.job.created_at || '').localeCompare(String(left.item.finished_at || left.job.created_at || '')))
+})
+
+const xhsRestoreBackupOptions = computed(() => {
+  return successfulXhsAppBackupItems.value.map(({ job, item }) => {
+    const account = item.account_display || snapshotSubLabel(item.source_xhs_snapshot)
+    const duration = formatDurationSeconds(item.duration_seconds)
+    const label = [
+      account || item.cloud_name || '小红书备份',
+      item.cloud_name,
+      formatDateTime(item.finished_at || job.created_at, 'MM-DD HH:mm'),
+      duration !== '--' ? duration : ''
+    ].filter(Boolean).join(' · ')
+    return {
+      key: `${job.job_id}::${item.artifact_name}`,
+      label,
+      job,
+      item
+    }
+  })
+})
+
+const xhsRestoreSelectedOption = computed(() => {
+  return xhsRestoreBackupOptions.value.find((item) => item.key === xhsRestoreSelectedKey.value) || null
+})
+
 const recognitionDescription = computed(() => {
   if (deviceScope.value === 'managed') {
     return `仅展示已纳管设备，隐藏 ${hiddenStoppedCount.value} 台未接入实例`
@@ -1620,6 +1830,44 @@ const formatSlotCloudOptionLabel = (instance) => {
     instance.local_device?.device_name
   ]).join(' · ')
 }
+
+const getSlotCloudFlowName = (instance) => String(instance?.cloud_name || '').trim()
+
+const getSlotCloudFlowKey = (instance) => getSlotCloudFlowName(instance) || `cloud-${instance?.id || 'none'}`
+
+const getSlotXhsFlowJob = (slot) => {
+  const selectedCloud = getSelectedSlotCloud(slot)
+  const cloudName = getSlotCloudFlowName(selectedCloud)
+  if (!cloudName) {
+    return null
+  }
+
+  const restoreJob = xhsAppRestoreJobs.value.find((job) => {
+    return job.target_cloud_name === cloudName && isActiveJobStatus(job.status)
+  })
+  if (restoreJob) {
+    return {
+      ...restoreJob,
+      kind: 'restore',
+      label: `恢复 ${restoreJob.stage || ''}`.trim()
+    }
+  }
+
+  const backupJob = xhsAppBackupJobs.value.find((job) => {
+    return (job.requested_cloud_names || []).includes(cloudName) && isActiveJobStatus(job.status)
+  })
+  if (backupJob) {
+    return {
+      ...backupJob,
+      kind: 'backup',
+      label: `备份 ${backupJob.current_cloud_name || cloudName}`.trim()
+    }
+  }
+
+  return null
+}
+
+const isSlotXhsFlowBusy = (slot) => Boolean(getSlotXhsFlowJob(slot))
 
 const activeDevice = computed(() => {
   return runningBoardDevices.value.find((item) => item.id === activeDeviceId.value) || null
@@ -2017,7 +2265,7 @@ const ensureRealtimeControlReady = async (device, { force = false } = {}) => {
   }
 }
 
-const startControlPreview = (device, { preferRealtime = false } = {}) => {
+const startControlPreview = (device, { preferRealtime = supportsRealtime(device) } = {}) => {
   if (!device || !canPreviewDevice(device)) {
     return
   }
@@ -2027,7 +2275,11 @@ const startControlPreview = (device, { preferRealtime = false } = {}) => {
   const hasFastReady = Boolean(existingSession?.screenshot)
   const hasRealtimeReady = isRealtimeSession(existingSession)
 
-  controlViewMode.value = hasFastReady ? 'fast' : hasRealtimeReady ? 'realtime' : 'fast'
+  controlViewMode.value = preferRealtime && supportsRealtime(device)
+    ? 'realtime'
+    : hasRealtimeReady
+      ? 'realtime'
+      : 'fast'
   controlRealtimeLoading.value = false
 
   const run = async () => {
@@ -2489,6 +2741,200 @@ const resolveManagedDeviceFromCloud = (instance) => {
     }
     return Array.isArray(item.records) && item.records.some((record) => Number(record?.id) === localDeviceId)
   }) || null
+}
+
+const loadXhsAppJobs = async () => {
+  const [backupResult, restoreResult] = await Promise.all([
+    fetchXhsAppBackupJobs({ limit: 80 }),
+    fetchXhsAppRestoreJobs({ limit: 80 })
+  ])
+  if (backupResult.source === 'api') {
+    xhsAppBackupJobs.value = sortJobs(backupResult.items)
+  }
+  if (restoreResult.source === 'api') {
+    xhsAppRestoreJobs.value = sortJobs(restoreResult.items)
+  }
+}
+
+const upsertXhsAppBackupJob = (job) => {
+  const normalizedJob = normalizeXhsAppBackupJob(job)
+  xhsAppBackupJobs.value = sortJobs([
+    normalizedJob,
+    ...xhsAppBackupJobs.value.filter((item) => item.job_id !== normalizedJob.job_id)
+  ])
+}
+
+const upsertXhsAppRestoreJob = (job) => {
+  const normalizedJob = normalizeXhsAppRestoreJob(job)
+  xhsAppRestoreJobs.value = sortJobs([
+    normalizedJob,
+    ...xhsAppRestoreJobs.value.filter((item) => item.job_id !== normalizedJob.job_id)
+  ])
+}
+
+const clearBackupSocketTimers = () => {
+  if (backupHeartbeatTimer) {
+    window.clearInterval(backupHeartbeatTimer)
+    backupHeartbeatTimer = null
+  }
+  if (backupReconnectTimer) {
+    window.clearTimeout(backupReconnectTimer)
+    backupReconnectTimer = null
+  }
+}
+
+const connectBackupSocket = () => {
+  clearBackupSocketTimers()
+  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
+  backupSocket = new WebSocket(protocol + '://' + window.location.host + '/api/v1/ws/backups')
+
+  backupSocket.onopen = () => {
+    backupHeartbeatTimer = window.setInterval(() => {
+      if (backupSocket?.readyState === WebSocket.OPEN) backupSocket.send(JSON.stringify({ type: 'ping' }))
+    }, 30000)
+  }
+
+  backupSocket.onmessage = (event) => {
+    try {
+      const message = JSON.parse(event.data)
+      if (message.type === 'xhs_app_backup_snapshot') {
+        xhsAppBackupJobs.value = sortJobs((message.data || []).map((item) => normalizeXhsAppBackupJob(item)))
+      }
+      if (message.type === 'xhs_app_backup_job_update' && message.data) {
+        upsertXhsAppBackupJob(message.data)
+      }
+      if (message.type === 'xhs_app_restore_snapshot') {
+        xhsAppRestoreJobs.value = sortJobs((message.data || []).map((item) => normalizeXhsAppRestoreJob(item)))
+      }
+      if (message.type === 'xhs_app_restore_job_update' && message.data) {
+        upsertXhsAppRestoreJob(message.data)
+      }
+    } catch (error) {
+      console.error('解析小红书备份恢复消息失败', error)
+    }
+  }
+
+  backupSocket.onclose = () => {
+    clearBackupSocketTimers()
+    if (!manualBackupSocketClose) {
+      backupReconnectTimer = window.setTimeout(() => connectBackupSocket(), 3000)
+    }
+  }
+}
+
+const createXhsFlowLabel = (prefix, cloudName) => {
+  const timestamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-')
+  return `${prefix}-${cloudName}-${timestamp}`
+}
+
+const startSlotXhsAppBackup = async (slot) => {
+  const selectedCloud = getSelectedSlotCloud(slot)
+  const cloudName = getSlotCloudFlowName(selectedCloud)
+  if (!cloudName) {
+    ElMessage.warning('请先为该实例选择一台云机')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `将按固定流程备份“${getSlotCloudPrimaryLabel(selectedCloud)}”的小红书应用数据，是否继续？`,
+      '小红书固定备份',
+      { type: 'warning', confirmButtonText: '开始备份', cancelButtonText: '取消' }
+    )
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    throw error
+  }
+
+  const key = getSlotCloudFlowKey(selectedCloud)
+  slotXhsBackupLoading.value = {
+    ...slotXhsBackupLoading.value,
+    [key]: true
+  }
+  try {
+    const job = await createXhsAppBackupJob({
+      mode: 'single',
+      cloud_names: [cloudName],
+      label: createXhsFlowLabel('xhs-fixed-backup', cloudName),
+      strict_clone: true
+    })
+    upsertXhsAppBackupJob(job)
+    ElMessage.success('小红书备份任务已加入固定队列')
+  } catch (error) {
+    ElMessage.error(normalizeApiErrorMessage(error, '创建小红书备份任务失败'))
+  } finally {
+    slotXhsBackupLoading.value = {
+      ...slotXhsBackupLoading.value,
+      [key]: false
+    }
+  }
+}
+
+const openSlotXhsRestoreDialog = async (slot) => {
+  const selectedCloud = getSelectedSlotCloud(slot)
+  if (!selectedCloud) {
+    ElMessage.warning('请先为该实例选择一台云机')
+    return
+  }
+
+  if (!successfulXhsAppBackupItems.value.length) {
+    await loadXhsAppJobs()
+  }
+  if (!successfulXhsAppBackupItems.value.length) {
+    ElMessage.warning('当前还没有可恢复的小红书备份包')
+    return
+  }
+
+  xhsRestoreTargetCloud.value = selectedCloud
+  xhsRestoreSelectedKey.value = xhsRestoreBackupOptions.value[0]?.key || ''
+  xhsRestoreDialogVisible.value = true
+}
+
+const submitSlotXhsRestore = async () => {
+  const selectedCloud = xhsRestoreTargetCloud.value
+  const selectedOption = xhsRestoreSelectedOption.value
+  const targetCloudName = getSlotCloudFlowName(selectedCloud)
+  if (!selectedCloud || !targetCloudName || !selectedOption) {
+    ElMessage.warning('请先选择目标云机和备份包')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `将覆盖“${getSlotCloudPrimaryLabel(selectedCloud)}”当前小红书应用数据，并按固定流程恢复所选备份包，是否继续？`,
+      '确认恢复小红书备份',
+      { type: 'warning', confirmButtonText: '开始恢复', cancelButtonText: '取消' }
+    )
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    throw error
+  }
+
+  const key = getSlotCloudFlowKey(selectedCloud)
+  xhsRestoreSubmitting.value = true
+  slotXhsRestoreLoading.value = {
+    ...slotXhsRestoreLoading.value,
+    [key]: true
+  }
+  try {
+    const job = await createXhsAppRestoreJob({
+      source_job_id: selectedOption.job.job_id,
+      artifact_name: selectedOption.item.artifact_name,
+      target_cloud_name: targetCloudName,
+      label: createXhsFlowLabel('xhs-fixed-restore', targetCloudName)
+    })
+    upsertXhsAppRestoreJob(job)
+    xhsRestoreDialogVisible.value = false
+    ElMessage.success('小红书恢复任务已加入固定队列')
+  } catch (error) {
+    ElMessage.error(normalizeApiErrorMessage(error, '创建小红书恢复任务失败'))
+  } finally {
+    xhsRestoreSubmitting.value = false
+    slotXhsRestoreLoading.value = {
+      ...slotXhsRestoreLoading.value,
+      [key]: false
+    }
+  }
 }
 
 const refreshSlotManagementManually = async () => {
@@ -2988,7 +3434,7 @@ const openControlPanel = async (device) => {
   controlVisible.value = true
   resetProfileEditor(device)
   resetDirectTouchQueue()
-  controlToolsExpanded.value = false
+  controlToolsExpanded.value = true
   startControlPreview(device)
 }
 
@@ -3016,7 +3462,8 @@ const clearProfileAvatar = () => {
 }
 
 const submitProfileUpdate = async () => {
-  if (!activeDevice.value?.id) {
+  const actionDeviceId = resolveControlActionId()
+  if (!actionDeviceId) {
     ElMessage.warning('当前没有可操作的席位')
     return
   }
@@ -3027,12 +3474,12 @@ const submitProfileUpdate = async () => {
 
   profileSubmitting.value = true
   try {
-    const response = await updateDeviceXhsProfile(activeDevice.value.id, {
+    const response = await updateDeviceXhsProfile(actionDeviceId, {
       nickname: profileNickname.value,
       avatarFile: profileAvatarFile.value
     })
     profileLastResult.value = response.data || null
-    emitAccountsRefreshEvent({ reason: 'streaming-profile-updated', deviceId: activeDevice.value.id })
+    emitAccountsRefreshEvent({ reason: 'streaming-profile-updated', deviceId: actionDeviceId })
     ElMessage.success(response.message || '资料修改成功')
     await loadInventory({ syncOfficial: true })
     resetProfileEditor(activeDevice.value)
@@ -3063,14 +3510,15 @@ const setNotePublishResult = (deviceId, payload = {}) => {
 }
 
 const publishCurrentDeviceNote = async () => {
-  if (!activeDevice.value?.id) {
+  const actionDeviceId = resolveControlActionId()
+  if (!actionDeviceId) {
     ElMessage.warning('当前没有可操作的席位')
     return
   }
 
   notePublishLoading.value = true
   try {
-    const response = await publishDeviceXhsNote(activeDevice.value.id)
+    const response = await publishDeviceXhsNote(actionDeviceId)
     const result = {
       ...(response.data || {}),
       message: response.message || '笔记发布成功',
@@ -3090,14 +3538,15 @@ const publishCurrentDeviceNote = async () => {
 }
 
 const fetchCurrentDeviceNoteLink = async () => {
-  if (!activeDevice.value?.id) {
+  const actionDeviceId = resolveControlActionId()
+  if (!actionDeviceId) {
     ElMessage.warning('当前没有可操作的席位')
     return
   }
 
   noteLinkLoading.value = true
   try {
-    const response = await fetchDeviceXhsNoteLink(activeDevice.value.id)
+    const response = await fetchDeviceXhsNoteLink(actionDeviceId)
     const result = {
       ...(response.data || {}),
       message: response.message || '笔记链接已获取',
@@ -3261,7 +3710,7 @@ const clearControlGesture = () => {
 }
 
 const handleControlPointerDown = (event) => {
-  if (!currentSession.value || !activeDevice.value) {
+  if (!currentSession.value || !resolveControlActionId()) {
     return
   }
 
@@ -3292,7 +3741,8 @@ const handleControlPointerDown = (event) => {
 }
 
 const queueControlMove = () => {
-  if (!controlGesture?.directTouch || !controlMovePoint || !activeDevice.value) {
+  const actionDeviceId = resolveControlActionId()
+  if (!controlGesture?.directTouch || !controlMovePoint || !actionDeviceId) {
     return
   }
 
@@ -3301,7 +3751,7 @@ const queueControlMove = () => {
 
   if (!controlGesture.touchStarted) {
     controlGesture.touchStarted = true
-    enqueueDirectTouchAction(activeDevice.value.id, {
+    enqueueDirectTouchAction(actionDeviceId, {
       action: 'touchdown',
       x: controlGesture.startPoint.x,
       y: controlGesture.startPoint.y,
@@ -3311,7 +3761,7 @@ const queueControlMove = () => {
     })
   }
 
-  enqueueDirectTouchAction(activeDevice.value.id, {
+  enqueueDirectTouchAction(actionDeviceId, {
       action: 'touchmove',
       x: nextPoint.x,
       y: nextPoint.y,
@@ -3351,7 +3801,8 @@ const handleControlPointerMove = (event) => {
 }
 
 const handleControlPointerUp = async (event) => {
-  if (!controlGesture || controlGesture.pointerId !== event.pointerId || !activeDevice.value) {
+  const actionDeviceId = resolveControlActionId()
+  if (!controlGesture || controlGesture.pointerId !== event.pointerId || !actionDeviceId) {
     return
   }
 
@@ -3374,7 +3825,7 @@ const handleControlPointerUp = async (event) => {
   if (gesture.directTouch) {
     if (isTap) {
       await executeControlInteraction(
-        `/api/v1/streaming/${activeDevice.value.id}/control/tap`,
+        `/api/v1/streaming/${actionDeviceId}/control/tap`,
         endPoint,
         {
           errorMessage: '点击失败，请检查云机连接',
@@ -3385,7 +3836,7 @@ const handleControlPointerUp = async (event) => {
     }
 
     if (!gesture.touchStarted) {
-      enqueueDirectTouchAction(activeDevice.value.id, {
+      enqueueDirectTouchAction(actionDeviceId, {
         action: 'touchdown',
         x: gesture.startPoint.x,
         y: gesture.startPoint.y,
@@ -3396,7 +3847,7 @@ const handleControlPointerUp = async (event) => {
     }
 
     if (pendingMovePoint) {
-      enqueueDirectTouchAction(activeDevice.value.id, {
+      enqueueDirectTouchAction(actionDeviceId, {
         action: 'touchmove',
         x: pendingMovePoint.x,
         y: pendingMovePoint.y,
@@ -3407,7 +3858,7 @@ const handleControlPointerUp = async (event) => {
       })
     }
 
-    enqueueDirectTouchAction(activeDevice.value.id, {
+    enqueueDirectTouchAction(actionDeviceId, {
       action: 'touchup',
       x: endPoint.x,
       y: endPoint.y,
@@ -3422,7 +3873,7 @@ const handleControlPointerUp = async (event) => {
 
   if (isTap) {
     await executeControlInteraction(
-      `/api/v1/streaming/${activeDevice.value.id}/control/tap`,
+      `/api/v1/streaming/${actionDeviceId}/control/tap`,
       endPoint,
       { refreshPreview: true }
     )
@@ -3432,7 +3883,7 @@ const handleControlPointerUp = async (event) => {
   const swipeDistance = Math.hypot(endPoint.x - gesture.startPoint.x, endPoint.y - gesture.startPoint.y)
   const duration = clamp(Math.round(swipeDistance * 0.18), 180, 520)
 
-  await executeControlInteraction(`/api/v1/streaming/${activeDevice.value.id}/control/swipe`, {
+  await executeControlInteraction(`/api/v1/streaming/${actionDeviceId}/control/swipe`, {
     x1: gesture.startPoint.x,
     y1: gesture.startPoint.y,
     x2: endPoint.x,
@@ -3447,11 +3898,12 @@ const handleControlPointerCancel = () => {
 }
 
 const sendKeyEvent = async (keycode) => {
-  if (!activeDevice.value) {
+  const actionDeviceId = resolveControlActionId()
+  if (!actionDeviceId) {
     return
   }
   await executeControlRequest(
-    `/api/v1/streaming/${activeDevice.value.id}/control/keyevent`,
+    `/api/v1/streaming/${actionDeviceId}/control/keyevent`,
     { keycode },
     {
       errorMessage: '按键发送失败'
@@ -3460,11 +3912,12 @@ const sendKeyEvent = async (keycode) => {
 }
 
 const sendText = async () => {
-  if (!activeDevice.value || !controlInput.value.trim()) {
+  const actionDeviceId = resolveControlActionId()
+  if (!actionDeviceId || !controlInput.value.trim()) {
     return
   }
   await executeControlRequest(
-    `/api/v1/streaming/${activeDevice.value.id}/control/input`,
+    `/api/v1/streaming/${actionDeviceId}/control/input`,
     {
       text: controlInput.value.trim()
     },
@@ -3522,12 +3975,13 @@ const quickSwipeLabels = {
 }
 
 const sendQuickSwipe = async (direction) => {
-  if (!activeDevice.value) {
+  const actionDeviceId = resolveControlActionId()
+  if (!actionDeviceId) {
     return
   }
 
   const payload = buildQuickSwipePayload(direction)
-  await executeControlInteraction(`/api/v1/streaming/${activeDevice.value.id}/control/swipe`, {
+  await executeControlInteraction(`/api/v1/streaming/${actionDeviceId}/control/swipe`, {
     ...payload,
     duration: 220
   }, {
@@ -3653,6 +4107,10 @@ const openTaskCenter = () => {
   router.push('/tasks')
 }
 
+const openBackupCenter = () => {
+  router.push('/backups')
+}
+
 const syncWallFullscreenState = () => {
   isWallFullscreen.value = document.fullscreenElement === wallPageRef.value
   nextTick(updateSlotGridMetrics)
@@ -3762,8 +4220,10 @@ watch(
 onMounted(async () => {
   await Promise.all([
     loadInventory({ syncOfficial: true }),
-    loadSlotManagement({ syncBefore: true })
+    loadSlotManagement({ syncBefore: true }),
+    loadXhsAppJobs()
   ])
+  connectBackupSocket()
   await nextTick()
   updateSlotGridMetrics()
   if (typeof ResizeObserver !== 'undefined') {
@@ -3782,6 +4242,12 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  manualBackupSocketClose = true
+  clearBackupSocketTimers()
+  if (backupSocket) {
+    backupSocket.close()
+    backupSocket = null
+  }
   revokeProfilePreview()
   clearControlGesture()
   resetDirectTouchQueue()
@@ -5133,16 +5599,6 @@ onUnmounted(() => {
   cursor: crosshair;
 }
 
-.control-touch-layer--stage {
-  inset: 50% auto auto 50%;
-  width: auto;
-  max-width: min(100%, 920px);
-  height: min(calc(100vh - 246px), 860px);
-  aspect-ratio: var(--control-screen-aspect, 9 / 19.5);
-  transform: translate(-50%, -50%);
-  border-radius: 30px;
-}
-
 .control-touch-hint {
   position: absolute;
   left: 50%;
@@ -5389,8 +5845,8 @@ onUnmounted(() => {
 
 .control-drawer :deep(.el-drawer) {
   background:
-    radial-gradient(circle at top right, rgba(82, 132, 255, 0.12), transparent 20%),
-    linear-gradient(180deg, #0b1220 0%, #0f1728 100%);
+    linear-gradient(90deg, rgba(32, 39, 54, 0.96), rgba(32, 39, 54, 0.96)) center / calc(100% - 48px) calc(100% - 76px) no-repeat,
+    linear-gradient(180deg, #f6f8fb 0%, #eef2f7 100%);
 }
 
 .control-drawer :deep(.el-drawer__title) {
@@ -5398,8 +5854,153 @@ onUnmounted(() => {
 }
 
 .control-drawer :deep(.el-drawer__header) {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding-bottom: 18px;
+  display: none;
+}
+
+.control-drawer :deep(.el-drawer__body) {
+  padding: 14px 18px;
+  overflow: hidden;
+}
+
+.control-drawer .control-drawer-layout {
+  min-height: calc(100vh - 28px);
+}
+
+.control-drawer-layout--tools-hidden.control-drawer-layout {
+  min-height: 100vh;
+  height: 100vh;
+  gap: 0;
+  margin: -53px -18px -14px;
+  width: 100vw;
+}
+
+.control-drawer-layout--tools-hidden .control-preview-panel.control-window {
+  height: 100vh;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: #020712;
+  box-shadow: none;
+}
+
+.control-drawer-layout--tools-hidden .control-window-titlebar {
+  position: absolute;
+  left: 18px;
+  top: 14px;
+  z-index: 22;
+  width: auto;
+  max-width: calc(100vw - 210px);
+  min-height: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  background: rgba(2, 7, 18, 0.72);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.24);
+}
+
+.control-drawer-layout--tools-hidden .control-window-dot {
+  display: none;
+}
+
+.control-drawer-layout--tools-hidden .control-window-heading {
+  margin-left: 0;
+  color: #ffffff;
+  font-size: 18px;
+}
+
+.control-drawer-layout--tools-hidden .control-window-titlebar__right {
+  display: none;
+}
+
+.control-drawer-layout--tools-hidden .control-monitor-card {
+  margin: 0;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: #020712;
+  box-shadow: none;
+}
+
+.control-drawer-layout--tools-hidden .control-monitor-card__head {
+  position: absolute;
+  right: 18px;
+  top: 14px;
+  z-index: 24;
+  min-height: 0;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(2, 7, 18, 0.72);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.24);
+}
+
+.control-drawer-layout--tools-hidden .control-live-title {
+  display: none;
+}
+
+.control-drawer-layout--tools-hidden .control-monitor-card__actions {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.control-drawer-layout--tools-hidden .control-mode-chip {
+  min-height: 34px;
+  padding: 0 12px;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.control-drawer-layout--tools-hidden .control-mode-chip.is-active {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #ffffff;
+  color: #111827;
+}
+
+.control-drawer-layout--tools-hidden .control-preview-stage {
+  height: 100vh;
+  min-height: 0;
+  padding: 0;
+  background: #020712;
+}
+
+.control-drawer-layout--tools-hidden .control-stage-surface {
+  height: 100vh;
+  padding: 0;
+}
+
+.control-drawer-layout--tools-hidden .control-phone-screen {
+  max-width: min(92vw, calc((100vh - 24px) * var(--control-screen-aspect, 9 / 19.5)));
+  height: calc(100vh - 24px);
+  min-height: 0;
+  border-width: 8px;
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 32px;
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.52);
+}
+
+.control-drawer-layout--tools-hidden .control-phone-viewport {
+  border-radius: 22px;
+}
+
+.control-drawer-layout--tools-hidden .control-bottom-dock {
+  left: auto;
+  right: 18px;
+  bottom: 18px;
+  min-height: 0;
+  width: auto;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(16px);
+}
+
+.control-drawer-layout--tools-hidden .control-bottom-copy {
+  display: none;
 }
 
 .publish-result-card {
@@ -5410,6 +6011,348 @@ onUnmounted(() => {
 .publish-result-label,
 .publish-result-link {
   color: #aecaFF;
+}
+
+.control-window {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 36px);
+  min-height: 620px;
+  overflow: hidden;
+  border-radius: 30px;
+  background: #ffffff;
+  border: 1px solid rgba(207, 216, 226, 0.9);
+  box-shadow:
+    0 26px 80px rgba(15, 23, 42, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+}
+
+.control-window-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 112px;
+  padding: 22px 34px;
+  border-bottom: 1px solid rgba(217, 225, 236, 0.9);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(249, 251, 254, 0.98));
+}
+
+.control-window-titlebar__left,
+.control-window-titlebar__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.control-window-titlebar__right {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.control-window-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.control-window-dot--red {
+  background: #ff5f57;
+  border: 1px solid #e04740;
+}
+
+.control-window-dot--yellow {
+  background: #ffbd2e;
+  border: 1px solid #e3a123;
+}
+
+.control-window-dot--green {
+  background: #28c840;
+  border: 1px solid #20ab34;
+}
+
+.control-window-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-left: 14px;
+  color: #101828;
+  font-size: 24px;
+  font-weight: 850;
+  line-height: 1.2;
+}
+
+.control-window-heading span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-window-heading :deep(.el-icon) {
+  color: #225eff;
+  font-size: 25px;
+}
+
+.control-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #d9e3ef;
+  background: #f7faff;
+  color: #506079;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.control-meta-pill :deep(.el-icon) {
+  color: #506079;
+  font-size: 16px;
+}
+
+.control-close-button {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  margin-left: 18px;
+  border: 1px solid #dde5ef;
+  border-radius: 999px;
+  background: #f6f9fd;
+  color: #64748b;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+}
+
+.control-close-button :deep(.el-icon) {
+  font-size: 26px;
+}
+
+.control-monitor-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 18px 22px 22px;
+  border-radius: 28px;
+  border: 1px solid #dae4ef;
+  background: #f2f7fb;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+    0 14px 32px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.control-monitor-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 74px;
+  padding: 0 26px;
+  border-bottom: 1px solid #d7e2ee;
+  background: rgba(255, 255, 255, 0.66);
+}
+
+.control-live-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #182235;
+  font-size: 17px;
+  font-weight: 850;
+}
+
+.control-live-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #ff2c67;
+  box-shadow: 0 0 18px rgba(255, 44, 103, 0.54);
+}
+
+.control-monitor-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.control-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid #d9e3ef;
+  background: #f8fbff;
+  color: #41516a;
+  font-size: 13px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.control-mode-chip.is-active {
+  border-color: rgba(34, 94, 255, 0.28);
+  background: rgba(34, 94, 255, 0.08);
+  color: #174bd6;
+}
+
+.control-mode-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.control-preview-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 18px 24px 118px;
+  background:
+    linear-gradient(180deg, rgba(245, 249, 253, 0.92), rgba(235, 241, 247, 0.96));
+}
+
+.control-stage-surface {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.control-phone-screen {
+  position: relative;
+  width: auto;
+  max-width: min(28vw, 320px);
+  height: min(calc(100vh - 374px), 620px);
+  min-height: 320px;
+  aspect-ratio: var(--control-screen-aspect, 9 / 19.5);
+  overflow: hidden;
+  border-radius: 28px;
+  border: 12px solid rgba(214, 222, 234, 0.72);
+  background: #ffffff;
+  box-shadow:
+    0 32px 62px rgba(15, 23, 42, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+  isolation: isolate;
+}
+
+.control-phone-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #000000;
+}
+
+.control-phone-screen::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -6px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.control-bottom-dock {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 24px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 74px;
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: rgba(70, 82, 101, 0.92);
+  color: #ffffff;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22);
+  backdrop-filter: blur(14px);
+}
+
+.control-bottom-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.control-bottom-copy span {
+  color: rgba(229, 236, 247, 0.72);
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.control-bottom-copy strong {
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 750;
+}
+
+.control-bottom-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.control-round-button,
+.control-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 850;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.control-round-button {
+  min-width: 86px;
+  padding: 0 16px;
+  border-radius: 999px;
+}
+
+.control-icon-button {
+  width: 44px;
+  border-radius: 999px;
+}
+
+.control-round-button:hover,
+.control-icon-button:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.2);
 }
 
 @keyframes pulse-stream {
@@ -5423,11 +6366,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1500px) {
-  .control-drawer-layout {
-    grid-template-columns: 1fr;
-    min-height: auto;
-  }
-
   .stream-ops-bar,
   .stream-wall-head,
   .stream-ops-footer {
@@ -5450,19 +6388,29 @@ onUnmounted(() => {
     justify-content: flex-start;
   }
 
-  .control-preview-stage {
-    min-height: 560px;
-    padding: 24px 18px 18px;
+  .control-window-titlebar {
+    min-height: 104px;
+    padding: 20px 26px;
   }
 
-  .control-preview-screen {
-    max-width: min(100%, 780px);
-    height: min(calc(100vh - 250px), 760px);
+  .control-phone-screen {
+    max-width: min(32vw, 300px);
+    height: min(calc(100vh - 364px), 590px);
+    min-height: 320px;
   }
 
-  .control-touch-layer--stage {
-    max-width: min(100%, 780px);
-    height: min(calc(100vh - 250px), 760px);
+  .control-drawer-layout--tools-hidden .control-phone-screen {
+    max-width: min(92vw, calc((100vh - 24px) * var(--control-screen-aspect, 9 / 19.5)));
+    height: calc(100vh - 24px);
+    min-height: 0;
+  }
+
+}
+
+@media (max-width: 1180px) {
+  .control-drawer-layout {
+    grid-template-columns: 1fr;
+    min-height: auto;
   }
 }
 
@@ -5510,14 +6458,45 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .control-preview-screen {
-    max-width: min(100%, 540px);
-    height: min(calc(100vh - 280px), 640px);
+  .control-window-titlebar,
+  .control-monitor-card__head,
+  .control-bottom-dock {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
-  .control-touch-layer--stage {
-    max-width: min(100%, 540px);
-    height: min(calc(100vh - 280px), 640px);
+  .control-window-titlebar__right,
+  .control-monitor-card__actions,
+  .control-bottom-actions {
+    justify-content: flex-start;
+  }
+
+  .control-phone-screen {
+    max-width: min(58vw, 280px);
+    height: min(58vh, 560px);
+    min-height: 320px;
+  }
+
+  .control-drawer-layout--tools-hidden .control-phone-screen {
+    max-width: min(92vw, calc((100vh - 24px) * var(--control-screen-aspect, 9 / 19.5)));
+    height: calc(100vh - 24px);
+    min-height: 0;
+  }
+
+  .control-bottom-dock {
+    position: static;
+    margin: 0 18px 18px;
+  }
+
+  .control-drawer-layout--tools-hidden .control-bottom-dock {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    margin: 0;
+  }
+
+  .control-preview-stage {
+    padding-bottom: 18px;
   }
 
   .mode-switch,
@@ -6098,6 +7077,56 @@ onUnmounted(() => {
   filter: saturate(0.5);
 }
 
+.streaming-wall-page .instance-slot-fixed-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(45, 110, 202, 0.12);
+  background: rgba(45, 110, 202, 0.05);
+}
+
+.streaming-wall-page .instance-slot-fixed-flow__head,
+.streaming-wall-page .instance-slot-fixed-flow__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.streaming-wall-page .instance-slot-fixed-flow__head span {
+  color: #4f6477;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.streaming-wall-page .instance-slot-fixed-flow__status {
+  color: rgba(15, 23, 42, 0.62);
+  font-size: 12px;
+}
+
+.streaming-wall-page .instance-slot-fixed-flow__status span,
+.streaming-wall-page .instance-slot-fixed-flow__status strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.streaming-wall-page .instance-slot-fixed-flow__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.streaming-wall-page .instance-slot-fixed-flow__actions :deep(.el-button) {
+  margin: 0;
+  min-width: 0;
+  min-height: 32px;
+  padding-inline: 6px;
+}
+
 .streaming-wall-page .instance-slot-roster {
   display: flex;
   flex-direction: column;
@@ -6529,17 +7558,6 @@ onUnmounted(() => {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.streaming-wall-page .control-preview-stage {
-  min-height: calc(100vh - 186px);
-  padding: 10px 10px 8px;
-}
-
-.streaming-wall-page .control-preview-screen,
-.streaming-wall-page .control-touch-layer--stage {
-  max-width: min(100%, 980px);
-  height: min(calc(100vh - 214px), 900px);
-}
-
 .streaming-wall-page .detail-card {
   padding: 14px;
 }
@@ -6675,6 +7693,56 @@ onUnmounted(() => {
 .wall-slot-statusbar__text {
   font-size: 11px;
   font-weight: 700;
+}
+
+.xhs-restore-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.xhs-restore-select {
+  width: 100%;
+}
+
+.xhs-restore-picked {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.xhs-restore-picked div {
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(17, 24, 39, 0.04);
+}
+
+.xhs-restore-picked span,
+.xhs-restore-picked strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xhs-restore-picked span {
+  color: #7a8695;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.xhs-restore-picked strong {
+  margin-top: 5px;
+  color: #111111;
+  font-size: 13px;
+}
+
+.xhs-restore-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 @media (max-width: 1720px) {

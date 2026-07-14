@@ -1,0 +1,88 @@
+{
+  "extends": "./xhs_register_backup_standard.json",
+  "name": "xhs-register-backup-device3-slots14-16",
+  "total_jobs": 3,
+  "pipeline": {
+    "allow_online_model_fallback": true,
+    "online_model_fallback_mode": "always",
+    "online_model_android_version": "14",
+    "allow_online_model_alternate": true,
+    "host_api_url": "http://192.168.2.106:8000",
+    "single_switch_alternate_local_models": [
+      "SM-S9010_v19",
+      "SM-S711B_v19",
+      "SM-S9210_v16",
+      "SM-S721B_v16",
+      "SM-G990E_v16",
+      "SM-A556E_v15",
+      "SM-A155M_v18"
+    ],
+    "same_resolution_samsung_models": [
+      "SM-S9010_v19",
+      "SM-S711B_v19",
+      "SM-S9210_v16",
+      "SM-S721B_v16",
+      "SM-G990E_v16",
+      "SM-A556E_v15",
+      "SM-A155M_v18"
+    ],
+    "post_register_backup": {
+      "enabled": true,
+      "output_dir": "run-logs/xhs-app-backups/auto",
+      "profile": "default",
+      "include_external": false,
+      "strict_clone": true,
+      "stop_app": true,
+      "no_restart_app": true,
+      "fail_pipeline_on_error": true,
+      "strict_clone_auto_fallback": true
+    }
+  },
+  "slot_bindings": [
+    {
+      "slot": 14,
+      "order_id": 3174302,
+      "name": "device3-slot-14-live",
+      "device_name": "xhs-regbackup-slot4",
+      "device_ip": "192.168.2.106",
+      "api_port": 30301,
+      "adb_port": 30300,
+      "api_version": "v3",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.106:8000",
+      "enabled": false,
+      "disabled_reason": "2026-06-21 已由 xhs_register_backup_device2_slots8-12.json / xhs_register_backup_device3_slots13-17.json 替代，避免重复坑位/订单参与注册调度"
+    },
+    {
+      "slot": 15,
+      "order_id": 3174301,
+      "name": "device3-slot-15-live",
+      "device_name": "xhs-regbackup-slot5",
+      "device_ip": "192.168.2.106",
+      "api_port": 30401,
+      "adb_port": 30400,
+      "api_version": "v3",
+      "ensure_running": true,
+      "host_api_url": "http://192.168.2.106:8000",
+      "enabled": false,
+      "disabled_reason": "2026-06-21 已由 xhs_register_backup_device2_slots8-12.json / xhs_register_backup_device3_slots13-17.json 替代，避免重复坑位/订单参与注册调度"
+    },
+    {
+      "slot": 16,
+      "local_index": 6,
+      "name": "device3-slot-16-live",
+      "device_name": "xhs-regbackup-slot6",
+      "device_ip": "192.168.2.106",
+      "host_api_url": "http://192.168.2.106:8000",
+      "api_port": 30501,
+      "adb_port": 30500,
+      "order_id": 0,
+      "api_version": "v3",
+      "ensure_running": true,
+      "enabled": false,
+      "disabled_reason": "2026-06-21 已由 xhs_register_backup_device2_slots8-12.json / xhs_register_backup_device3_slots13-17.json 替代，避免重复坑位/订单参与注册调度"
+    }
+  ],
+  "disabled": true,
+  "disabled_reason": "2026-06-21 已由 xhs_register_backup_device2_slots8-12.json / xhs_register_backup_device3_slots13-17.json 替代，避免重复坑位/订单参与注册调度"
+}

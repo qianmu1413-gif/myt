@@ -98,6 +98,11 @@ export const fetchInboxConversationMessages = async (conversationId, { limit = 3
   return response.data
 }
 
+export const markInboxConversationRead = async (conversationId) => {
+  const response = await axios.post(`/api/v1/inbox/conversations/${conversationId}/mark-read`)
+  return response.data
+}
+
 export const triggerFullMessageSync = async ({ deviceId } = {}) => {
   const response = await axios.post('/api/v1/messages/sync/all', {
     device_id: deviceId,
@@ -115,11 +120,20 @@ export const triggerNotificationSync = async ({ deviceId } = {}) => {
 }
 
 export const getSeatName = (seat = {}) => {
+  const readableSeatName = (value) => {
+    const formatted = normalizeBusinessDisplayName(value)
+    if (formatted) {
+      return formatted
+    }
+    const text = normalizeText(value)
+    return /^小红(?:薯|书)[0-9a-f]{4,}$/i.test(text) ? text : ''
+  }
+
   return (
-    normalizeBusinessDisplayName(seat.account_name) ||
-    normalizeBusinessDisplayName(seat.display_name) ||
-    normalizeBusinessDisplayName(seat.nickname) ||
-    normalizeBusinessDisplayName(seat.xhs_user_id) ||
+    readableSeatName(seat.account_name) ||
+    readableSeatName(seat.display_name) ||
+    readableSeatName(seat.nickname) ||
+    readableSeatName(seat.xhs_user_id) ||
     normalizeText(seat.phone) ||
     '未命名账号'
   )
@@ -145,4 +159,46 @@ export const getConversationPreview = (conversation = {}) => {
 export const getInitial = (value) => {
   const text = normalizeText(value)
   return text ? text.slice(0, 1) : '·'
+}
+
+export const getSeatStatus = (seat = {}) => {
+  return seat?.is_online || seat?.runtime?.is_account_online ? 'online' : 'offline'
+}
+
+export const getSeatStatusLabel = (seat = {}) => {
+  if (getSeatStatus(seat) === 'online') return '在线'
+  if (seat?.seat_type === 'notification_archive') return '通知记录'
+  return '离线'
+}
+
+const normalizeAssetUrl = (url) => {
+  const value = String(url || '').trim()
+  if (!value) return ''
+  if (value.startsWith('//')) return `https:${value}`
+  if (value.startsWith('http://')) return value.replace(/^http:\/\//i, 'https://')
+  return value
+}
+
+const isXhsAssetUrl = (url) => {
+  try {
+    const parsed = new URL(normalizeAssetUrl(url), window.location.origin)
+    return /(^|\.)(xhscdn|rednotecdn|xiaohongshu)\.com$/i.test(parsed.hostname)
+  } catch (error) {
+    return false
+  }
+}
+
+export const resolveInboxAvatarUrl = (...values) => {
+  for (const value of values) {
+    const normalized = normalizeAssetUrl(value)
+    if (!normalized) continue
+    if (normalized.startsWith('/api/') || normalized.startsWith('/message-assets/') || normalized.startsWith('data:') || normalized.startsWith('blob:')) {
+      return normalized
+    }
+    if (isXhsAssetUrl(normalized)) {
+      return `/api/v1/xhs-hotspots/image-proxy?url=${encodeURIComponent(normalized)}`
+    }
+    return normalized
+  }
+  return ''
 }

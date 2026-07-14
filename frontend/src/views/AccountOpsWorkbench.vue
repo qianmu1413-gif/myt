@@ -238,6 +238,7 @@
                   <label><el-switch v-model="defaults.nurture.browse_only" /> 随机养号（只浏览）</label>
                   <label><el-switch v-model="defaults.nurture.like" :disabled="defaults.nurture.browse_only" /> 点赞</label>
                   <label><el-switch v-model="defaults.nurture.collect" :disabled="defaults.nurture.browse_only" /> 收藏</label>
+                  <label><el-switch v-model="defaults.nurture.follow_author" :disabled="defaults.nurture.browse_only" /> 关注作者</label>
                   <label><el-switch v-model="defaults.nurture.enabled" /> 启用养号</label>
                 </div>
                 <div class="inline-number-row">
@@ -313,10 +314,10 @@
               <span>只对当前聚焦账号生效；不覆盖的字段会继续沿用默认模板。</span>
             </div>
             <div class="focus-account-chip" v-if="focusedAccount">
-              <el-avatar :size="34" :src="focusedAccount.avatar_url || ''">{{ (focusedAccount.current_name || '账').slice(0, 1) }}</el-avatar>
+              <el-avatar :size="34" :src="focusedAccount.avatar_url || ''">{{ getAccountAvatarText(focusedAccount) }}</el-avatar>
               <div>
-                <strong>{{ focusedAccount.current_name }}</strong>
-                <span>{{ focusedAccount.xhs_user_id || focusedAccount.phone || `账号 ${focusedAccount.id}` }}</span>
+                <strong>{{ getAccountPrimaryName(focusedAccount) }}</strong>
+                <span>{{ getAccountSecondaryName(focusedAccount) }}</span>
               </div>
             </div>
           </div>
@@ -395,6 +396,7 @@
                       <label><el-switch v-model="currentNurtureOverride.browse_only" /> 随机养号（只浏览）</label>
                       <label><el-switch v-model="currentNurtureOverride.like" :disabled="currentNurtureOverride.browse_only" /> 点赞</label>
                       <label><el-switch v-model="currentNurtureOverride.collect" :disabled="currentNurtureOverride.browse_only" /> 收藏</label>
+                      <label><el-switch v-model="currentNurtureOverride.follow_author" :disabled="currentNurtureOverride.browse_only" /> 关注作者</label>
                     </div>
                     <div class="inline-number-row">
                       <label>随机入口
@@ -619,7 +621,7 @@
             <el-table-column label="账号" min-width="220">
               <template #default="{ row }">
                 <div class="table-account-cell">
-                  <strong>{{ row.account_name }}</strong>
+                  <strong>{{ formatBusinessDisplayNameOrFallback(row.account_name || row.xhs_user_id || '', `账号 ${row.account_id}`) }}</strong>
                   <span>{{ row.xhs_user_id || row.phone || `账号 ${row.account_id}` }}</span>
                 </div>
               </template>
@@ -660,8 +662,8 @@
           <strong>发布设置</strong>
           <label>批量发文并发<el-input-number v-model="settings.publishConcurrent" :min="1" :max="10" /></label>
           <label>默认发布超时<el-input-number v-model="defaults.publish.timeout_seconds" :min="30" :max="900" /></label>
-          <label>图片目录<el-input v-model="defaults.publish.remote_album_dir" placeholder="/sdcard/DCIM/CodexPub" /></label>
-          <label>图片分组<el-input v-model="defaults.publish.album_name" placeholder="CodexPub" /></label>
+          <label>图片目录<el-input v-model="defaults.publish.remote_album_dir" placeholder="/sdcard/DCIM/Camera" /></label>
+          <label>图片分组<el-input v-model="defaults.publish.album_name" placeholder="Camera" /></label>
         </div>
         <div class="settings-group">
           <strong>养号设置</strong>
@@ -681,7 +683,7 @@
     <el-drawer v-model="stepDrawerVisible" size="560px" title="账号步骤详情" destroy-on-close>
       <template v-if="stepDrawerAccount">
         <div class="step-drawer-head">
-          <strong>{{ stepDrawerAccount.account_name }}</strong>
+          <strong>{{ formatBusinessDisplayNameOrFallback(stepDrawerAccount.account_name || stepDrawerAccount.xhs_user_id || '', `账号 ${stepDrawerAccount.account_id}`) }}</strong>
           <span>{{ stepDrawerAccount.xhs_user_id || stepDrawerAccount.phone || `账号 ${stepDrawerAccount.account_id}` }}</span>
         </div>
         <div class="step-summary-card" v-if="stepSummary">
@@ -716,11 +718,13 @@ import {
   fetchAccountOpsBatchStatus,
   fetchAccountOpsBatchSteps,
   fetchAccountOpsBootstrap,
+  formatBusinessDisplayNameOrFallback,
   formatDateTime,
   getAccountStatusMeta,
   getRiskLevelMeta,
   getTaskStatusMeta,
   normalizeApiErrorMessage,
+  normalizeBusinessDisplayName,
   pauseAccountOpsBatch,
   retryFailedAccountOpsBatch,
   uploadAccountOpsAsset,
@@ -788,8 +792,8 @@ function createPublishPlan(seed = {}) {
     cover_asset: seed.cover_asset || null,
     image_assets: Array.isArray(seed.image_assets) ? [...seed.image_assets] : [],
     images_text: seed.images_text || '',
-    remote_album_dir: seed.remote_album_dir || '',
-    album_name: seed.album_name || '',
+    remote_album_dir: seed.remote_album_dir || '/sdcard/DCIM/Camera',
+    album_name: seed.album_name || 'Camera',
     timeout_seconds: Number(seed.timeout_seconds || 420),
   }
 }
@@ -809,6 +813,7 @@ function createNurturePlan(seed = {}) {
     target_notes_per_user: Number(seed.target_notes_per_user || 1),
     like: seed.like ?? true,
     collect: seed.collect ?? true,
+    follow_author: seed.follow_author ?? true,
     browse_only: seed.browse_only ?? false,
     browse_entry_mode: seed.browse_entry_mode || 'search',
     comment_pool_text: Array.isArray(seed.comment_pool) ? seed.comment_pool.join('\n') : (seed.comment_pool_text || ''),
@@ -824,8 +829,8 @@ function createNurturePlan(seed = {}) {
     benfuip_apikey: seed.benfuip_apikey || '',
     benfuip_proxy_type: seed.benfuip_proxy_type || 'socks5',
     benfuip_ipids: Array.isArray(seed.benfuip_ipids) ? [...seed.benfuip_ipids] : [],
-    benfuip_live_exchange: seed.benfuip_live_exchange ?? false,
-    benfuip_change_cityid: typeof seed.benfuip_change_cityid === 'number' ? seed.benfuip_change_cityid : null,
+    benfuip_live_exchange: seed.benfuip_live_exchange ?? true,
+    benfuip_change_cityid: typeof seed.benfuip_change_cityid === 'number' ? seed.benfuip_change_cityid : 0,
     canghaiip_exchange_attempts: Number(seed.canghaiip_exchange_attempts ?? 1),
     proxy_selection_attempts: Number(seed.proxy_selection_attempts ?? 1),
     proxy_speedtest_retry_limit: Number(seed.proxy_speedtest_retry_limit ?? 1),
@@ -950,6 +955,10 @@ function parseCombinedText(value) {
     })
     const cleaned = line.replace(/(?:^|\s)#([^#\n]+?)(?=(?:\s#)|$)/g, '').trim()
     if (cleaned) bodyLines.push(cleaned)
+  }
+
+  while (title && bodyLines.length && bodyLines[0].trim() === title) {
+    bodyLines.shift()
   }
 
   return {
@@ -1188,8 +1197,8 @@ function buildPublishPayload(plan) {
     cover_asset: plan.cover_asset || undefined,
     image_assets: dedupeAssets(plan.image_assets || []),
     images_text: String(plan.images_text || '').trim(),
-    remote_album_dir: String(plan.remote_album_dir || '').trim(),
-    album_name: String(plan.album_name || '').trim(),
+    remote_album_dir: String(plan.remote_album_dir || '/sdcard/DCIM/Camera').trim(),
+    album_name: String(plan.album_name || 'Camera').trim(),
     timeout_seconds: Number(plan.timeout_seconds || 420),
   }
 }
@@ -1227,6 +1236,7 @@ function buildNurturePayload(plan) {
     target_notes_per_user: Number(plan.target_notes_per_user || 1),
     like: plan.browse_only ? false : !!plan.like,
     collect: plan.browse_only ? false : !!plan.collect,
+    follow_author: plan.browse_only ? false : plan.follow_author !== false,
     browse_only: !!plan.browse_only,
     browse_entry_mode: String(plan.browse_entry_mode || 'search'),
     comment_pool: plan.browse_only ? [] : normalizeTextList(plan.comment_pool_text),

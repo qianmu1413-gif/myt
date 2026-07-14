@@ -1,0 +1,41 @@
+{
+  "extends": "./xhs_batch_scheduler_production_fixed.json",
+  "name": "xhs-full-e2e-custom-jobs1-slots1",
+  "pipeline": {
+    "post_register_profile": {
+      "enabled": true,
+      "skip_avatar": false,
+      "skip_nickname": false,
+      "gender": "female",
+      "age_range": "25-28",
+      "keyword_text": "生活方式,园林,苏州,咖啡,周末,松弛感"
+    },
+    "post_register_publish": {
+      "enabled": true,
+      "mode": "publish",
+      "title": "社区里的咖啡店，治愈了我的精神内耗",
+      "body": "周末不用奔波\n楼下树下咖啡是我的松弛感来源。一杯美式配着窗外11重小景和名木，能放空一下午。每天对着约4万方园林一起醒来，家的幸福感瞬间提升好几个档次。现在朋友来家里做客都羡慕，说难怪朗云一直热销，人气居高不下，实景太能打了。\n\n#建发朗云树下咖啡先喝为敬 #马上好状态 #下楼玩 #建发朗云 #苏州朗云",
+      "topics": [
+        "建发朗云树下咖啡先喝为敬",
+        "马上好状态",
+        "下楼玩",
+        "建发朗云",
+        "苏州朗云"
+      ],
+      "cover_image": "/Users/qian/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/wxid_1dn0oqsyqtc822_2e34/temp/RWTemp/2026-05/9e20f478899dc29eb19741386f9343c8/f61fd6b85770f021b59411de8fa211ea.jpg",
+      "images": [
+        "/Users/qian/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/wxid_1dn0oqsyqtc822_2e34/temp/RWTemp/2026-05/9e20f478899dc29eb19741386f9343c8/ee85e788050f59dd86512cc0fc5f0f1f.jpg",
+        "/Users/qian/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/wxid_1dn0oqsyqtc822_2e34/temp/RWTemp/2026-05/9e20f478899dc29eb19741386f9343c8/b1a822e2c170525335e23cec5e11b23c.jpg"
+      ],
+      "timeout_seconds": 600,
+      "fail_pipeline_on_error": true,
+      "wait_after_register_seconds": 0.5
+    },
+    "post_register_backup": {
+      "enabled": true,
+      "profile": "state",
+      "include_external": false,
+      "strict_clone": true
+    }
+  }
+}

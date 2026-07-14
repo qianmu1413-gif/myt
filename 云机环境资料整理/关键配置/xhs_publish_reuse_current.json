@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "purpose": "current_user_confirmed_xhs_publish_reuse_baseline",
+  "fixed_at": "2026-06-14T14:42:31+08:00",
+  "source": "user_confirmed_note_publish_success",
+  "host_api_url": "http://192.168.2.125:8000",
+  "cloud": {
+    "host": "192.168.2.125",
+    "slot": 3,
+    "instance": "codex-125-sm-f7660-xhs-pass-slot3-132720",
+    "status_at_fix": "running",
+    "android_type": "V3",
+    "model_path": "SM-F7660_16",
+    "image": "registry.cn-guangzhou.aliyuncs.com/mytos/dobox:selfbuilt-a16-xhs-pass-xhsapp-latest",
+    "runtime_ip": "10.6.157.3",
+    "adb": "192.168.2.125:30200",
+    "device_api": "http://192.168.2.125:30201",
+    "stream_port": 30203,
+    "display": {
+      "width": 1080,
+      "height": 2340,
+      "dpi": 480,
+      "fps": 24
+    }
+  },
+  "xhs": {
+    "package": "com.xingin.xhs",
+    "version_name": "9.33.4",
+    "version_code": 9334801
+  },
+  "fixed_backup": {
+    "archive": "/Users/qian/Downloads/魔云腾/run-logs/cloud-backups/fixed-publish-slot3-20260614/all_clouds_20260614_144057/codex-125-sm-f7660-xhs-pass-slot3-132720-2026061414-KKZ7Cq.tar.gz",
+    "manifest": "/Users/qian/Downloads/魔云腾/run-logs/cloud-backups/fixed-publish-slot3-20260614/all_clouds_20260614_144057/manifest.json",
+    "size_bytes": 1533172468,
+    "sha256": "9f5ea94753362874d6a21fed6675f3686dd678caa184fb779fe44a5824f2d521"
+  },
+  "evidence": {
+    "capture_dir": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot3_register_to_publish_20260614_135454/slot3_register_to_publish_20260614_135454",
+    "analysis_report": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot3_register_to_publish_20260614_135454/analysis/analysis_report.md",
+    "analysis_json": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot3_register_to_publish_20260614_135454/analysis/analysis_summary.json",
+    "post_success_preflight": "/Users/qian/Downloads/魔云腾/run-logs/xhs-ctf-audit/slot3_register_to_publish_20260614_135454/preflight_after_success.json"
+  },
+  "acceptance": {
+    "result": "publish_success_confirmed_by_user",
+    "hard_network_markers": {
+      "198.18.0.0/15": 0,
+      "10.8.0.1": 0,
+      "dot_853": 0
+    },
+    "publish_domains_present": [
+      "upload.rnote.com",
+      "mediacloud.xiaohongshu.com",
+      "modelportrait.xiaohongshu.com",
+      "s4.xiaohongshu.com"
+    ],
+    "jpush_easy_message": {
+      "7004": 0,
+      "5226": 0,
+      "19000": "context_only_nonfatal"
+    }
+  },
+  "reuse_rules": {
+    "default_for_future_publish": true,
+    "do_not_use_as_success_evidence_slots": [
+      2,
+      5
+    ],
+    "known_non_blocking_warnings": [
+      "cpufreq_regular_files",
+      "xt_qtaguid_stats_available"
+    ],
+    "comment_after_publish": "wait_30_to_60_seconds_then_reopen_note_from_profile_before_commenting"
+  }
+}

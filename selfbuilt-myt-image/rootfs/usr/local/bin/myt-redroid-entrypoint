@@ -1,0 +1,19 @@
+#!/system/bin/sh
+set -eu
+
+AGENT_BIN="${MYT_AGENT_BIN:-/usr/local/bin/myt-agent}"
+ANDROID_INIT="${MYT_ANDROID_INIT:-/init}"
+STATE_DIR="${MYT_AGENT_STATE_DIR:-/data/local/tmp/myt-agent-state}"
+
+mkdir -p "$STATE_DIR" /data/local/tmp 2>/dev/null || true
+
+if [ -x "$AGENT_BIN" ]; then
+  "$AGENT_BIN" >> /data/local/tmp/myt-agent.log 2>&1 &
+fi
+
+if [ -x "$ANDROID_INIT" ]; then
+  exec "$ANDROID_INIT" "$@"
+fi
+
+echo "Android init not found at $ANDROID_INIT" >&2
+sleep 3600

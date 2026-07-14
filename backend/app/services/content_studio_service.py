@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, Optional
 from uuid import uuid4
 
@@ -26,6 +29,8 @@ from app.schemas.content_studio import (
     ContentDraftImageGenerateRequest,
     ContentDraftGenerateRequest,
     ContentDraftUpdateRequest,
+    ContentHotspotImportRequest,
+    ContentReferenceHarvestRequest,
     ContentProjectReferenceImageAnalyzeRequest,
     ContentProjectCreate,
     ContentPlaybookSuggestRequest,
@@ -38,7 +43,18 @@ from app.services.content_reference_service import ContentReferenceService
 from app.models.cover import CoverAnalysisMode, CoverGeneration, CoverPlatform, CoverReferenceAnalysis as CoverReferenceImageAnalysis
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+RUN_LOGS_ROOT = PROJECT_ROOT / 'run-logs'
+CONTENT_STUDIO_SEED_DIR = RUN_LOGS_ROOT / 'content-studio-seeds'
+
+
 class ContentStudioService:
+    DEFAULT_PROJECT_NAME = '小红书内容工坊'
+    DEFAULT_PROJECT_TRACK = '小红书运营'
+    DEFAULT_PROJECT_AUDIENCE = '内容运营团队'
+    DEFAULT_PROJECT_GOAL = '把热点笔记快速沉淀成对标库'
+    INDUSTRY_REFERENCE_PROJECT_NAMES = frozenset({'房地产', '眼镜', '国学', '西玄', '中药', '其他行业'})
+
     @staticmethod
     def _build_client_note_id(project_id: int, draft_id: Optional[int] = None) -> str:
         suffix = draft_id if draft_id is not None else uuid4().hex[:10]
@@ -69,6 +85,284 @@ class ContentStudioService:
     @classmethod
     def _content_source_project_id(cls, project_id: int) -> str:
         return f'content-project-{project_id}'
+
+    @classmethod
+    def _is_industry_reference_project(cls, project: Optional[ContentProject]) -> bool:
+        if not project:
+            return False
+        name = str(getattr(project, 'name', '') or '').strip()
+        track = str(getattr(project, 'track', '') or '').strip()
+        return name in cls.INDUSTRY_REFERENCE_PROJECT_NAMES or track in cls.INDUSTRY_REFERENCE_PROJECT_NAMES
+
+    @classmethod
+    def _seed_asset_url(cls, source_path: Any) -> str:
+        path = Path(str(source_path or '').strip()).expanduser()
+        if not path.exists() or not path.is_file():
+            return ''
+        try:
+            CONTENT_STUDIO_SEED_DIR.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha1(str(path).encode('utf-8', errors='ignore')).hexdigest()[:16]
+            suffix = path.suffix.lower() if path.suffix else '.jpg'
+            target = CONTENT_STUDIO_SEED_DIR / f'{digest}{suffix}'
+            if not target.exists():
+                shutil.copy2(path, target)
+            return f'/message-assets/content-studio-seeds/{target.name}'
+        except Exception:
+            return ''
+
+    @classmethod
+    def _seed_text(cls, payload: dict[str, Any], *keys: str) -> str:
+        for key in keys:
+            value = payload.get(key)
+            if isinstance(value, str):
+                text = value.strip()
+                if text:
+                    return text
+        return ''
+
+    @classmethod
+    def _seed_topics(cls, payload: dict[str, Any]) -> list[str]:
+        raw_topics = payload.get('topics') or payload.get('tags') or []
+        topics: list[str] = []
+        if isinstance(raw_topics, list):
+            for raw in raw_topics:
+                text = str(raw or '').strip().lstrip('#').strip()
+                if text and text not in topics:
+                    topics.append(text)
+        return topics
+
+    @classmethod
+    def _walk_seed_candidates(cls, value: Any) -> list[dict[str, Any]]:
+        stack: list[Any] = [value]
+        visited: set[int] = set()
+        candidates: list[dict[str, Any]] = []
+        while stack:
+            current = stack.pop()
+            identity = id(current)
+            if identity in visited:
+                continue
+            visited.add(identity)
+            if isinstance(current, dict):
+                if any(key in current for key in ('publish_spec', 'requested_payload', 'note_link', 'publish_link')):
+                    candidates.append(current)
+                for nested in current.values():
+                    if isinstance(nested, (dict, list)):
+                        stack.append(nested)
+            elif isinstance(current, list):
+                for nested in current:
+                    if isinstance(nested, (dict, list)):
+                        stack.append(nested)
+        return candidates
+
+    @classmethod
+    def _build_local_reference_seed(cls, candidate: dict[str, Any]) -> Optional[dict[str, Any]]:
+        payload = cls._to_dict(candidate.get('publish_spec')) or cls._to_dict(candidate.get('requested_payload')) or candidate
+        source_url = cls._seed_text(candidate, 'note_link', 'publish_link', 'source_url') or cls._seed_text(
+            payload,
+            'note_link',
+            'publish_link',
+            'source_url',
+        )
+        title = cls._seed_text(payload, 'title') or cls._seed_text(candidate, 'title')
+        body_text = cls._seed_text(payload, 'body', 'body_text') or cls._seed_text(candidate, 'body', 'body_text')
+        if not source_url or not title or not body_text:
+            return None
+
+        cover_image_url = ''
+        for key in ('cover_image_path', 'cover_image_url', 'cover'):
+            cover_image_url = cls._seed_asset_url(payload.get(key) or candidate.get(key))
+            if cover_image_url:
+                break
+
+        image_urls: list[str] = []
+        raw_image_paths = payload.get('image_paths') or payload.get('images') or candidate.get('image_paths') or candidate.get('images') or []
+        if isinstance(raw_image_paths, list):
+            for raw in raw_image_paths:
+                url = cls._seed_asset_url(raw)
+                if url and url not in image_urls:
+                    image_urls.append(url)
+        if not cover_image_url and image_urls:
+            cover_image_url = image_urls[0]
+
+        source_note_id = hashlib.sha1(source_url.encode('utf-8', errors='ignore')).hexdigest()[:32]
+        author_name = cls._seed_text(candidate, 'nickname', 'author_name')
+        if not author_name:
+            profile = cls._to_dict(candidate.get('profile_before_publish')) or cls._to_dict(candidate.get('before_profile'))
+            author_name = cls._seed_text(profile, 'nickname') or '内容工坊'
+        author_id = cls._seed_text(candidate, 'xhs_user_id', 'author_id')
+        if not author_id:
+            profile = cls._to_dict(candidate.get('profile_before_publish')) or cls._to_dict(candidate.get('before_profile'))
+            author_id = cls._seed_text(profile, 'xhs_user_id')
+
+        return {
+            'source_url': source_url,
+            'source_note_id': source_note_id,
+            'author_name': author_name,
+            'author_id': author_id or '',
+            'title': title[:255],
+            'body_text': body_text,
+            'cover_image_url': cover_image_url or None,
+            'image_urls_json': image_urls,
+            'engagement_json': {},
+            'tags_json': cls._seed_topics(payload),
+            'raw_payload_json': {
+                'seeded_from': 'run_logs',
+                'candidate': candidate,
+            },
+            'fetch_status': 'fetched',
+            'fetch_error': None,
+        }
+
+    @classmethod
+    def _collect_local_reference_seeds(cls, limit: int = 6) -> list[dict[str, Any]]:
+        root_dirs = [RUN_LOGS_ROOT / 'checkpoints', RUN_LOGS_ROOT / 'scheduler']
+        seed_items: list[dict[str, Any]] = []
+        seen_urls: set[str] = set()
+        for root in root_dirs:
+            if not root.exists():
+                continue
+            for path in sorted(root.rglob('*.json'), key=lambda item: item.stat().st_mtime if item.exists() else 0, reverse=True):
+                try:
+                    payload = json.loads(path.read_text(encoding='utf-8', errors='ignore'))
+                except Exception:
+                    continue
+                for candidate in cls._walk_seed_candidates(payload):
+                    seed = cls._build_local_reference_seed(candidate)
+                    if not seed:
+                        continue
+                    source_url = str(seed.get('source_url') or '').strip()
+                    if not source_url or source_url in seen_urls:
+                        continue
+                    seen_urls.add(source_url)
+                    seed_items.append(seed)
+                    if len(seed_items) >= limit:
+                        return seed_items
+            for path in sorted(root.rglob('*.jsonl'), key=lambda item: item.stat().st_mtime if item.exists() else 0, reverse=True):
+                try:
+                    lines = path.read_text(encoding='utf-8', errors='ignore').splitlines()
+                except Exception:
+                    continue
+                for raw_line in lines:
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    try:
+                        payload = json.loads(line)
+                    except Exception:
+                        continue
+                    for candidate in cls._walk_seed_candidates(payload):
+                        seed = cls._build_local_reference_seed(candidate)
+                        if not seed:
+                            continue
+                        source_url = str(seed.get('source_url') or '').strip()
+                        if not source_url or source_url in seen_urls:
+                            continue
+                        seen_urls.add(source_url)
+                        seed_items.append(seed)
+                        if len(seed_items) >= limit:
+                            return seed_items
+        return seed_items
+
+    @classmethod
+    def _default_project_payload(cls) -> ContentProjectCreate:
+        return ContentProjectCreate(
+            name=cls.DEFAULT_PROJECT_NAME,
+            platform='xiaohongshu',
+            track=cls.DEFAULT_PROJECT_TRACK,
+            target_audience=cls.DEFAULT_PROJECT_AUDIENCE,
+            goal=cls.DEFAULT_PROJECT_GOAL,
+            brand_config={},
+            strategy_config={
+                'auto_hotspot': {
+                    'enabled': True,
+                    'daily_hour': 9,
+                    'daily_minute': 0,
+                    'top_hotspots': 3,
+                    'keywords': [],
+                    'channels': ['homefeed_recommend'],
+                    'keyword_limit': 60,
+                    'channel_limit': 60,
+                    'sort_type_choice': 2,
+                    'note_time': 0,
+                    'force_detail': False,
+                    'variant_count': 3,
+                    'word_limit': 300,
+                    'strict_mode': True,
+                }
+            },
+        )
+
+    @classmethod
+    async def _ensure_default_project(cls, db: AsyncSession) -> Optional[ContentProject]:
+        existing = (
+            await db.execute(
+                select(ContentProject)
+                .order_by(desc(ContentProject.updated_at), desc(ContentProject.id))
+                .limit(1)
+            )
+        ).scalars().first()
+        if existing:
+            return existing
+        item = ContentProject(
+            name=cls.DEFAULT_PROJECT_NAME,
+            platform='xiaohongshu',
+            status='active',
+            track=cls.DEFAULT_PROJECT_TRACK,
+            target_audience=cls.DEFAULT_PROJECT_AUDIENCE,
+            goal=cls.DEFAULT_PROJECT_GOAL,
+            brand_config_json={},
+            strategy_config_json=cls._default_project_payload().strategy_config,
+        )
+        db.add(item)
+        await db.commit()
+        await db.refresh(item)
+        return item
+
+    @classmethod
+    async def _ensure_default_reference_seed(
+        cls,
+        db: AsyncSession,
+        project_id: int,
+    ) -> list[ContentReferenceNote]:
+        existing_count = await db.scalar(
+            select(func.count()).select_from(ContentReferenceNote).where(ContentReferenceNote.project_id == project_id)
+        )
+        if int(existing_count or 0) > 0:
+            return []
+        project = await db.get(ContentProject, project_id)
+        if cls._is_industry_reference_project(project):
+            return []
+        local_seeds = cls._collect_local_reference_seeds(limit=6)
+        created: list[ContentReferenceNote] = []
+        for seed in local_seeds:
+            note = ContentReferenceNote(project_id=project_id, **seed)
+            db.add(note)
+            created.append(note)
+        if created:
+            await db.commit()
+            for item in created:
+                await db.refresh(item)
+            return created
+        seed_note = ContentReferenceNote(
+            project_id=project_id,
+            source_url='https://www.xiaohongshu.com/explore/default-seed',
+            source_note_id='default-seed',
+            author_name='内容工坊',
+            author_id='',
+            title='先抓热点，再沉淀对标',
+            body_text='内容工坊默认占位对标笔记。创建项目后可从热点池自动导入真实爆款，或直接粘贴小红书链接导入。',
+            cover_image_url='',
+            image_urls_json=[],
+            engagement_json={},
+            tags_json=['内容工坊', '对标库', '热点'],
+            raw_payload_json={'seed': True},
+            fetch_status='placeholder',
+            fetch_error=None,
+        )
+        db.add(seed_note)
+        await db.commit()
+        await db.refresh(seed_note)
+        return [seed_note]
 
     @classmethod
     def _json_safe(cls, value: Any) -> Any:
@@ -106,6 +400,9 @@ class ContentStudioService:
 
     @classmethod
     def serialize_reference(cls, item: ContentReferenceNote) -> dict[str, Any]:
+        raw_payload = cls._to_dict(item.raw_payload_json)
+        source_meta = cls._to_dict(raw_payload.get('source_meta'))
+        comment_preview = cls._to_list(raw_payload.get('comment_preview') or source_meta.get('comment_preview'))
         return {
             'id': item.id,
             'project_id': item.project_id,
@@ -113,12 +410,16 @@ class ContentStudioService:
             'source_note_id': item.source_note_id,
             'author_name': item.author_name,
             'author_id': item.author_id,
+            'author_avatar_url': str(source_meta.get('author_avatar_url') or '').strip() or None,
             'title': item.title or '',
             'body_text': item.body_text or '',
             'cover_image_url': item.cover_image_url,
             'image_urls': cls._to_list(item.image_urls_json),
             'engagement': cls._to_dict(item.engagement_json),
             'tags': cls._to_list(item.tags_json),
+            'source_meta': source_meta,
+            'comment_preview': comment_preview,
+            'raw_payload': raw_payload,
             'fetch_status': item.fetch_status or 'fetched',
             'fetch_error': item.fetch_error,
             'created_at': item.created_at,
@@ -349,8 +650,13 @@ class ContentStudioService:
     @classmethod
     async def bootstrap(cls, db: AsyncSession) -> dict[str, Any]:
         projects = (await db.execute(select(ContentProject).order_by(desc(ContentProject.updated_at), desc(ContentProject.id)).limit(50))).scalars().all()
+        if not projects:
+            default_project = await cls._ensure_default_project(db)
+            projects = [default_project] if default_project else []
         project_cards = []
         for item in projects:
+            if item:
+                await cls._ensure_default_reference_seed(db, int(item.id))
             project_cards.append(cls.serialize_project(item, await cls._project_stats(db, item.id)))
         personas = (await db.execute(
             select(ContentPersona).where(ContentPersona.is_shared.is_(True)).order_by(desc(ContentPersona.updated_at), desc(ContentPersona.id)).limit(20)
@@ -372,55 +678,11 @@ class ContentStudioService:
         }
 
     @classmethod
-    async def create_project(cls, db: AsyncSession, payload: ContentProjectCreate) -> dict[str, Any]:
-        item = ContentProject(
-            name=payload.name.strip(),
-            platform=payload.platform.strip() or 'xiaohongshu',
-            track=payload.track,
-            target_audience=payload.target_audience,
-            goal=payload.goal,
-            brand_config_json=payload.brand_config,
-            strategy_config_json=payload.strategy_config,
-        )
-        db.add(item)
-        await db.commit()
-        await db.refresh(item)
-        return cls.serialize_project(item, {'reference_count': 0, 'draft_count': 0, 'published_count': 0})
-
-    @classmethod
-    async def list_projects(cls, db: AsyncSession) -> list[dict[str, Any]]:
-        projects = (await db.execute(select(ContentProject).order_by(desc(ContentProject.updated_at), desc(ContentProject.id)))).scalars().all()
-        items = []
-        for project in projects:
-            items.append(cls.serialize_project(project, await cls._project_stats(db, project.id)))
-        return items
-
-    @classmethod
-    async def get_project(cls, db: AsyncSession, project_id: int) -> Optional[ContentProject]:
-        return await db.get(ContentProject, project_id)
-
-    @classmethod
-    async def update_project(cls, db: AsyncSession, project_id: int, payload: ContentProjectUpdate) -> Optional[dict[str, Any]]:
-        project = await cls.get_project(db, project_id)
-        if not project:
-            return None
-        for field in ['name', 'status', 'track', 'target_audience', 'goal']:
-            value = getattr(payload, field)
-            if value is not None:
-                setattr(project, field, value)
-        if payload.brand_config is not None:
-            project.brand_config_json = payload.brand_config
-        if payload.strategy_config is not None:
-            project.strategy_config_json = payload.strategy_config
-        await db.commit()
-        await db.refresh(project)
-        return cls.serialize_project(project, await cls._project_stats(db, project.id))
-
-    @classmethod
     async def project_workspace(cls, db: AsyncSession, project_id: int) -> Optional[dict[str, Any]]:
         project = await cls.get_project(db, project_id)
         if not project:
             return None
+        await cls._ensure_default_reference_seed(db, project_id)
         references = (await db.execute(
             select(ContentReferenceNote).where(ContentReferenceNote.project_id == project_id).order_by(desc(ContentReferenceNote.created_at), desc(ContentReferenceNote.id))
         )).scalars().all()
@@ -460,11 +722,101 @@ class ContentStudioService:
         }
 
     @classmethod
+    async def create_project(cls, db: AsyncSession, payload: ContentProjectCreate) -> dict[str, Any]:
+        item = ContentProject(
+            name=payload.name.strip(),
+            platform=payload.platform.strip() or 'xiaohongshu',
+            track=payload.track,
+            target_audience=payload.target_audience,
+            goal=payload.goal,
+            brand_config_json=payload.brand_config,
+            strategy_config_json=payload.strategy_config,
+        )
+        db.add(item)
+        await db.commit()
+        await db.refresh(item)
+        await cls._ensure_default_reference_seed(db, int(item.id))
+        return cls.serialize_project(item, {'reference_count': 0, 'draft_count': 0, 'published_count': 0})
+
+    @classmethod
+    async def list_projects(cls, db: AsyncSession) -> list[dict[str, Any]]:
+        projects = (await db.execute(select(ContentProject).order_by(desc(ContentProject.updated_at), desc(ContentProject.id)))).scalars().all()
+        items = []
+        for project in projects:
+            items.append(cls.serialize_project(project, await cls._project_stats(db, project.id)))
+        return items
+
+    @classmethod
+    async def get_project(cls, db: AsyncSession, project_id: int) -> Optional[ContentProject]:
+        return await db.get(ContentProject, project_id)
+
+    @classmethod
+    async def update_project(cls, db: AsyncSession, project_id: int, payload: ContentProjectUpdate) -> Optional[dict[str, Any]]:
+        project = await cls.get_project(db, project_id)
+        if not project:
+            return None
+        for field in ['name', 'status', 'track', 'target_audience', 'goal']:
+            value = getattr(payload, field)
+            if value is not None:
+                setattr(project, field, value)
+        if payload.brand_config is not None:
+            project.brand_config_json = payload.brand_config
+        if payload.strategy_config is not None:
+            project.strategy_config_json = payload.strategy_config
+        await db.commit()
+        await db.refresh(project)
+        return cls.serialize_project(project, await cls._project_stats(db, project.id))
+
+    @classmethod
     async def import_references(cls, db: AsyncSession, project_id: int, raw_text: str) -> dict[str, Any]:
         result = await ContentReferenceService.import_references(db, project_id, raw_text)
         return {
             'items': [cls.serialize_reference(item) for item in result['items']],
             'summary': result['summary'],
+        }
+
+    @classmethod
+    async def harvest_references_from_xhs(cls, db: AsyncSession, payload: ContentReferenceHarvestRequest) -> dict[str, Any]:
+        from app.services.xhs_hotspot_service import XHSHotspotService
+
+        import_top_n = max(1, min(int(payload.import_top_n or 50), 80))
+        # Reference import only needs full detail for the notes that actually enter the library.
+        harvest_payload = payload.model_copy(update={'force_detail': False})
+        harvest_result = await XHSHotspotService.harvest_project_hotspots(
+            db,
+            harvest_payload,
+        )
+        item_ids = [int(item.get('id')) for item in harvest_result.get('items') or [] if item.get('id')]
+        if not item_ids:
+            return {
+                'items': [],
+                'hotspots': harvest_result.get('items') or [],
+                'summary': {
+                    **(harvest_result.get('summary') or {}),
+                    'imported_count': 0,
+                    'existing_count': 0,
+                    'reference_count': 0,
+                },
+            }
+
+        import_result = await XHSHotspotService.import_hotspots_as_references(
+            db,
+            ContentHotspotImportRequest(
+                project_id=payload.project_id,
+                hotspot_ids=item_ids[:import_top_n],
+                hydrate_missing=True,
+            ),
+        )
+        workspace = await cls.project_workspace(db, payload.project_id)
+        return {
+            'items': workspace.get('references', []) if workspace else [],
+            'hotspots': harvest_result.get('items') or [],
+            'job': harvest_result.get('job'),
+            'summary': {
+                **(harvest_result.get('summary') or {}),
+                **(import_result.get('summary') or {}),
+                'reference_count': len(workspace.get('references', [])) if workspace else 0,
+            },
         }
 
     @classmethod

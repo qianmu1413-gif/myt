@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
+import sys
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import quote, unquote, urlparse
 
-from app.config import get_settings
+from app.services.xhs_hotspot_runtime_config import XHSHotspotRuntimeConfig
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 try:
     from playwright.async_api import async_playwright
@@ -27,6 +33,7 @@ class XHSBrowserSearchServiceError(RuntimeError):
 @dataclass(frozen=True)
 class XHSBrowserSearchRuntime:
     profile_dir: Path
+    executable_path: str
     base_url: str
     headless: bool
     proxy_url: str
@@ -37,11 +44,21 @@ class XHSBrowserSearchRuntime:
     slow_mo_ms: int
 
 
+COOKIE_SEED_DOMAINS = (
+    '.rednote.com',
+    '.xiaohongshu.com',
+)
+COOKIE_SEED_URLS = (
+    'https://www.rednote.com',
+)
+
+
 def _clean_text(value: Any, limit: int = 5000) -> str:
-    text = str(value or '').strip()
+    text = str(value or '').replace('\r\n', '\n').replace('\r', '\n').strip()
     if not text:
         return ''
-    return ' '.join(text.split())[:limit]
+    lines = [' '.join(line.split()) for line in text.split('\n')]
+    return '\n'.join(line for line in lines if line)[:limit]
 
 
 def _normalize_asset_url(value: Any) -> str:
@@ -108,6 +125,36 @@ def _parse_datetime(value: Any) -> str | None:
         return parsed.astimezone(timezone.utc).isoformat()
     except Exception:
         return None
+
+
+def _parse_cookie_string(value: Any) -> list[tuple[str, str]]:
+    ranked: dict[str, str] = {}
+    for part in str(value or '').split(';'):
+        item = str(part or '').strip()
+        if not item or '=' not in item:
+            continue
+        name, cookie_value = item.split('=', 1)
+        clean_name = _clean_text(name, 128)
+        if not clean_name:
+            continue
+        ranked[clean_name] = cookie_value.strip()
+    return [(name, cookie_value) for name, cookie_value in ranked.items() if cookie_value]
+
+
+def _build_seed_cookies(value: Any) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    for name, cookie_value in _parse_cookie_string(value):
+        for domain in COOKIE_SEED_DOMAINS:
+            entries.append(
+                {
+                    'name': name,
+                    'value': cookie_value,
+                    'domain': domain,
+                    'path': '/',
+                    'secure': True,
+                }
+            )
+    return entries
 
 
 def _pick_best_image(image: Any) -> dict[str, Any] | None:
@@ -248,8 +295,8 @@ def _build_source_url(note_id: str, xsec_token: str) -> str:
     if not note_id:
         return ''
     if xsec_token:
-        return f'https://www.xiaohongshu.com/explore/{note_id}?xsec_token={xsec_token}&xsec_source=pc_search'
-    return f'https://www.xiaohongshu.com/explore/{note_id}'
+        return f'https://www.rednote.com/explore/{note_id}?xsec_token={xsec_token}&xsec_source=pc_search'
+    return f'https://www.rednote.com/explore/{note_id}'
 
 
 def _merge_note(base_note: dict[str, Any], detail_note: dict[str, Any]) -> dict[str, Any]:
@@ -534,12 +581,31 @@ class XHSBrowserSearchService:
         return f'{text[:14]} ... {text[-8:]}'
 
     @classmethod
+    async def _seed_context_from_cookie(cls, context: BrowserContext, cookie: str) -> bool:
+        seed_cookies = _build_seed_cookies(cookie)
+        if not seed_cookies:
+            return False
+        try:
+            await context.add_cookies(seed_cookies)
+            page = context.pages[0] if context.pages else await context.new_page()
+            for url in COOKIE_SEED_URLS:
+                try:
+                    await page.goto(url, wait_until='domcontentloaded')
+                    await page.wait_for_timeout(500)
+                except Exception:
+                    continue
+            return True
+        except Exception:
+            return False
+
+    @classmethod
     def _runtime(cls) -> XHSBrowserSearchRuntime:
-        settings = get_settings()
+        settings = XHSHotspotRuntimeConfig.effective_settings()
         if not getattr(settings, 'XHS_BROWSER_SEARCH_ENABLED', False):
             raise XHSBrowserSearchServiceError('浏览器搜索未启用，请先把 XHS_BROWSER_SEARCH_ENABLED 配成 true')
         if async_playwright is None:
             raise XHSBrowserSearchServiceError('浏览器搜索依赖未安装，请先安装后端 requirements 里的 playwright')
+        executable_path = cls._resolve_browser_executable()
         raw_profile_dir = str(getattr(settings, 'XHS_BROWSER_PROFILE_DIR', '') or '').strip()
         if not raw_profile_dir:
             raise XHSBrowserSearchServiceError('未配置 XHS_BROWSER_PROFILE_DIR，无法复用服务器上的持久化登录态')
@@ -547,6 +613,7 @@ class XHSBrowserSearchService:
         profile_dir.mkdir(parents=True, exist_ok=True)
         return XHSBrowserSearchRuntime(
             profile_dir=profile_dir.resolve(),
+            executable_path=executable_path,
             base_url=str(getattr(settings, 'XHS_BROWSER_BASE_URL', 'https://www.rednote.com') or 'https://www.rednote.com').strip().rstrip('/'),
             headless=bool(getattr(settings, 'XHS_BROWSER_HEADLESS', False)),
             proxy_url=str(getattr(settings, 'XHS_BROWSER_PROXY_URL', '') or '').strip(),
@@ -558,6 +625,30 @@ class XHSBrowserSearchService:
         )
 
     @classmethod
+    def _resolve_browser_executable(cls) -> str:
+        candidates: list[str] = []
+        if sys.platform == 'darwin':
+            candidates.extend(
+                [
+                    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+                    str(Path.home() / 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
+                ]
+            )
+        candidates.extend(
+            [
+                shutil.which('google-chrome') or '',
+                shutil.which('google-chrome-stable') or '',
+                shutil.which('chromium') or '',
+                shutil.which('chromium-browser') or '',
+            ]
+        )
+        for candidate in candidates:
+            text = str(candidate or '').strip()
+            if text and Path(text).exists():
+                return text
+        raise XHSBrowserSearchServiceError('未找到可用浏览器，请先安装 Google Chrome 或 Chromium')
+
+    @classmethod
     def _proxy_config(cls, proxy_url: str) -> Optional[dict[str, str]]:
         text = str(proxy_url or '').strip()
         if not text:
@@ -566,7 +657,11 @@ class XHSBrowserSearchService:
         parsed = urlparse(normalized)
         if not parsed.scheme or not parsed.hostname:
             raise XHSBrowserSearchServiceError('XHS_BROWSER_PROXY_URL 格式无效，示例: http://user:pass@host:port')
-        server = f'{parsed.scheme}://{parsed.hostname}'
+        if parsed.scheme in {'socks5', 'socks5h'} and (parsed.username or parsed.password):
+            bridge = cls._ensure_proxy_bridge(normalized)
+            return {'server': bridge['local_proxy_url']}
+        scheme = 'socks5' if parsed.scheme == 'socks5h' else parsed.scheme
+        server = f'{scheme}://{parsed.hostname}'
         if parsed.port:
             server = f'{server}:{parsed.port}'
         payload = {'server': server}
@@ -575,6 +670,31 @@ class XHSBrowserSearchService:
         if parsed.password:
             payload['password'] = unquote(parsed.password)
         return payload
+
+    @classmethod
+    def _ensure_proxy_bridge(cls, upstream_proxy_url: str, *, local_port: int = 17890) -> dict[str, str]:
+        script = PROJECT_ROOT / 'start-rednote-proxy-bridge.sh'
+        if not script.exists():
+            raise XHSBrowserSearchServiceError(f'未找到浏览器代理桥脚本: {script}')
+        env = {
+            **os.environ,
+            'LOCAL_PORT': str(local_port),
+            'XHS_BROWSER_UPSTREAM_PROXY': upstream_proxy_url,
+            'UPSTREAM_CONNECT_CONCURRENCY': '8',
+        }
+        process = subprocess.run(
+            [str(script)],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            cwd=str(PROJECT_ROOT),
+            env=env,
+        )
+        if process.returncode != 0:
+            raise XHSBrowserSearchServiceError((process.stderr or process.stdout or '浏览器代理桥启动失败').strip())
+        return {
+            'local_proxy_url': f'http://127.0.0.1:{local_port}',
+        }
 
     @classmethod
     def _build_search_url(cls, runtime: XHSBrowserSearchRuntime, keyword: str) -> str:
@@ -722,6 +842,7 @@ class XHSBrowserSearchService:
         sort_type_choice: int,
         note_time: int,
         force_detail: bool,
+        seed_cookie: str = '',
     ) -> dict[str, Any]:
         runtime = cls._runtime()
         cleaned_keywords: list[str] = []
@@ -769,6 +890,7 @@ class XHSBrowserSearchService:
         try:
             context = await playwright.chromium.launch_persistent_context(
                 user_data_dir=str(runtime.profile_dir),
+                executable_path=runtime.executable_path,
                 headless=runtime.headless,
                 proxy=cls._proxy_config(runtime.proxy_url),
                 locale='zh-CN',
@@ -788,6 +910,7 @@ Object.defineProperty(navigator, 'webdriver', {
 });
 """.strip()
             )
+            seeded = await cls._seed_context_from_cookie(context, seed_cookie)
             page = context.pages[0] if context.pages else await context.new_page()
             page.set_default_timeout(runtime.nav_timeout_ms)
 
@@ -867,6 +990,7 @@ Object.defineProperty(navigator, 'webdriver', {
                     'strategy': 'browser',
                     'profile_dir': str(runtime.profile_dir),
                     'headless': runtime.headless,
+                    'seeded_from_cookie': seeded,
                     'proxy_configured': bool(runtime.proxy_url),
                     'proxy_preview': cls._mask_proxy(runtime.proxy_url),
                 },

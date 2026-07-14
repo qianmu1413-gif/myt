@@ -1,0 +1,205 @@
+serverAddr = "43.155.218.15"
+serverPort = 7000
+
+transport.tls.enable = true
+
+auth.method = "token"
+auth.token = "replace-with-your-frp-token"
+
+# 固定入口：统一都走公网 43.155.218.15
+
+[[proxies]]
+name = "myt-ssh-6000"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 6000
+
+[[proxies]]
+name = "myt-host-8000"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8000
+remotePort = 8000
+
+[[proxies]]
+name = "myt-host-8003"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8003
+remotePort = 8003
+
+[[proxies]]
+name = "myt-host-81"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 81
+remotePort = 81
+
+[[proxies]]
+name = "myt-host-83"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 83
+remotePort = 83
+
+[[proxies]]
+name = "myt-host-84"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 84
+remotePort = 84
+
+[[proxies]]
+name = "myt-host-7678"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 7678
+remotePort = 7678
+
+[[proxies]]
+name = "myt-device-30001"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30001
+remotePort = 30001
+
+[[proxies]]
+name = "myt-device-30003"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30003
+remotePort = 30003
+
+[[proxies]]
+name = "myt-device-30004"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 30004
+remotePort = 30004
+
+[[proxies]]
+name = "myt-device-30101"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30101
+remotePort = 30101
+
+[[proxies]]
+name = "myt-device-30103"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30103
+remotePort = 30103
+
+[[proxies]]
+name = "myt-device-30104"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 30104
+remotePort = 30104
+
+[[proxies]]
+name = "myt-device-30201"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30201
+remotePort = 30201
+
+[[proxies]]
+name = "myt-device-30203"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30203
+remotePort = 30203
+
+[[proxies]]
+name = "myt-device-30204"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 30204
+remotePort = 30204
+
+[[proxies]]
+name = "myt-device-30301"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30301
+remotePort = 30301
+
+[[proxies]]
+name = "myt-device-30303"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30303
+remotePort = 30303
+
+[[proxies]]
+name = "myt-device-30304"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 30304
+remotePort = 30304
+
+[[proxies]]
+name = "myt-device-30401"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30401
+remotePort = 30401
+
+[[proxies]]
+name = "myt-device-30403"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30403
+remotePort = 30403
+
+[[proxies]]
+name = "myt-device-30404"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 30404
+remotePort = 30404
+
+[[proxies]]
+name = "myt-device-30501"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30501
+remotePort = 30501
+
+[[proxies]]
+name = "myt-device-30503"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30503
+remotePort = 30503
+
+[[proxies]]
+name = "myt-device-30504"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 30504
+remotePort = 30504
+
+[[proxies]]
+name = "myt-device-30601"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30601
+remotePort = 30601
+
+[[proxies]]
+name = "myt-device-30603"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 30603
+remotePort = 30603
+
+[[proxies]]
+name = "myt-device-30604"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 30604
+remotePort = 30604

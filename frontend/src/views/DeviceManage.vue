@@ -144,7 +144,7 @@
           <template #default="{ row }">
             <div class="main-cell">
               <div class="main-name">
-                <span>{{ row.device_name }}</span>
+                <span>{{ formatBusinessDisplayNameOrFallback(row.device_name, '未命名云机') }}</span>
                 <el-tag
                   v-if="row.dedicated_xhs_cloud?.isDedicated"
                   size="small"
@@ -185,7 +185,7 @@
         <el-table-column label="当前账号" min-width="180">
           <template #default="{ row }">
             <div class="stack-cell">
-              <strong>{{ row.current_account_name || '--' }}</strong>
+              <strong>{{ formatBusinessDisplayNameOrFallback(row.current_account_name || row.current_account_uid || '', '未绑定账号') }}</strong>
               <span>{{ row.current_account_uid || '未绑定' }}</span>
             </div>
           </template>
@@ -315,7 +315,7 @@
       </template>
     </el-dialog>
 
-    <el-drawer v-model="detailVisible" size="460px" :title="currentDevice?.device_name || '设备详情'">
+    <el-drawer v-model="detailVisible" size="460px" :title="formatBusinessDisplayNameOrFallback(currentDevice?.device_name || '', '设备详情')">
       <template v-if="currentDevice">
         <div class="detail-stack">
           <el-descriptions :column="1" border>
@@ -331,7 +331,7 @@
             <el-descriptions-item label="地区">{{ currentDevice.proxy_region || '--' }}</el-descriptions-item>
             <el-descriptions-item label="接码手机号">{{ currentDevice.sim_phone || '--' }}</el-descriptions-item>
             <el-descriptions-item label="绑定账号">
-              {{ currentDevice.current_account_name || '--' }} / {{ currentDevice.current_account_uid || '--' }}
+              {{ formatBusinessDisplayNameOrFallback(currentDevice.current_account_name || currentDevice.current_account_uid || '', '--') }} / {{ currentDevice.current_account_uid || '--' }}
             </el-descriptions-item>
             <el-descriptions-item label="当前任务">{{ currentDevice.current_task_name || '--' }}</el-descriptions-item>
             <el-descriptions-item label="任务状态">{{ currentDevice.current_task_status || '--' }}</el-descriptions-item>
@@ -356,14 +356,14 @@
 
     <el-dialog
       v-model="profileDialogVisible"
-      :title="profileTargetDevice ? `修改资料 · ${profileTargetDevice.device_name}` : '修改账号资料'"
+      :title="profileTargetDevice ? `修改资料 · ${formatBusinessDisplayNameOrFallback(profileTargetDevice.device_name || '', '未命名云机')}` : '修改账号资料'"
       width="560px"
       destroy-on-close
     >
       <el-form label-width="100px">
         <el-form-item label="目标设备">
           <div class="stack-cell">
-            <strong>{{ profileTargetDevice?.device_name || '--' }}</strong>
+            <strong>{{ formatBusinessDisplayNameOrFallback(profileTargetDevice?.device_name || '', '--') }}</strong>
             <span>{{ profileTargetDevice?.ip_address || '--' }} : {{ profileTargetDevice?.port || '--' }}</span>
           </div>
         </el-form-item>
@@ -409,7 +409,7 @@
         <el-form-item label="已选设备">
           <div class="stack-cell">
             <strong>{{ selectedRows.length }} 台</strong>
-            <span>{{ selectedRows.slice(0, 4).map(item => item.device_name).join('、') }}<template v-if="selectedRows.length > 4"> 等</template></span>
+            <span>{{ selectedRows.slice(0, 4).map(item => formatBusinessDisplayNameOrFallback(item.device_name, '未命名云机')).join('、') }}<template v-if="selectedRows.length > 4"> 等</template></span>
           </div>
         </el-form-item>
         <el-form-item label="昵称模式">
@@ -511,6 +511,7 @@ import {
   emitAccountsRefreshEvent,
   fetchDeviceInventory,
   createXhsAppBackupJob,
+  formatBusinessDisplayNameOrFallback,
   formatDateTime,
   getDeviceStatusMeta,
   recognizeDeviceInstances,
@@ -747,7 +748,7 @@ const handleSubmit = async () => {
 
 const handleDelete = async (row) => {
   try {
-    await ElMessageBox.confirm(`确认删除设备“${row.device_name}”吗？`, '删除设备', {
+    await ElMessageBox.confirm(`确认删除设备“${formatBusinessDisplayNameOrFallback(row.device_name, '未命名云机')}”吗？`, '删除设备', {
       type: 'warning'
     })
     await axios.delete(`/api/v1/devices/${row.id}`)
@@ -765,9 +766,9 @@ const handleTestConnection = async (row) => {
   try {
     const response = await axios.post(`/api/v1/devices/${row.id}/test-connection`)
     if (response.data.connected) {
-      ElMessage.success(`${row.device_name} 连接成功`)
+      ElMessage.success(`${formatBusinessDisplayNameOrFallback(row.device_name, '该设备')} 连接成功`)
     } else {
-      ElMessage.error(`${row.device_name} 连接失败`)
+      ElMessage.error(`${formatBusinessDisplayNameOrFallback(row.device_name, '该设备')} 连接失败`)
     }
     await loadDevices()
   } catch (error) {

@@ -134,6 +134,10 @@ export const parsePublishCombinedText = (value) => {
     bodyLines.push(contentLine)
   }
 
+  while (title && bodyLines.length && bodyLines[0].trim() === title) {
+    bodyLines.shift()
+  }
+
   return {
     title,
     body: bodyLines.join('\n'),

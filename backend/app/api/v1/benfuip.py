@@ -13,6 +13,7 @@ from app.services.benfuip_api import (
     BenFuIPConfigError,
     build_benfuip_client_from_settings,
     load_benfuip_line_health,
+    refresh_benfu_city_catalog,
 )
 
 router = APIRouter()
@@ -48,6 +49,10 @@ class SetRemarkRequest(_BenFuBaseRequest):
 
 class UnbindRequest(_BenFuBaseRequest):
     ipid: str = Field(..., description="线路 ipid")
+
+
+class CityCatalogRequest(_BenFuBaseRequest):
+    proxy_type: Optional[str] = Field(default=None, description="代理类型")
 
 
 def _build_client(request: _BenFuBaseRequest) -> BenFuIPClient:
@@ -161,3 +166,22 @@ def unbind(request: UnbindRequest):
         _raise_http(exc)
     finally:
         client.close()
+
+
+@router.post("/city-catalog/refresh")
+def refresh_city_catalog(request: CityCatalogRequest):
+    try:
+        result = refresh_benfu_city_catalog(
+            api_base_url=str(
+                request.api_base_url
+                or settings.BENFUIP_API_BASE_URL
+                or "https://api.benfuip.com"
+            ),
+            userid=str(request.userid or settings.BENFUIP_USERID or ""),
+            apikey=str(request.apikey or settings.BENFUIP_API_KEY or ""),
+            proxy_type=str(request.proxy_type or settings.BENFUIP_PROXY_TYPE or "socks5"),
+            timeout_seconds=float(request.timeout_seconds or settings.BENFUIP_TIMEOUT_SECONDS or 30.0),
+        )
+        return result
+    except Exception as exc:  # noqa: BLE001
+        _raise_http(exc)

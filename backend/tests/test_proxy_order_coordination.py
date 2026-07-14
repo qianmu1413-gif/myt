@@ -29,7 +29,7 @@ from app.services.proxy_order_lease_service import (  # noqa: E402
     ProxyOrderLeaseService,
 )
 from app.services.xhs_registration_pipeline import XHSRegistrationPipeline  # noqa: E402
-from xhs_batch_scheduler import XHSBatchScheduler  # noqa: E402
+from xhs_batch_scheduler import XHSBatchScheduler, _drop_or_raise_conflicted_order_slots  # noqa: E402
 
 
 class ProxyOrderCoordinationTests(unittest.IsolatedAsyncioTestCase):
@@ -156,3 +156,26 @@ class ProxyOrderCoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(snapshot)
         self.assertEqual(snapshot.state, "leased")
         self.assertIn("其他计划", snapshot.last_error)
+
+    async def test_scheduler_preflight_drops_duplicate_order_slots_for_auto_run(self):
+        config = {
+            "slot_bindings": [
+                {"slot": 1, "order_id": 1001, "device_name": "slot-1"},
+                {"slot": 2, "order_id": 1002, "device_name": "slot-2"},
+                {"slot": 3, "order_id": 1002, "device_name": "slot-3"},
+            ]
+        }
+        with mock.patch("xhs_batch_scheduler.collect_register_slot_bindings", return_value=[]):
+            _drop_or_raise_conflicted_order_slots(config, explicit_slots=False)
+        self.assertEqual([item["slot"] for item in config["slot_bindings"]], [1])
+
+    async def test_scheduler_preflight_blocks_explicit_duplicate_order_slots(self):
+        config = {
+            "slot_bindings": [
+                {"slot": 2, "order_id": 1002, "device_name": "slot-2"},
+                {"slot": 3, "order_id": 1002, "device_name": "slot-3"},
+            ]
+        }
+        with mock.patch("xhs_batch_scheduler.collect_register_slot_bindings", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "IP订单 1002"):
+                _drop_or_raise_conflicted_order_slots(config, explicit_slots=True)

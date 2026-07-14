@@ -1,0 +1,21 @@
+serverAddr = "your-public-server-ip"
+serverPort = 7000
+
+transport.tls.enable = true
+
+auth.method = "token"
+auth.token = "replace-with-the-same-token-as-frps"
+
+loginFailExit = false
+
+log.to = "./run-logs/public-relay/frpc.log"
+log.level = "info"
+log.maxDays = 7
+
+[[proxies]]
+name = "moyunteng-web"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 18000
+remotePort = 18080
+

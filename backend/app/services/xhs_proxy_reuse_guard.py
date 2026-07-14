@@ -172,7 +172,6 @@ class XHSProxyReuseGuard:
                 )
                 proxy_ips: List[str] = []
                 cls._append_proxy_ip(proxy_ips, (proxy or {}).get('ip'))
-                cls._append_proxy_ip(proxy_ips, (proxy or {}).get('previous_proxy_ip'))
                 if not proxy_ips:
                     continue
                 target = payload.get('target') or {}

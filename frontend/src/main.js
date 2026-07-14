@@ -10,6 +10,8 @@ import './styles/redesign-v2.css'
 import './styles/app-rebuild.css'
 import './styles/reference-frame.css'
 import './styles/operable-ui.css'
+import './styles/theme-refresh.css'
+import './styles/figma-redesign.css'
 
 const showDebugDetails = import.meta.env.DEV
 

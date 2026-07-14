@@ -1,0 +1,29 @@
+FROM local/myt-a14-dataonly:m2-20260711 AS base
+
+FROM base
+
+COPY --from=base /init /init.redroid
+COPY build/myt-a14-dataonly-entrypoint /usr/local/bin/myt-a14-dataonly-entrypoint
+RUN ["/usr/local/bin/myt-a14-dataonly-entrypoint", "--install-init-wrapper"]
+
+LABEL d="20260712" \
+      m="Q14" \
+      v="3" \
+      com.moyunteng.build-class="compatibility-probe" \
+      com.moyunteng.lifecycle-profile="v3-data-only-probe" \
+      com.moyunteng.network-profile="ethernet-data-only" \
+      com.moyunteng.ril="unsupported" \
+      com.moyunteng.xhs="not-installed" \
+      org.opencontainers.image.title="Moyunteng Android 14 V3 data-only lifecycle probe" \
+      org.opencontainers.image.description="V3 lifecycle compatibility only; Ethernet data-only; no RIL/GNSS/device mutation"
+
+EXPOSE 5555 9082
+
+ENV MYT_ANDROID_INIT=/init.redroid \
+    MYT_ANDROID_INIT_FIXED_ARGS="qemu=1 androidboot.hardware=redroid androidboot.redroid_net_ndns=2 androidboot.redroid_net_dns1=223.5.5.5 androidboot.redroid_net_dns2=119.29.29.29"
+
+# /android forces the runtime entrypoint to /init. The shell-free build step
+# replaces only the /init symlink itself, leaving /system/bin/init untouched so
+# Android's selinux_setup and second_stage re-exec path stays native.
+ENTRYPOINT ["/init"]
+CMD ["ro.setupwizard.mode=DISABLED"]

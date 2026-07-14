@@ -72,7 +72,8 @@ _COUNTRY_LABELS = {
     'morocco': '摩洛哥',
 }
 
-_COUNTRY_PRIORITY = ['unitedstates', 'australia', 'netherlands', 'england', 'portugal', 'france', 'morocco']
+_COUNTRY_PRIORITY = ['netherlands', 'england', 'australia', 'portugal', 'france', 'morocco', 'unitedstates']
+_GRIZZLY_CATALOG_COUNTRIES = ['netherlands', 'england', 'australia', 'portugal', 'france', 'morocco', 'unitedstates']
 _FIVESIM_COUNTRY_ALIASES = {
     'unitedstates': ['usa', 'unitedstates'],
     'australia': ['australia'],
@@ -104,6 +105,7 @@ _FIVESIM_XHS_FALLBACK_ITEMS: List[Dict[str, Any]] = [
             }
         ],
     },
+    {'country': 'netherlands', 'country_label': '荷兰', 'country_slug': 'netherlands', 'best_operator': 'any', 'best_operator_label': '自动匹配', 'price': None, 'count': None, 'rate': None, 'operators': []},
     {'country': 'england', 'country_label': '英国', 'country_slug': 'england', 'best_operator': 'any', 'best_operator_label': '自动匹配', 'price': None, 'count': None, 'rate': None, 'operators': []},
     {'country': 'australia', 'country_label': '澳大利亚', 'country_slug': 'australia', 'best_operator': 'any', 'best_operator_label': '自动匹配', 'price': None, 'count': None, 'rate': None, 'operators': []},
     {'country': 'portugal', 'country_label': '葡萄牙', 'country_slug': 'portugal', 'best_operator': 'any', 'best_operator_label': '自动匹配', 'price': None, 'count': None, 'rate': None, 'operators': []},
@@ -153,7 +155,7 @@ def normalize_xhs_sms_country(value: Optional[str], provider: Optional[str] = No
     if normalized_provider == SMS_PROVIDER_FIVESIM:
         default_country = os.environ.get('FIVESIM_COUNTRY') or 'england'
     else:
-        default_country = os.environ.get('GRIZZLYSMS_COUNTRY') or 'portugal'
+        default_country = os.environ.get('GRIZZLYSMS_COUNTRY') or 'netherlands'
 
     key = str(value or default_country).strip().lower().replace(' ', '').replace('_', '').replace('-', '')
     alias_value = _COUNTRY_ALIASES.get(key)
@@ -161,7 +163,7 @@ def normalize_xhs_sms_country(value: Optional[str], provider: Optional[str] = No
         return alias_value
     if normalized_provider == SMS_PROVIDER_FIVESIM and key:
         return key
-    return _COUNTRY_ALIASES.get(default_country, 'portugal')
+    return _COUNTRY_ALIASES.get(default_country, 'netherlands')
 
 
 def sms_country_label(value: Optional[str]) -> str:
@@ -201,9 +203,6 @@ def resolve_xhs_sms_country_candidates(
         normalized = normalize_xhs_sms_country(item, provider)
         if normalized not in values:
             values.append(normalized)
-    for item in _COUNTRY_PRIORITY:
-        if item not in values:
-            values.append(item)
     return values
 
 
@@ -268,7 +267,7 @@ def get_default_sms_catalog(provider: str) -> Dict[str, Any]:
                 'rate': None,
                 'operators': [],
             }
-            for country in ['portugal', 'australia', 'england', 'france', 'morocco']
+            for country in _GRIZZLY_CATALOG_COUNTRIES
         ],
     }
 

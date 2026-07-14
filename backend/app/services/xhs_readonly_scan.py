@@ -29,6 +29,7 @@ MAX_DATABASE_FILES_PER_SYNC = 4
 MAX_MMKV_FILES_PER_SYNC = 8
 CACHE_MANIFEST_VERSION = 1
 DB_PASSWORDS_FILENAME = "database_passwords.json"
+DEFAULT_DATABASE_COMPANION_SUFFIXES = ("-wal", "-shm")
 MAX_EXTERNAL_TEXT_FILES_PER_SYNC = 24
 MAX_EXTERNAL_TEXT_BYTES = 5_000_000
 MAX_ZIP_TEXT_ENTRY_BYTES = 2_000_000
@@ -207,7 +208,7 @@ class XHSReadonlyScanService:
     @staticmethod
     def is_numeric_owner_uid(value: Any) -> bool:
         text = str(value or "").strip()
-        return text.isdigit() and 5 <= len(text) <= 20
+        return text.isdigit() and 8 <= len(text) <= 20
 
     @staticmethod
     def is_xhs_avatar_reference(value: Any) -> bool:
@@ -749,6 +750,76 @@ class XHSReadonlyScanService:
         return files
 
     @classmethod
+    def normalize_database_name_filter(cls, database_name_filter: Optional[Iterable[str]] = None) -> tuple[str, ...]:
+        if not database_name_filter:
+            return ()
+        names: list[str] = []
+        seen: set[str] = set()
+        for item in database_name_filter:
+            name = Path(str(item or "").strip()).name
+            if not name or name.lower() in seen:
+                continue
+            seen.add(name.lower())
+            names.append(name)
+        return tuple(names)
+
+    @classmethod
+    def normalize_database_companion_suffixes(cls, companion_suffixes: Optional[Iterable[str]] = None) -> tuple[str, ...]:
+        if companion_suffixes is None:
+            return DEFAULT_DATABASE_COMPANION_SUFFIXES
+        suffixes: list[str] = []
+        seen: set[str] = set()
+        for item in companion_suffixes:
+            suffix = str(item or "").strip().lower()
+            if not suffix:
+                continue
+            if not suffix.startswith("-"):
+                suffix = f"-{suffix}"
+            if suffix in seen:
+                continue
+            seen.add(suffix)
+            suffixes.append(suffix)
+        return tuple(suffixes)
+
+    @classmethod
+    def list_named_database_files_with_stats(
+        cls,
+        client: Any,
+        data_root: str,
+        database_names: Iterable[str],
+        companion_suffixes: Optional[Iterable[str]] = None,
+    ) -> list[RemoteFileInfo]:
+        names = cls.normalize_database_name_filter(database_names)
+        if not names:
+            return []
+        normalized_suffixes = cls.normalize_database_companion_suffixes(companion_suffixes)
+        databases_dir = f"{data_root}/databases"
+        remote_paths: list[str] = []
+        for name in names:
+            remote_paths.append(f"{databases_dir}/{name}")
+            remote_paths.extend(f"{databases_dir}/{name}{suffix}" for suffix in normalized_suffixes)
+        command = (
+            "for f in "
+            + " ".join(cls.quote(path) for path in remote_paths)
+            + "; do [ -f \"$f\" ] && stat -c '%n|%s|%Y' \"$f\" 2>/dev/null || true; done"
+        )
+        try:
+            output = cls.run_adb_shell(client, command)
+        except Exception:
+            return []
+        files: list[RemoteFileInfo] = []
+        for line in output.splitlines():
+            cleaned = line.strip()
+            if not cleaned or "|" not in cleaned:
+                continue
+            try:
+                remote_path, size, mtime = cleaned.split("|", 2)
+                files.append(RemoteFileInfo(remote_path=remote_path.strip(), size=cls.parse_int(size, 0), mtime=cls.parse_int(mtime, 0)))
+            except Exception:
+                continue
+        return files
+
+    @classmethod
     def score_remote_file(cls, file_info: RemoteFileInfo, hints: tuple[str, ...]) -> tuple[int, int, int, str]:
         name = file_info.name.lower()
         score = 0
@@ -759,6 +830,10 @@ class XHSReadonlyScanService:
             score += 4
         if name.endswith(".xml"):
             score += 2
+        if name.endswith(".xml.bak"):
+            score -= 3
+        elif name.endswith(".bak"):
+            score -= 5
         if name.endswith(("-wal", "-shm")):
             score -= 20
         return (score, file_info.mtime, file_info.size, name)
@@ -806,11 +881,26 @@ class XHSReadonlyScanService:
         return cls.select_remote_files(all_files, hints=MMKV_NAME_HINTS, limit=MAX_MMKV_FILES_PER_SYNC)
 
     @classmethod
-    def discover_database_files(cls, client: Any, data_root: str) -> tuple[list[RemoteFileInfo], dict[str, RemoteFileInfo]]:
+    def discover_database_files(
+        cls,
+        client: Any,
+        data_root: str,
+        database_name_filter: Optional[Iterable[str]] = None,
+        database_companion_suffixes: Optional[Iterable[str]] = None,
+    ) -> tuple[list[RemoteFileInfo], dict[str, RemoteFileInfo]]:
         databases_dir = f"{data_root}/databases"
-        all_files = cls.list_remote_files_with_stats(client, databases_dir)
+        filtered_names = cls.normalize_database_name_filter(database_name_filter)
+        companion_suffixes = cls.normalize_database_companion_suffixes(database_companion_suffixes)
+        all_files = (
+            cls.list_named_database_files_with_stats(client, data_root, filtered_names, companion_suffixes=companion_suffixes)
+            if filtered_names
+            else cls.list_remote_files_with_stats(client, databases_dir)
+        )
         main_files = cls.select_remote_files(all_files, hints=DATABASE_NAME_HINTS, limit=MAX_DATABASE_FILES_PER_SYNC)
-        companions = {item.remote_path: item for item in all_files if item.name.lower().endswith(("-wal", "-shm"))}
+        if filtered_names:
+            allowed_names = {name.lower() for name in filtered_names}
+            main_files = [item for item in main_files if item.name.lower() in allowed_names]
+        companions = {item.remote_path: item for item in all_files if companion_suffixes and item.name.lower().endswith(companion_suffixes)}
         return main_files, companions
 
     @classmethod
@@ -1083,11 +1173,19 @@ class XHSReadonlyScanService:
         data_root: str,
         remote_export_dir: str,
         manifest: dict[str, Any],
+        database_name_filter: Optional[Iterable[str]] = None,
+        database_companion_suffixes: Optional[Iterable[str]] = None,
     ) -> tuple[list[Path], dict[str, int]]:
         local_paths: list[Path] = []
         stats = {"selected": 0, "downloaded": 0, "reused": 0}
         local_dir = cls.device_cache_dir(device_id, "databases")
-        main_files, companions = cls.discover_database_files(client, data_root)
+        companion_suffixes = cls.normalize_database_companion_suffixes(database_companion_suffixes)
+        main_files, companions = cls.discover_database_files(
+            client,
+            data_root,
+            database_name_filter=database_name_filter,
+            database_companion_suffixes=companion_suffixes,
+        )
         for file_info in main_files:
             stats["selected"] += 1
             main_artifact = cls.download_or_reuse_remote_file(client, device_id=device_id, file_info=file_info, local_dir=local_dir, remote_export_dir=remote_export_dir, manifest=manifest)
@@ -1095,7 +1193,14 @@ class XHSReadonlyScanService:
                 continue
             local_paths.append(main_artifact.local_path)
             stats["reused" if main_artifact.reused else "downloaded"] += 1
-            for suffix in ("-wal", "-shm"):
+            for stale_suffix in set(DEFAULT_DATABASE_COMPANION_SUFFIXES) - set(companion_suffixes):
+                stale_local = local_dir / f"{file_info.name}{stale_suffix}"
+                if stale_local.exists():
+                    try:
+                        stale_local.unlink()
+                    except Exception:
+                        pass
+            for suffix in companion_suffixes:
                 companion_info = companions.get(f"{file_info.remote_path}{suffix}")
                 if not companion_info:
                     stale_local = local_dir / f"{file_info.name}{suffix}"
@@ -1415,6 +1520,8 @@ class XHSReadonlyScanService:
         include_databases: bool = True,
         include_avatars: bool = True,
         prefer_local_avatar: bool = False,
+        database_name_filter: Optional[Iterable[str]] = None,
+        database_companion_suffixes: Optional[Iterable[str]] = None,
     ) -> XHSReadonlyScanResult:
         owner_profile = dict(initial_owner_profile or {})
         owner_profile.setdefault("owner_name", None)
@@ -1438,8 +1545,9 @@ class XHSReadonlyScanService:
             "avatar_candidates": {"selected": 0, "downloaded": 0, "reused": 0},
         }
 
-        external_root = cls.resolve_external_data_root(client)
+        external_root: Optional[str] = None
         if include_external_text or include_avatars:
+            external_root = cls.resolve_external_data_root(client)
             if not external_root:
                 warnings.append("未找到小红书外置数据目录")
             else:
@@ -1455,8 +1563,8 @@ class XHSReadonlyScanService:
                     local_files.extend(external_files)
                     owner_profile = cls.merge_owner_profile(owner_profile, cls.extract_owner_profile_from_texts(external_texts))
 
-        data_root = cls.resolve_data_root(client)
         if include_prefs or include_mmkv or include_databases:
+            data_root = cls.resolve_data_root(client)
             if not data_root:
                 warnings.append("未找到可直接读取的小红书应用私有目录，已仅使用外置/系统文件")
             else:
@@ -1491,6 +1599,8 @@ class XHSReadonlyScanService:
                         data_root=data_root,
                         remote_export_dir=remote_export_dir,
                         manifest=manifest,
+                        database_name_filter=database_name_filter,
+                        database_companion_suffixes=database_companion_suffixes,
                     )
                     stats["database"] = database_stats
                     local_files.extend(str(path) for path in db_paths)
@@ -1544,6 +1654,8 @@ class XHSReadonlyScanService:
         include_databases: bool = True,
         include_avatars: bool = True,
         prefer_local_avatar: bool = False,
+        database_name_filter: Optional[Iterable[str]] = None,
+        database_companion_suffixes: Optional[Iterable[str]] = None,
     ) -> XHSReadonlyScanResult:
         owner_profile = dict(initial_owner_profile or {})
         owner_profile.setdefault("owner_name", None)
@@ -1622,7 +1734,13 @@ class XHSReadonlyScanService:
             database_passwords.update(cls.extract_database_passwords_from_texts(mmkv_texts))
 
         if include_databases:
-            db_files = existing_files("databases")
+            allowed_names = {name.lower() for name in cls.normalize_database_name_filter(database_name_filter)}
+            allowed_suffixes = cls.normalize_database_companion_suffixes(database_companion_suffixes)
+            db_files = [
+                path
+                for path in existing_files("databases")
+                if not allowed_names or path.name.lower() in allowed_names or any(path.name.lower() == f"{name}{suffix}" for name in allowed_names for suffix in allowed_suffixes)
+            ]
             stats["database"]["selected"] = len(db_files)
             stats["database"]["reused"] = len(db_files)
             db_paths.extend(path for path in db_files if path.exists())

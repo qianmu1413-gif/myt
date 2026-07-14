@@ -19,6 +19,10 @@ class GrizzlySMSClient:
         "nl": "48",
         "portugal": "117",
         "pt": "117",
+        "france": "78",
+        "fr": "78",
+        "morocco": "37",
+        "ma": "37",
         "england": "16",
         "unitedkingdom": "16",
         "uk": "16",
@@ -42,6 +46,8 @@ class GrizzlySMSClient:
         self.api_key = api_key
         self.base_url = base_url
         self.session = requests.Session()
+        # 接码平台请求必须直连；避免继承电脑侧 HTTP(S)_PROXY，导致查询/取消订单被代理干扰。
+        self.session.trust_env = False
         self._ready_orders = set()
 
     def _reset_session(self) -> None:
@@ -50,6 +56,7 @@ class GrizzlySMSClient:
         except Exception:
             pass
         self.session = requests.Session()
+        self.session.trust_env = False
 
     def _request_text(self, params: Dict[str, Any]) -> Optional[str]:
         payload = dict(params)
