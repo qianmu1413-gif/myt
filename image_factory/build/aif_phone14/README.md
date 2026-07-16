@@ -59,6 +59,30 @@ builder gate, pins the manifest commit, and has no push trigger. A successful
 run produces a test-key bring-up OCI only; it never promotes G7 or a production
 candidate.
 
+### Confirmed CNB bring-up result
+
+The pinned `aif_phone14-user` build completed on CNB build
+`cnb-mh8-1jtltbn68`. Exact outputs were repackaged under partition contract v2
+by `cnb-eh8-1jtm272rt`; registry readback confirmed this immutable identity:
+
+```text
+docker.cnb.cool/myt.vbb/xiaohongshu/aif-phone14-a14-r28@sha256:853bfeb9aa35a844687d0e9ff188b07a17cbcb7efd08f224720658e411a2ba38
+```
+
+Status: `Passed / Confirmed` for source build, packaging and OCI readback.
+Runtime boot, G7-G15 and M5/M6 remain `NotRun / Unknown`.
+
+The pinned upstream board sets `BOARD_INCLUDE_DTB_IN_BOOTIMG := true`, so DTB
+is embedded in `boot.img` and a separate `dtbo.img` is not applicable.
+`metadata.img` is created per instance by Cuttlefish
+`assemble_cvd/InitializeMetadataImage`; it is not a static factory output. The
+contract records both facts explicitly and never creates placeholder images.
+
+`.cnb/aif_artifact_audit.yml` provides a read-only, digest-bound manifest audit.
+`.cnb/aif_artifact_repack.yml` can repackage exact existing compiled outputs
+only when the source manifest and source OCI digest match. Neither lane compiles
+Android or launches an instance.
+
 ## Stage and build
 
 ```bash
