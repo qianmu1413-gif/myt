@@ -38,6 +38,19 @@
             root="/aif/aosp/android-platform-14.0.0_r28"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             mkdir -p "${root}" "${evidence}"
+            if [ -n "${AIF_CACHE_SOURCE_BUILD_ID:-}" ]; then
+              source_evidence="/aif/evidence/${AIF_CACHE_SOURCE_BUILD_ID}"
+              test -s "${source_evidence}/repo_manifest.xml"
+              test -f "${root}/build/envsetup.sh"
+              test -f "${root}/device/google/cuttlefish/vsoc_arm64_only/phone/aosp_cf.mk"
+              cd "${root}"
+              test "$(git -C .repo/manifests rev-parse HEAD)" = \
+                "a10f56156f409354ab0d77722017c9ff856227a5"
+              repo manifest -r -o "${evidence}/repo_manifest.xml"
+              cmp "${source_evidence}/repo_manifest.xml" "${evidence}/repo_manifest.xml"
+              echo "AIF_SOURCE_CACHE_REUSED ${AIF_CACHE_SOURCE_BUILD_ID}"
+              exit 0
+            fi
             git config --global user.name "AIF CNB Builder"
             git config --global user.email "aif-builder@invalid.example"
             git config --global color.ui false
@@ -115,6 +128,7 @@
                 "factory_commit": os.environ["CNB_COMMIT"],
                 "build_id": os.environ["CNB_BUILD_ID"],
                 "build_number": os.environ["BUILD_NUMBER"],
+                "source_cache_build_id": os.environ.get("AIF_CACHE_SOURCE_BUILD_ID"),
                 "builder_image": os.environ.get("CNB_PIPELINE_DOCKER_IMAGE"),
                 "builder": {"system": platform.system(), "machine": platform.machine()},
                 "clean_build": False,

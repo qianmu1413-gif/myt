@@ -9,8 +9,8 @@
     },
     {
       "path": ".cnb/aif_build.yml",
-      "size": 8580,
-      "sha256": "7e12615bd9cae0e1f03216f9a4f145500f1c38c4b153cfc74d6112a955f25541"
+      "size": 9420,
+      "sha256": "26f9d66fab0db0820acb550847f5d30014577d22020f1062a486d15d02c52084"
     },
     {
       "path": ".cnb/web_trigger.yml",
