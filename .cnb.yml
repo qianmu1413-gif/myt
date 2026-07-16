@@ -40,3 +40,45 @@
               --output "${report}" || status=$?
             sha256sum "${report}"
             exit "${status}"
+
+  api_trigger_aif_builder_preflight:
+    - name: AIF Phone 14 - CNB amd64 builder resource gate
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      docker:
+        image: python:3.12-bookworm@sha256:4f1cc04d959e1360fb4e6957e23e5cd96d32a239d996af6d5c7ad29ee55175d0
+      stages:
+        - name: Read-only builder preflight
+          script: |
+            set -eu
+            mkdir -p image_factory/validation/evidence/cnb
+            report="image_factory/validation/evidence/cnb/builder_preflight_${CNB_BUILD_ID}.json"
+            status=0
+            python3 image_factory/build/aif_phone14/cnb_node_preflight.py \
+              --role builder \
+              --storage-path "${CNB_BUILD_WORKSPACE}" \
+              --output "${report}" || status=$?
+            sha256sum "${report}"
+            exit "${status}"
+
+  api_trigger_aif_arm_runtime_preflight:
+    - name: AIF Phone 14 - CNB arm64 KVM resource gate
+      runner:
+        tags: cnb:arch:arm64:v8
+        cpus: 4
+      docker:
+        image: python:3.12-bookworm@sha256:4f1cc04d959e1360fb4e6957e23e5cd96d32a239d996af6d5c7ad29ee55175d0
+      stages:
+        - name: Read-only ARM64 KVM preflight
+          script: |
+            set -eu
+            mkdir -p image_factory/validation/evidence/cnb
+            report="image_factory/validation/evidence/cnb/arm64_runtime_preflight_${CNB_BUILD_ID}.json"
+            status=0
+            python3 image_factory/build/aif_phone14/cnb_node_preflight.py \
+              --role runtime-core \
+              --storage-path "${CNB_BUILD_WORKSPACE}" \
+              --output "${report}" || status=$?
+            sha256sum "${report}"
+            exit "${status}"

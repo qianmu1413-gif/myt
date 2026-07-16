@@ -11,7 +11,10 @@
   },
   "roles": {
     "builder": {
-      "event": "web_trigger_aif_builder_preflight",
+      "events": [
+        "web_trigger_aif_builder_preflight",
+        "api_trigger_aif_builder_preflight"
+      ],
       "os": "Linux",
       "architectures": ["x86_64", "amd64"],
       "minimum_cpu_count": 32,
@@ -20,7 +23,10 @@
       "required_tools": ["bash", "git", "python3"]
     },
     "runtime-core": {
-      "event": "web_trigger_aif_arm_runtime_preflight",
+      "events": [
+        "web_trigger_aif_arm_runtime_preflight",
+        "api_trigger_aif_arm_runtime_preflight"
+      ],
       "os": "Linux",
       "architectures": ["aarch64", "arm64"],
       "minimum_cpu_count": 4,
@@ -30,7 +36,10 @@
       "render_node_required": false
     },
     "runtime-g12": {
-      "event": "web_trigger_aif_arm_runtime_preflight",
+      "events": [
+        "web_trigger_aif_arm_runtime_preflight",
+        "api_trigger_aif_arm_runtime_preflight"
+      ],
       "os": "Linux",
       "architectures": ["aarch64", "arm64"],
       "minimum_cpu_count": 4,
@@ -41,7 +50,8 @@
     }
   },
   "safety": {
-    "manual_web_trigger_only": true,
+    "explicit_trigger_only": true,
+    "automatic_push_disabled": true,
     "aosp_source_sync_allowed": false,
     "instance_creation_allowed": false,
     "artifact_mutation_allowed": false

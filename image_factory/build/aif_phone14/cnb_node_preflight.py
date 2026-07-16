@@ -247,9 +247,9 @@ def evaluate(role: str, facts: Mapping[str, Any], contract: Mapping[str, Any]) -
         ),
         _check(
             "provider.event",
-            environment.get("CNB_EVENT") == rules["event"],
+            environment.get("CNB_EVENT") in rules["events"],
             environment.get("CNB_EVENT"),
-            rules["event"],
+            rules["events"],
         ),
         _check("host.os", facts.get("system") == rules["os"], facts.get("system"), rules["os"]),
         _check(
