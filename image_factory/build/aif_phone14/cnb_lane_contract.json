@@ -13,7 +13,8 @@
     "builder": {
       "events": [
         "web_trigger_aif_builder_preflight",
-        "api_trigger_aif_builder_preflight"
+        "api_trigger_aif_builder_preflight",
+        "api_trigger_aif_aosp_bringup_build"
       ],
       "os": "Linux",
       "architectures": ["x86_64", "amd64"],

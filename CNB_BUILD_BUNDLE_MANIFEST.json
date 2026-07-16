@@ -39,8 +39,8 @@
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_lane_contract.json",
-      "size": 1674,
-      "sha256": "c100199f54f655528f9c40cafcd19d5c0a91d6ce66f1c3d7ec59f8568900c2d1"
+      "size": 1720,
+      "sha256": "f15c74e3c3e37a8ee03bf78b1cde896693eedbf25e0d42a93bc3b4b288838aa8"
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_node_preflight.py",
