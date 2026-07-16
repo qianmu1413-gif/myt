@@ -89,7 +89,8 @@
           timeout: 8h
           script: |
             bash <<'AIF_BUILD'
-            set -euo pipefail
+            # AOSP envsetup/lunch are not compatible with Bash nounset.
+            set -eo pipefail
             root="/aif/aosp/android-platform-14.0.0_r28"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             export OUT_DIR="/aif/out/android-platform-14.0.0_r28"
