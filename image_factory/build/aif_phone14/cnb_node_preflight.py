@@ -280,7 +280,7 @@ def evaluate(role: str, facts: Mapping[str, Any], contract: Mapping[str, Any]) -
             f">= {rules['minimum_free_disk_gib']} GiB free",
         ),
     ]
-    if role == "builder":
+    if role in {"builder", "builder-cache"}:
         for tool in rules["required_tools"]:
             checks.append(
                 _check(
@@ -339,7 +339,11 @@ def evaluate(role: str, facts: Mapping[str, Any], contract: Mapping[str, Any]) -
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--role", choices=("builder", "runtime-core", "runtime-g12"), required=True)
+    parser.add_argument(
+        "--role",
+        choices=("builder", "builder-cache", "runtime-core", "runtime-g12"),
+        required=True,
+    )
     parser.add_argument("--storage-path", type=Path, default=Path.cwd())
     parser.add_argument(
         "--contract", type=Path, default=Path(__file__).with_name("cnb_lane_contract.json")

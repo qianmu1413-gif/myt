@@ -9,8 +9,8 @@
     },
     {
       "path": ".cnb/aif_build.yml",
-      "size": 9420,
-      "sha256": "26f9d66fab0db0820acb550847f5d30014577d22020f1062a486d15d02c52084"
+      "size": 9590,
+      "sha256": "945af704ec7ea6bdb643171054e180b99865d851034c77cd630e65be63f52f86"
     },
     {
       "path": ".cnb/web_trigger.yml",
@@ -39,13 +39,13 @@
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_lane_contract.json",
-      "size": 1720,
-      "sha256": "f15c74e3c3e37a8ee03bf78b1cde896693eedbf25e0d42a93bc3b4b288838aa8"
+      "size": 2034,
+      "sha256": "a6a444fc25f0a7f820ee0ef3b6e99ec66c538de07d9b6961910693077dbd41de"
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_node_preflight.py",
-      "size": 12419,
-      "sha256": "3d329b545ecfadd192e12e603d66ec7adb9e974264ca8cc345a5e4842d0fc4e0"
+      "size": 12486,
+      "sha256": "aa8fa64b8a5422be2c8e47ecb087f1520f89f0f2709a7d6bbec7122b99499d82"
     },
     {
       "path": "image_factory/build/aif_phone14/collect_cnb_build_outputs.py",

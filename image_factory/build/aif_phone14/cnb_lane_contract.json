@@ -23,6 +23,17 @@
       "minimum_free_disk_gib": 400,
       "required_tools": ["bash", "git", "python3"]
     },
+    "builder-cache": {
+      "events": [
+        "api_trigger_aif_aosp_bringup_build"
+      ],
+      "os": "Linux",
+      "architectures": ["x86_64", "amd64"],
+      "minimum_cpu_count": 32,
+      "minimum_ram_gib": 64,
+      "minimum_free_disk_gib": 300,
+      "required_tools": ["bash", "git", "python3"]
+    },
     "runtime-core": {
       "events": [
         "web_trigger_aif_arm_runtime_preflight",

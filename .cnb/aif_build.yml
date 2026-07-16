@@ -24,8 +24,12 @@
             test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             mkdir -p "${evidence}"
+            preflight_role="builder"
+            if [ -n "${AIF_CACHE_SOURCE_BUILD_ID:-}" ]; then
+              preflight_role="builder-cache"
+            fi
             python3 image_factory/build/aif_phone14/cnb_node_preflight.py \
-              --role builder \
+              --role "${preflight_role}" \
               --storage-path /aif \
               --output "${evidence}/builder_preflight.json"
             repo version
