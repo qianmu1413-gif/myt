@@ -1,0 +1,14 @@
+branch:
+  - buttons:
+      - name: AIF amd64 Builder Preflight
+        description: Read-only 32 CPU / 64 GiB / 400 GiB gate; does not sync AOSP.
+        event: web_trigger_aif_builder_preflight
+        groupName: AIF Phone 14 resource discovery
+        permissions:
+          roles: [owner, master, developer]
+      - name: AIF ARM64 KVM Preflight
+        description: Read-only ARM64 /dev/kvm ioctl gate; does not launch an instance.
+        event: web_trigger_aif_arm_runtime_preflight
+        groupName: AIF Phone 14 resource discovery
+        permissions:
+          roles: [owner, master, developer]

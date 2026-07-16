@@ -1,0 +1,40 @@
+{
+  "schema_version": "aif.cnb-preflight-bundle/v1",
+  "bundle_purpose": "CNB resource discovery only",
+  "files": [
+    {
+      "path": ".cnb.yml",
+      "size": 1678,
+      "sha256": "896049a80200566a98da8e07b81597e922b87506d3ee673a7bc72e2ca217380c"
+    },
+    {
+      "path": ".cnb/web_trigger.yml",
+      "size": 605,
+      "sha256": "103bcd4975f55a0cec226d413617ffd54968dabe0b7491afa730edd250b8ed88"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/cnb_lane_contract.json",
+      "size": 1439,
+      "sha256": "0531a4fa8c504dadfed1a8e866943e836ee1f5893f041558f02b8c9e1ff6839a"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/cnb_node_preflight.py",
+      "size": 12417,
+      "sha256": "15df68ca97be8bccdac47af51e192d1770fba923b823660dcf89e794fa50d406"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/validate_cnb_preflight.py",
+      "size": 2291,
+      "sha256": "8fa3b0751f48ac474a41a60ec3aa4230dae207f5613bfa2e909b3f22275e97e5"
+    }
+  ],
+  "safety": {
+    "manual_web_trigger_only": true,
+    "contains_aosp_source": false,
+    "contains_private_keys": false,
+    "contains_device_identifiers": false,
+    "contains_userdata": false,
+    "creates_runtime_instances": false
+  },
+  "assertion_boundary": "This repository bundle cannot build Android or boot a VM; it only measures CNB node resources."
+}

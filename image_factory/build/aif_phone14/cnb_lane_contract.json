@@ -1,0 +1,49 @@
+{
+  "schema_version": "aif.cnb-lane-contract/v1",
+  "contract_id": "aif_phone14_cnb_resource_discovery_v1",
+  "provider": {
+    "name": "CNB",
+    "container_image": "python:3.12-bookworm@sha256:4f1cc04d959e1360fb4e6957e23e5cd96d32a239d996af6d5c7ad29ee55175d0",
+    "required_environment": {
+      "CI": "true",
+      "CNB": "true"
+    }
+  },
+  "roles": {
+    "builder": {
+      "event": "web_trigger_aif_builder_preflight",
+      "os": "Linux",
+      "architectures": ["x86_64", "amd64"],
+      "minimum_cpu_count": 32,
+      "minimum_ram_gib": 64,
+      "minimum_free_disk_gib": 400,
+      "required_tools": ["bash", "git", "python3"]
+    },
+    "runtime-core": {
+      "event": "web_trigger_aif_arm_runtime_preflight",
+      "os": "Linux",
+      "architectures": ["aarch64", "arm64"],
+      "minimum_cpu_count": 4,
+      "minimum_ram_gib": 8,
+      "minimum_free_disk_gib": 60,
+      "kvm_api_version": 12,
+      "render_node_required": false
+    },
+    "runtime-g12": {
+      "event": "web_trigger_aif_arm_runtime_preflight",
+      "os": "Linux",
+      "architectures": ["aarch64", "arm64"],
+      "minimum_cpu_count": 4,
+      "minimum_ram_gib": 8,
+      "minimum_free_disk_gib": 60,
+      "kvm_api_version": 12,
+      "render_node_required": true
+    }
+  },
+  "safety": {
+    "manual_web_trigger_only": true,
+    "aosp_source_sync_allowed": false,
+    "instance_creation_allowed": false,
+    "artifact_mutation_allowed": false
+  }
+}
