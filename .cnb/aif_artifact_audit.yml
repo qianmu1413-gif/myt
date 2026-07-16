@@ -1,0 +1,60 @@
+"**":
+  api_trigger_aif_artifact_audit:
+    - name: AIF Phone 14 - immutable artifact audit
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      docker:
+        image: python:3.12-bookworm@sha256:4f1cc04d959e1360fb4e6957e23e5cd96d32a239d996af6d5c7ad29ee55175d0
+        volumes:
+          - aif-phone14-r28:/aif:read-only
+      stages:
+        - name: Audit exact build output without mutation
+          timeout: 5m
+          script: |
+            set -eu
+            test "${AIF_ARTIFACT_AUDIT_AUTHORIZATION:-}" = \
+              "CONFIRMED-AIF-PHONE14-READONLY-AUDIT"
+            test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            test -n "${AIF_ARTIFACT_BUILD_ID:-}"
+            test -n "${AIF_EXPECTED_OCI_DIGEST:-}"
+            python3 - <<'PY'
+            import hashlib
+            import json
+            import os
+            import pathlib
+            import re
+
+            build_id = os.environ["AIF_ARTIFACT_BUILD_ID"]
+            if not re.fullmatch(r"cnb-[a-z0-9]+-[a-z0-9]+", build_id):
+                raise SystemExit("invalid AIF_ARTIFACT_BUILD_ID")
+            release = pathlib.Path("/aif/release") / build_id
+            evidence = pathlib.Path("/aif/evidence") / build_id
+            manifest_path = release / "AIF_BRINGUP_MANIFEST.json"
+            receipt_path = evidence / "registry_receipt.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            expected_digest = os.environ["AIF_EXPECTED_OCI_DIGEST"]
+            if receipt.get("digest") != expected_digest:
+                raise SystemExit("registry digest mismatch")
+            report = {
+                "schema_version": "aif.cnb-artifact-audit/v1",
+                "pipeline_commit": os.environ["CNB_COMMIT"],
+                "artifact_build_id": build_id,
+                "artifact_source_commit": manifest.get("source_commit"),
+                "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+                "manifest_overall": manifest.get("overall"),
+                "missing_outputs": manifest.get("missing_outputs"),
+                "missing_runtime_paths": manifest.get("missing_runtime_paths"),
+                "host_package_architecture": manifest.get("host_package_architecture"),
+                "canonical_identity": receipt.get("canonical_identity"),
+                "registry_digest": receipt.get("digest"),
+                "audit": {"result": "Passed", "status": "Confirmed"},
+                "assertion_boundary": (
+                    "This read-only audit reports an existing bring-up manifest. "
+                    "It does not boot Android or promote a production candidate."
+                ),
+            }
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            PY

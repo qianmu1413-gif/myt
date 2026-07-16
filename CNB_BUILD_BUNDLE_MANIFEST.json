@@ -8,6 +8,11 @@
       "sha256": "e0cc7aed499c0209af3608df01a44ef5868625be054291e5eacee7f7c7b0e755"
     },
     {
+      "path": ".cnb/aif_artifact_audit.yml",
+      "size": 2924,
+      "sha256": "9d49f9ee019807c7b36aadb438540b73938bd1d6edff6f256a1e4ff2663ecb55"
+    },
+    {
       "path": ".cnb/aif_build.yml",
       "size": 10469,
       "sha256": "849790eebff713ab42c6e1ea938fbcf2d49e5bfab410f4174b9283d1fcd28931"
