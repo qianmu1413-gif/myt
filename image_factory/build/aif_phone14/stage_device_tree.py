@@ -33,25 +33,43 @@ def stage(aosp_root: Path, source: Path, execute: bool) -> dict[str, Any]:
         aosp_root / ".repo",
     ]
     missing = [str(path) for path in required if not path.exists()]
-    destination = aosp_root / "device" / "aif" / "phone14"
+    destination = aosp_root / "device" / "aif" / "aif_phone14"
+    legacy_destination = aosp_root / "device" / "aif" / "phone14"
     source_digest = tree_digest(source)
     if missing:
         result = "Failed"
         action = "invalid_aosp_root"
     elif destination.exists():
         destination_digest = tree_digest(destination)
-        if destination_digest == source_digest:
+        if legacy_destination.exists():
+            result = "Failed"
+            action = "refuse_duplicate_legacy_tree"
+        elif destination_digest == source_digest:
             result = "Passed"
             action = "already_identical"
         else:
             result = "Failed"
             action = "refuse_overwrite_nonidentical_tree"
+    elif legacy_destination.exists():
+        legacy_destination_digest = tree_digest(legacy_destination)
+        if legacy_destination_digest != source_digest:
+            result = "Failed"
+            action = "refuse_migrate_nonidentical_legacy_tree"
+        elif not execute:
+            destination_digest = None
+            result = "Passed"
+            action = "would_migrate_identical_legacy_tree"
+        else:
+            os.rename(legacy_destination, destination)
+            destination_digest = tree_digest(destination)
+            result = "Passed" if destination_digest == source_digest else "Failed"
+            action = "migrated_identical_legacy_tree" if result == "Passed" else "migration_digest_mismatch"
     elif execute:
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary_root = Path(
             tempfile.mkdtemp(prefix=".aif_phone14-stage.", dir=destination.parent)
         )
-        temporary_destination = temporary_root / "phone14"
+        temporary_destination = temporary_root / "aif_phone14"
         try:
             shutil.copytree(source, temporary_destination)
             destination_digest = tree_digest(temporary_destination)
@@ -79,6 +97,10 @@ def stage(aosp_root: Path, source: Path, execute: bool) -> dict[str, Any]:
         "source_sha256": source_digest,
         "destination": str(destination.resolve()),
         "destination_sha256": destination_digest if "destination_digest" in locals() else None,
+        "legacy_destination": str(legacy_destination.resolve()),
+        "legacy_destination_sha256": (
+            legacy_destination_digest if "legacy_destination_digest" in locals() else None
+        ),
         "missing_requirements": missing,
         "action": action,
         "overall": {"result": result, "status": "Confirmed"},
@@ -91,7 +113,7 @@ def main() -> int:
     parser.add_argument(
         "--source",
         type=Path,
-        default=Path(__file__).resolve().parent / "device_tree/device/aif/phone14",
+        default=Path(__file__).resolve().parent / "device_tree/device/aif/aif_phone14",
     )
     parser.add_argument("--stage", action="store_true")
     parser.add_argument("--output", type=Path)

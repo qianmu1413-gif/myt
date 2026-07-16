@@ -17,8 +17,8 @@
     "product": "aif_phone14",
     "variant": "user",
     "guest_arch": "arm64",
-    "device_tree_source": "device_tree/device/aif/phone14",
-    "device_tree_destination": "device/aif/phone14"
+    "device_tree_source": "device_tree/device/aif/aif_phone14",
+    "device_tree_destination": "device/aif/aif_phone14"
   },
   "builder": {
     "os": "Linux",

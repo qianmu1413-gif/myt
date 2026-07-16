@@ -19,8 +19,8 @@
     },
     {
       "path": "image_factory/build/aif_phone14/README.md",
-      "size": 8945,
-      "sha256": "31e885354bfcd3f01be511688bfb8c84d13a6e2fb569a4a27bc9307bd077a16b"
+      "size": 9062,
+      "sha256": "a04b863783a3a5d71c4c2b140e9398e0da07fd5899c17bd8467457285f77f326"
     },
     {
       "path": "image_factory/build/aif_phone14/audit_carrier_sources.py",
@@ -29,8 +29,8 @@
     },
     {
       "path": "image_factory/build/aif_phone14/build_contract.json",
-      "size": 3061,
-      "sha256": "a4a396bc78a20ff121b63a4354a6f8b8e99dc47272575c149c16aedea909a15a"
+      "size": 3069,
+      "sha256": "5091d9f814434b0401eedf6036d1ff76a39965031bd5dcf7f7888ef35246b2a8"
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_builder.Dockerfile",
@@ -59,21 +59,21 @@
     },
     {
       "path": "image_factory/build/aif_phone14/stage_device_tree.py",
-      "size": 4443,
-      "sha256": "e87fb321065d864ce3400005d86be013b2f0395d0fb919d649b346ba1fddf4a0"
+      "size": 5577,
+      "sha256": "54fce331191890f9f2ca6e81880b066ca5a62c783e19f8a4fd528be25ff7e11a"
     },
     {
-      "path": "image_factory/build/aif_phone14/device_tree/device/aif/phone14/AndroidProducts.mk",
+      "path": "image_factory/build/aif_phone14/device_tree/device/aif/aif_phone14/AndroidProducts.mk",
       "size": 171,
       "sha256": "683dafd4465edc761fd342a92dd3034e4f12c3d01b6968ea025eebd651a5e706"
     },
     {
-      "path": "image_factory/build/aif_phone14/device_tree/device/aif/phone14/BoardConfig.mk",
+      "path": "image_factory/build/aif_phone14/device_tree/device/aif/aif_phone14/BoardConfig.mk",
       "size": 313,
       "sha256": "c67f18c272de13dedd1bfd3eebeeecf564e39bf7cdbd71a3502d809054200e9a"
     },
     {
-      "path": "image_factory/build/aif_phone14/device_tree/device/aif/phone14/aif_phone14.mk",
+      "path": "image_factory/build/aif_phone14/device_tree/device/aif/aif_phone14/aif_phone14.mk",
       "size": 1151,
       "sha256": "b7e79ba5579fc1020943874ed42f4fc18ed5994ed7d8cbc7beb3f5b5f618d448"
     },

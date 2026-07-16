@@ -71,7 +71,8 @@ m -j droid dist
 ```
 
 The first command is a non-mutating check. `--stage` refuses to overwrite an
-existing non-identical `device/aif/phone14` tree.
+existing non-identical `device/aif/aif_phone14` tree. A legacy exact-match
+`device/aif/phone14` tree is atomically migrated; a non-identical tree is rejected.
 
 Default AOSP/test-key images are bring-up inputs only. Promotion requires an
 external project CTF key directory, signed target-files, regenerated images,
@@ -174,8 +175,8 @@ python3 seal_candidate.py \
   --signing-manifest /evidence/signing_manifest.json \
   --test-key-scan /evidence/test_key_scan.json \
   --device-tree-stage /evidence/device_tree_stage.json \
-  --device-tree-source ./device_tree/device/aif/phone14 \
-  --staged-device-tree /path/to/aosp/device/aif/phone14 \
+  --device-tree-source ./device_tree/device/aif/aif_phone14 \
+  --staged-device-tree /path/to/aosp/device/aif/aif_phone14 \
   --modem-source-patch /evidence/modem_source_patch.json \
   --modem-misc-source /path/to/aosp/device/google/cuttlefish/host/commands/modem_simulator/misc_service.cpp \
   --modem-sim-source /path/to/aosp/device/google/cuttlefish/host/commands/modem_simulator/sim_service.cpp \
