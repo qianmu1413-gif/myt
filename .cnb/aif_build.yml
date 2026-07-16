@@ -40,16 +40,27 @@
             mkdir -p "${root}" "${evidence}"
             git config --global user.name "AIF CNB Builder"
             git config --global user.email "aif-builder@invalid.example"
+            git config --global color.ui false
+            export GIT_TERMINAL_PROMPT=0
             cd "${root}"
             repo init \
               --partial-clone \
               --clone-filter=blob:limit=10M \
               --no-use-superproject \
               -u https://android.googlesource.com/platform/manifest \
-              -b android-platform-14.0.0_r28
+              -b android-platform-14.0.0_r28 </dev/null
             test "$(git -C .repo/manifests rev-parse HEAD)" = \
               "a10f56156f409354ab0d77722017c9ff856227a5"
-            repo sync -c -j16 --fail-fast --no-clone-bundle --no-tags
+            repo sync -c -j16 --fail-fast --no-clone-bundle --no-tags </dev/null &
+            sync_pid=$!
+            while kill -0 "${sync_pid}" 2>/dev/null; do
+              sleep 30
+              if kill -0 "${sync_pid}" 2>/dev/null; then
+                echo "AIF_SYNC_HEARTBEAT $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                df -Pk /aif | tail -1
+              fi
+            done
+            wait "${sync_pid}"
             repo manifest -r -o "${evidence}/repo_manifest.xml"
             sha256sum "${evidence}/repo_manifest.xml"
 
