@@ -1,0 +1,173 @@
+"**":
+  api_trigger_aif_aosp_bringup_build:
+    - name: AIF Phone 14 - Android 14 ARM64 bring-up build
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      services:
+        - docker
+      docker:
+        build:
+          dockerfile: image_factory/build/aif_phone14/cnb_builder.Dockerfile
+          versionBy:
+            - image_factory/build/aif_phone14/cnb_builder.Dockerfile
+          sync: "true"
+        volumes:
+          - aif-phone14-r28:/aif:read-write
+      stages:
+        - name: Authorize and recheck builder
+          timeout: 10m
+          script: |
+            set -eu
+            test "${AIF_BUILD_AUTHORIZATION:-}" = "CONFIRMED-AIF-PHONE14-R28-BRINGUP"
+            test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            mkdir -p "${evidence}"
+            python3 image_factory/build/aif_phone14/cnb_node_preflight.py \
+              --role builder \
+              --storage-path /aif \
+              --output "${evidence}/builder_preflight.json"
+            repo version
+
+        - name: Sync pinned AOSP Android 14 source
+          timeout: 4h
+          retry: 1
+          script: |
+            set -eu
+            root="/aif/aosp/android-platform-14.0.0_r28"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            mkdir -p "${root}" "${evidence}"
+            git config --global user.name "AIF CNB Builder"
+            git config --global user.email "aif-builder@invalid.example"
+            cd "${root}"
+            repo init \
+              --partial-clone \
+              --clone-filter=blob:limit=10M \
+              --no-use-superproject \
+              --config-name \
+              -u https://android.googlesource.com/platform/manifest \
+              -b android-platform-14.0.0_r28
+            test "$(git -C .repo/manifests rev-parse HEAD)" = \
+              "a10f56156f409354ab0d77722017c9ff856227a5"
+            repo sync -c -j16 --fail-fast --no-clone-bundle --no-tags
+            repo manifest -r -o "${evidence}/repo_manifest.xml"
+            sha256sum "${evidence}/repo_manifest.xml"
+
+        - name: Stage AIF product and pinned modem sources
+          timeout: 15m
+          script: |
+            set -eu
+            root="/aif/aosp/android-platform-14.0.0_r28"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            python3 image_factory/build/aif_phone14/stage_device_tree.py \
+              --aosp-root "${root}" \
+              --stage \
+              --output "${evidence}/device_tree_stage.json"
+            python3 image_factory/build/aif_phone14/patch_cuttlefish_modem.py \
+              --aosp-root "${root}" \
+              --apply \
+              --output "${evidence}/modem_source_patch.json"
+            python3 image_factory/build/aif_phone14/audit_carrier_sources.py \
+              --recipe image_factory/profiles/aif_phone14_identity_recipe.json \
+              --numeric-operator "${root}/device/google/cuttlefish/host/commands/modem_simulator/files/numeric_operator.xml" \
+              --apns-conf "${root}/device/sample/etc/apns-full-conf.xml" \
+              --product-makefile "${root}/build/make/target/product/aosp_product.mk" \
+              --output "${evidence}/carrier_source_audit.json"
+
+        - name: Build Android 14 ARM64 bring-up images
+          timeout: 8h
+          script: |
+            bash <<'AIF_BUILD'
+            set -euo pipefail
+            root="/aif/aosp/android-platform-14.0.0_r28"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            export OUT_DIR="/aif/out/android-platform-14.0.0_r28"
+            export DIST_DIR="/aif/dist/${CNB_BUILD_ID}"
+            export BUILD_NUMBER="AIF14R28B1"
+            export BUILD_USERNAME="aif"
+            export BUILD_HOSTNAME="aif-cnb-builder"
+            export BUILD_DATETIME="1780372928"
+            mkdir -p "${DIST_DIR}" "${evidence}"
+            cd "${root}"
+            source build/envsetup.sh
+            lunch aif_phone14-user
+            product_out="$(get_build_var PRODUCT_OUT)"
+            printf '%s\n' "${product_out}" > "${evidence}/product_out.txt"
+            python3 - "${evidence}/build_metadata.json" <<'PY'
+            import json, os, pathlib, platform, sys
+            output = pathlib.Path(sys.argv[1])
+            report = {
+                "schema_version": "aif.cnb-build-metadata/v1",
+                "source_revision": "android-platform-14.0.0_r28",
+                "manifest_commit": "a10f56156f409354ab0d77722017c9ff856227a5",
+                "factory_commit": os.environ["CNB_COMMIT"],
+                "build_id": os.environ["CNB_BUILD_ID"],
+                "build_number": os.environ["BUILD_NUMBER"],
+                "builder_image": os.environ.get("CNB_PIPELINE_DOCKER_IMAGE"),
+                "builder": {"system": platform.system(), "machine": platform.machine()},
+                "clean_build": False,
+                "variant": "user",
+                "guest_architecture": "arm64",
+                "assertion_boundary": "This metadata describes a bring-up build, not a release-signed candidate."
+            }
+            output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            PY
+            m -j24 droid dist
+            AIF_BUILD
+
+        - name: Package exact bring-up outputs
+          timeout: 45m
+          script: |
+            set -eu
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            release="/aif/release/${CNB_BUILD_ID}"
+            product_out="$(cat "${evidence}/product_out.txt")"
+            python3 image_factory/build/aif_phone14/collect_cnb_build_outputs.py \
+              --contract image_factory/build/aif_phone14/build_contract.json \
+              --product-out "${product_out}" \
+              --dist-dir "/aif/dist/${CNB_BUILD_ID}" \
+              --evidence-dir "${evidence}" \
+              --output-dir "${release}" \
+              --build-id "${CNB_BUILD_ID}" \
+              --source-commit "${CNB_COMMIT}" \
+              --repository "${CNB_REPO_SLUG}" \
+              --allow-incomplete
+            sha256sum "${release}/AIF_BRINGUP_MANIFEST.json"
+
+        - name: Push immutable OCI bring-up artifact
+          timeout: 2h
+          script: |
+            bash <<'AIF_PUSH'
+            set -euo pipefail
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            release="/aif/release/${CNB_BUILD_ID}"
+            repository="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/aif-phone14-a14-r28"
+            image_ref="${repository}:bringup-${CNB_BUILD_ID}"
+            tar -C "${release}" -cf - . | docker import \
+              --change "LABEL org.opencontainers.image.revision=${CNB_COMMIT}" \
+              --change "LABEL org.opencontainers.image.source=https://cnb.cool/${CNB_REPO_SLUG}" \
+              - "${image_ref}"
+            docker push "${image_ref}" 2>&1 | tee "${evidence}/registry_push.log"
+            digest="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' "${evidence}/registry_push.log" | tail -1)"
+            test -n "${digest}"
+            python3 - "${evidence}/registry_receipt.json" "${repository}" "${image_ref}" "${digest}" <<'PY'
+            import json, pathlib, sys
+            output, repository, image_ref, digest = sys.argv[1:]
+            pathlib.Path(output).write_text(json.dumps({
+                "schema_version": "aif.oci-push-receipt/v1",
+                "repository": repository,
+                "tag_locator": image_ref,
+                "canonical_identity": f"{repository}@{digest}",
+                "digest": digest,
+                "result": "Passed",
+                "status": "Confirmed"
+            }, indent=2) + "\n", encoding="utf-8")
+            PY
+            printf 'AIF_CANONICAL_OCI=%s@%s\n' "${repository}" "${digest}"
+            python3 - "${release}/AIF_BRINGUP_MANIFEST.json" <<'PY'
+            import json, sys
+            report = json.load(open(sys.argv[1], encoding="utf-8"))
+            raise SystemExit(0 if report["overall"]["result"] == "Passed" else 2)
+            PY
+            AIF_PUSH

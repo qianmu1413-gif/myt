@@ -1,0 +1,102 @@
+{
+  "schema_version": "aif.cnb-build-bundle/v1",
+  "bundle_purpose": "AIF Phone 14 Android 14 ARM64 bring-up source build",
+  "files": [
+    {
+      "path": ".cnb.yml",
+      "size": 3351,
+      "sha256": "e0cc7aed499c0209af3608df01a44ef5868625be054291e5eacee7f7c7b0e755"
+    },
+    {
+      "path": ".cnb/aif_build.yml",
+      "size": 8091,
+      "sha256": "132ab65f58189eea43b1f2233b2237d6e52dc01b81e520c5597b6074ae27bd80"
+    },
+    {
+      "path": ".cnb/web_trigger.yml",
+      "size": 605,
+      "sha256": "103bcd4975f55a0cec226d413617ffd54968dabe0b7491afa730edd250b8ed88"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/README.md",
+      "size": 8480,
+      "sha256": "0688487a5191159f376ca14b0035d908b59fd3872895efac4b7692b2366f50b8"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/audit_carrier_sources.py",
+      "size": 3873,
+      "sha256": "8b8309d76358761794f80285f9ff8f9dc2636f27d694c6761c25e6d00c519de2"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/build_contract.json",
+      "size": 3061,
+      "sha256": "a4a396bc78a20ff121b63a4354a6f8b8e99dc47272575c149c16aedea909a15a"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/cnb_builder.Dockerfile",
+      "size": 813,
+      "sha256": "45785ca54517074e6a836b4afdabaf2d9773e596e87d16a0309a583c12a17f72"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/cnb_lane_contract.json",
+      "size": 1674,
+      "sha256": "c100199f54f655528f9c40cafcd19d5c0a91d6ce66f1c3d7ec59f8568900c2d1"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/cnb_node_preflight.py",
+      "size": 12419,
+      "sha256": "3d329b545ecfadd192e12e603d66ec7adb9e974264ca8cc345a5e4842d0fc4e0"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/collect_cnb_build_outputs.py",
+      "size": 8684,
+      "sha256": "0b31c90802119cba22459d0fcda544c92dda80ffaff5b671c0c11b5153ff155c"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/patch_cuttlefish_modem.py",
+      "size": 15744,
+      "sha256": "28985b293e0fec650873d88db63bf1ca5fabf3f4839246bc316a2d63979380b8"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/stage_device_tree.py",
+      "size": 4443,
+      "sha256": "e87fb321065d864ce3400005d86be013b2f0395d0fb919d649b346ba1fddf4a0"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/device_tree/device/aif/phone14/AndroidProducts.mk",
+      "size": 171,
+      "sha256": "683dafd4465edc761fd342a92dd3034e4f12c3d01b6968ea025eebd651a5e706"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/device_tree/device/aif/phone14/BoardConfig.mk",
+      "size": 313,
+      "sha256": "c67f18c272de13dedd1bfd3eebeeecf564e39bf7cdbd71a3502d809054200e9a"
+    },
+    {
+      "path": "image_factory/build/aif_phone14/device_tree/device/aif/phone14/aif_phone14.mk",
+      "size": 1151,
+      "sha256": "b7e79ba5579fc1020943874ed42f4fc18ed5994ed7d8cbc7beb3f5b5f618d448"
+    },
+    {
+      "path": "image_factory/profiles/aif_phone14_identity_recipe.json",
+      "size": 1732,
+      "sha256": "70b8bfc7ae9bd0a8ff6b7c70bf9cad3473b4c98ab3642a2a137a7a57e2542b3c"
+    }
+  ],
+  "source": {
+    "revision": "android-platform-14.0.0_r28",
+    "manifest_commit": "a10f56156f409354ab0d77722017c9ff856227a5"
+  },
+  "safety": {
+    "explicit_api_trigger_only": true,
+    "automatic_push_disabled": true,
+    "contains_aosp_source": false,
+    "contains_private_keys": false,
+    "contains_generated_device_identifiers": false,
+    "contains_userdata": false,
+    "contains_business_apps": false,
+    "creates_runtime_instances": false,
+    "release_signing_claimed": false
+  },
+  "assertion_boundary": "This bundle can sync and build a test-key bring-up artifact only after an explicit authorized API event. It cannot launch a VM or promote a production candidate."
+}

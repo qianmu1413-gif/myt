@@ -1,0 +1,106 @@
+{
+  "schema_version": "aif.build-contract/v1",
+  "contract_id": "aif_phone14_android14_arm64_v1",
+  "source": {
+    "manifest_url": "https://android.googlesource.com/platform/manifest",
+    "revision": "android-platform-14.0.0_r28",
+    "manifest_commit": "a10f56156f409354ab0d77722017c9ff856227a5",
+    "base_product": "aosp_cf_arm64_only_phone",
+    "required_projects": [
+      {"name": "platform/build", "path": "build/make"},
+      {"name": "device/google/cuttlefish", "path": "device/google/cuttlefish"},
+      {"name": "device/sample", "path": "device/sample"},
+      {"name": "platform/packages/providers/TelephonyProvider", "path": "packages/providers/TelephonyProvider"}
+    ]
+  },
+  "target": {
+    "product": "aif_phone14",
+    "variant": "user",
+    "guest_arch": "arm64",
+    "device_tree_source": "device_tree/device/aif/phone14",
+    "device_tree_destination": "device/aif/phone14"
+  },
+  "builder": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "minimum_ram_gib": 64,
+    "minimum_free_disk_gib": 400,
+    "required_tools": ["bash", "git", "python3", "repo"]
+  },
+  "runtime": {
+    "os": "Linux",
+    "architecture": "arm64",
+    "kvm_required": true,
+    "render_node_required_for_g12": true,
+    "host_package_architecture": "arm64",
+    "host_package_same_build_required": true,
+    "launch": {
+      "gpu_mode": "gfxstream",
+      "display0": "width=1080,height=2400,dpi=420,refresh_rate_hz=60",
+      "cpus": 4,
+      "memory_mb": 6144,
+      "enable_modem_simulator": true,
+      "modem_simulator_count": 2,
+      "start_webrtc": true
+    }
+  },
+  "signing": {
+    "profile": "aif_phone14_ctf_release_v1",
+    "manifest_schema": "signing_manifest.schema.json",
+    "private_keys_outside_repository": true,
+    "test_keys_forbidden": true,
+    "signed_target_files_required": true,
+    "test_key_scan_required": true,
+    "avb_tamper_negative_required": true
+  },
+  "required_outputs": [
+    "boot.img",
+    "init_boot.img",
+    "vendor_boot.img",
+    "dtbo.img",
+    "vbmeta.img",
+    "vbmeta_system.img",
+    "vbmeta_vendor_dlkm.img",
+    "super.img",
+    "system.img",
+    "system_ext.img",
+    "product.img",
+    "vendor.img",
+    "odm.img",
+    "vendor_dlkm.img",
+    "userdata.img",
+    "metadata.img"
+  ],
+  "required_runtime_paths": ["bootloader"],
+  "required_support_outputs": [
+    "repo_manifest.xml",
+    "signed_target_files.zip",
+    "cvd-host_package.tar.gz",
+    "host_package_provenance.json",
+    "signing_manifest.json",
+    "test_key_scan.json",
+    "device_tree_stage.json",
+    "device_tree_source",
+    "staged_device_tree",
+    "modem_source_patch.json",
+    "misc_service.cpp",
+    "sim_service.cpp",
+    "nvram_config.cpp",
+    "carrier_source_audit.json",
+    "telephony_identity_recipe.json",
+    "numeric_operator.xml",
+    "apns-full-conf.xml",
+    "aosp_product.mk"
+  ],
+  "forbidden_inputs": [
+    "xiaohongshu",
+    "business_app",
+    "a16_success_sample",
+    "real_device_userdata",
+    "physical_device_identifier"
+  ],
+  "assertion": {
+    "result": "NotRun",
+    "status": "Unknown"
+  }
+}
