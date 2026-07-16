@@ -18,6 +18,7 @@ RUN apt-get update \
         libc6-dev-i386 \
         lib32z1-dev \
         libgl1-mesa-dev \
+        libncurses5 \
         libxml2-utils \
         lz4 \
         pigz \

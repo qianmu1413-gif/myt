@@ -9,8 +9,8 @@
     },
     {
       "path": ".cnb/aif_build.yml",
-      "size": 9590,
-      "sha256": "945af704ec7ea6bdb643171054e180b99865d851034c77cd630e65be63f52f86"
+      "size": 9908,
+      "sha256": "7c29035b911b8a48d787206a71cfe9933628f60f915c815a9bc6c7f9c4b9e23f"
     },
     {
       "path": ".cnb/web_trigger.yml",
@@ -34,8 +34,8 @@
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_builder.Dockerfile",
-      "size": 813,
-      "sha256": "45785ca54517074e6a836b4afdabaf2d9773e596e87d16a0309a583c12a17f72"
+      "size": 835,
+      "sha256": "45933cedd9ecfc50a0daf8e733ada32a88759f62e32b55288a7ef68afc3a277e"
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_lane_contract.json",

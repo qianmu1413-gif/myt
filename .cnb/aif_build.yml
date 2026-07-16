@@ -118,6 +118,13 @@
             export BUILD_DATETIME="1780372928"
             mkdir -p "${DIST_DIR}" "${evidence}"
             cd "${root}"
+            legacy_clang="prebuilts/clang/host/linux-x86/clang-3289846/bin/clang.real"
+            test -x "${legacy_clang}"
+            if ldd "${legacy_clang}" | grep -q 'not found'; then
+              ldd "${legacy_clang}"
+              echo "AIF_BUILDER_DEPENDENCY_MISSING" >&2
+              exit 1
+            fi
             source build/envsetup.sh
             lunch aif_phone14-user
             product_out="$(get_build_var PRODUCT_OUT)"
