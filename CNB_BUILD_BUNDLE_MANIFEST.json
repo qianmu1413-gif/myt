@@ -9,8 +9,8 @@
     },
     {
       "path": ".cnb/aif_build.yml",
-      "size": 8091,
-      "sha256": "132ab65f58189eea43b1f2233b2237d6e52dc01b81e520c5597b6074ae27bd80"
+      "size": 8061,
+      "sha256": "3e3e40bf12c0f24013c5253616d5fab0b328cb14550012c1c2477aa17b436259"
     },
     {
       "path": ".cnb/web_trigger.yml",
@@ -19,8 +19,8 @@
     },
     {
       "path": "image_factory/build/aif_phone14/README.md",
-      "size": 8480,
-      "sha256": "0688487a5191159f376ca14b0035d908b59fd3872895efac4b7692b2366f50b8"
+      "size": 8945,
+      "sha256": "31e885354bfcd3f01be511688bfb8c84d13a6e2fb569a4a27bc9307bd077a16b"
     },
     {
       "path": "image_factory/build/aif_phone14/audit_carrier_sources.py",

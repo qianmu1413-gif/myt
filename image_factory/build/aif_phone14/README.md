@@ -51,6 +51,14 @@ python3 validate_cnb_preflight.py --role builder --report /evidence/builder.json
 This validator intentionally does not execute `repo sync`, compile Android or
 promote a candidate.
 
+The explicitly authorized source-build lane is kept in `.cnb/aif_build.yml`,
+separate from the root resource-discovery config. It must be supplied as the
+CNB API `config` value together with the exact branch commit and
+`AIF_BUILD_AUTHORIZATION=CONFIRMED-AIF-PHONE14-R28-BRINGUP`. It re-runs the
+builder gate, pins the manifest commit, and has no push trigger. A successful
+run produces a test-key bring-up OCI only; it never promotes G7 or a production
+candidate.
+
 ## Stage and build
 
 ```bash

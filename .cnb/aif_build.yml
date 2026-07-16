@@ -45,7 +45,6 @@
               --partial-clone \
               --clone-filter=blob:limit=10M \
               --no-use-superproject \
-              --config-name \
               -u https://android.googlesource.com/platform/manifest \
               -b android-platform-14.0.0_r28
             test "$(git -C .repo/manifests rev-parse HEAD)" = \
