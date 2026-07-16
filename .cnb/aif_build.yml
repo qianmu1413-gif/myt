@@ -110,13 +110,23 @@
             set -eo pipefail
             root="/aif/aosp/android-platform-14.0.0_r28"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
-            export OUT_DIR="/aif/out/android-platform-14.0.0_r28"
+            out_cache="/aif/out/android-platform-14.0.0_r28"
             export DIST_DIR="/aif/dist/${CNB_BUILD_ID}"
             export BUILD_NUMBER="AIF14R28B1"
             export BUILD_USERNAME="aif"
             export BUILD_HOSTNAME="aif-cnb-builder"
             export BUILD_DATETIME="1780372928"
-            mkdir -p "${DIST_DIR}" "${evidence}"
+            mkdir -p "${DIST_DIR}" "${evidence}" "${out_cache}"
+            if [ -L "${root}/out" ]; then
+              test "$(readlink "${root}/out")" = "${out_cache}"
+            elif [ -e "${root}/out" ]; then
+              echo "AIF_RELATIVE_OUT_PATH_CONFLICT" >&2
+              exit 1
+            else
+              ln -s "${out_cache}" "${root}/out"
+            fi
+            # Android 14 Cronet depfile generation rejects an absolute OUT_DIR.
+            export OUT_DIR=out
             cd "${root}"
             legacy_clang="prebuilts/clang/host/linux-x86/clang-3289846/bin/clang.real"
             test -x "${legacy_clang}"
@@ -128,6 +138,10 @@
             source build/envsetup.sh
             lunch aif_phone14-user
             product_out="$(get_build_var PRODUCT_OUT)"
+            case "${product_out}" in
+              /*) ;;
+              *) product_out="${root}/${product_out}" ;;
+            esac
             printf '%s\n' "${product_out}" > "${evidence}/product_out.txt"
             python3 - "${evidence}/build_metadata.json" <<'PY'
             import json, os, pathlib, platform, sys
