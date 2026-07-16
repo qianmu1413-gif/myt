@@ -176,6 +176,7 @@ def package_build(
         "contract_id": contract["contract_id"],
         "contract_sha256": sha256(contract_path),
         "product": contract["target"],
+        "partition_model": contract.get("partition_model", {}),
         "missing_outputs": missing_outputs,
         "missing_runtime_paths": missing_runtime_paths,
         "missing_support": missing_support,

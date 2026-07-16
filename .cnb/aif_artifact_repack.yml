@@ -1,0 +1,93 @@
+"**":
+  api_trigger_aif_artifact_repack:
+    - name: AIF Phone 14 - exact output repack
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      services:
+        - docker
+      docker:
+        image: python:3.12-bookworm@sha256:4f1cc04d959e1360fb4e6957e23e5cd96d32a239d996af6d5c7ad29ee55175d0
+        volumes:
+          - aif-phone14-r28:/aif:read-write
+      stages:
+        - name: Repackage exact compiled outputs under v2 contract
+          timeout: 45m
+          script: |
+            set -eu
+            test "${AIF_ARTIFACT_REPACK_AUTHORIZATION:-}" = \
+              "CONFIRMED-AIF-PHONE14-EXACT-REPACK"
+            test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            test -n "${AIF_SOURCE_BUILD_ID:-}"
+            test -n "${AIF_SOURCE_COMMIT:-}"
+            test -n "${AIF_EXPECTED_SOURCE_MANIFEST_SHA256:-}"
+            test -n "${AIF_EXPECTED_SOURCE_OCI_DIGEST:-}"
+            python3 - <<'PY'
+            import hashlib
+            import json
+            import os
+            import pathlib
+            import re
+
+            build_id = os.environ["AIF_SOURCE_BUILD_ID"]
+            if not re.fullmatch(r"cnb-[a-z0-9]+-[a-z0-9]+", build_id):
+                raise SystemExit("invalid AIF_SOURCE_BUILD_ID")
+            evidence = pathlib.Path("/aif/evidence") / build_id
+            release = pathlib.Path("/aif/release") / build_id
+            manifest_path = release / "AIF_BRINGUP_MANIFEST.json"
+            receipt_path = evidence / "registry_receipt.json"
+            manifest_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+            if manifest_hash != os.environ["AIF_EXPECTED_SOURCE_MANIFEST_SHA256"]:
+                raise SystemExit("source manifest digest mismatch")
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            if receipt.get("digest") != os.environ["AIF_EXPECTED_SOURCE_OCI_DIGEST"]:
+                raise SystemExit("source OCI digest mismatch")
+            PY
+            source_evidence="/aif/evidence/${AIF_SOURCE_BUILD_ID}"
+            product_out="$(cat "${source_evidence}/product_out.txt")"
+            release="/aif/release/${CNB_BUILD_ID}"
+            python3 image_factory/build/aif_phone14/collect_cnb_build_outputs.py \
+              --contract image_factory/build/aif_phone14/build_contract.json \
+              --product-out "${product_out}" \
+              --dist-dir "/aif/dist/${AIF_SOURCE_BUILD_ID}" \
+              --evidence-dir "${source_evidence}" \
+              --output-dir "${release}" \
+              --build-id "${CNB_BUILD_ID}" \
+              --source-commit "${AIF_SOURCE_COMMIT}" \
+              --repository "${CNB_REPO_SLUG}"
+            sha256sum "${release}/AIF_BRINGUP_MANIFEST.json"
+
+        - name: Push immutable v2-contract artifact
+          timeout: 2h
+          script: |
+            bash <<'AIF_REPACK_PUSH'
+            set -euo pipefail
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            release="/aif/release/${CNB_BUILD_ID}"
+            mkdir -p "${evidence}"
+            repository="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/aif-phone14-a14-r28"
+            image_ref="${repository}:repack-${CNB_BUILD_ID}"
+            tar -C "${release}" -cf - . | docker import \
+              --change "LABEL org.opencontainers.image.revision=${AIF_SOURCE_COMMIT}" \
+              --change "LABEL org.opencontainers.image.source=https://cnb.cool/${CNB_REPO_SLUG}" \
+              --change "LABEL org.opencontainers.image.base.digest=${AIF_EXPECTED_SOURCE_OCI_DIGEST}" \
+              - "${image_ref}"
+            docker push "${image_ref}" 2>&1 | tee "${evidence}/registry_push.log"
+            digest="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' "${evidence}/registry_push.log" | tail -1)"
+            test -n "${digest}"
+            python3 - "${evidence}/registry_receipt.json" "${repository}" "${image_ref}" "${digest}" <<'PY'
+            import json, pathlib, sys
+            output, repository, image_ref, digest = sys.argv[1:]
+            pathlib.Path(output).write_text(json.dumps({
+                "schema_version": "aif.oci-push-receipt/v1",
+                "repository": repository,
+                "tag_locator": image_ref,
+                "canonical_identity": f"{repository}@{digest}",
+                "digest": digest,
+                "result": "Passed",
+                "status": "Confirmed"
+            }, indent=2) + "\n", encoding="utf-8")
+            PY
+            printf 'AIF_CANONICAL_OCI=%s@%s\n' "${repository}" "${digest}"
+            AIF_REPACK_PUSH

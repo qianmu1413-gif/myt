@@ -47,6 +47,8 @@
                 "manifest_overall": manifest.get("overall"),
                 "missing_outputs": manifest.get("missing_outputs"),
                 "missing_runtime_paths": manifest.get("missing_runtime_paths"),
+                "missing_support": manifest.get("missing_support"),
+                "partition_model": manifest.get("partition_model"),
                 "host_package_architecture": manifest.get("host_package_architecture"),
                 "canonical_identity": receipt.get("canonical_identity"),
                 "registry_digest": receipt.get("digest"),

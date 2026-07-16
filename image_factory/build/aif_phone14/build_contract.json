@@ -1,6 +1,6 @@
 {
   "schema_version": "aif.build-contract/v1",
-  "contract_id": "aif_phone14_android14_arm64_v1",
+  "contract_id": "aif_phone14_android14_arm64_v2",
   "source": {
     "manifest_url": "https://android.googlesource.com/platform/manifest",
     "revision": "android-platform-14.0.0_r28",
@@ -57,7 +57,6 @@
     "boot.img",
     "init_boot.img",
     "vendor_boot.img",
-    "dtbo.img",
     "vbmeta.img",
     "vbmeta_system.img",
     "vbmeta_vendor_dlkm.img",
@@ -68,9 +67,32 @@
     "vendor.img",
     "odm.img",
     "vendor_dlkm.img",
-    "userdata.img",
-    "metadata.img"
+    "userdata.img"
   ],
+  "partition_model": {
+    "dtb": {
+      "factory_artifact": "boot.img",
+      "mode": "embedded_in_boot",
+      "upstream_variable": "BOARD_INCLUDE_DTB_IN_BOOTIMG=true",
+      "result": "Applicable",
+      "status": "Confirmed"
+    },
+    "dtbo": {
+      "factory_artifact": "dtbo.img",
+      "mode": "not_separate_for_cuttlefish_board",
+      "reason": "The pinned Cuttlefish board embeds its DTB in boot.img and does not configure a separate DTBO output.",
+      "result": "NotApplicable",
+      "status": "Confirmed"
+    },
+    "metadata": {
+      "factory_artifact": "metadata.img",
+      "mode": "runtime_generated_per_instance",
+      "producer": "assemble_cvd/InitializeMetadataImage",
+      "content_contract": "blank image sized by blank_metadata_image_mb",
+      "result": "RuntimeGenerated",
+      "status": "Confirmed"
+    }
+  },
   "required_runtime_paths": ["bootloader"],
   "required_support_outputs": [
     "repo_manifest.xml",

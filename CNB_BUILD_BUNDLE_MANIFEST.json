@@ -9,8 +9,13 @@
     },
     {
       "path": ".cnb/aif_artifact_audit.yml",
-      "size": 2924,
-      "sha256": "9d49f9ee019807c7b36aadb438540b73938bd1d6edff6f256a1e4ff2663ecb55"
+      "size": 3060,
+      "sha256": "2c6737ad82e6ffe6fa08c77a2b11e2965f62f08a9af5528dca60868c50411cb7"
+    },
+    {
+      "path": ".cnb/aif_artifact_repack.yml",
+      "size": 4615,
+      "sha256": "899be4c4078c5bcef2679c0e277860c1d6c4e314f3d4fc4f72d7149775a78cff"
     },
     {
       "path": ".cnb/aif_build.yml",
@@ -34,8 +39,8 @@
     },
     {
       "path": "image_factory/build/aif_phone14/build_contract.json",
-      "size": 3069,
-      "sha256": "5091d9f814434b0401eedf6036d1ff76a39965031bd5dcf7f7888ef35246b2a8"
+      "size": 3877,
+      "sha256": "6a8b7ee4021531aa8e25d617050f306a30fed37e804953915c5900a87eb8f1e1"
     },
     {
       "path": "image_factory/build/aif_phone14/cnb_builder.Dockerfile",
@@ -54,8 +59,8 @@
     },
     {
       "path": "image_factory/build/aif_phone14/collect_cnb_build_outputs.py",
-      "size": 8684,
-      "sha256": "0b31c90802119cba22459d0fcda544c92dda80ffaff5b671c0c11b5153ff155c"
+      "size": 8748,
+      "sha256": "6ad8a3e4929ad96fa6a85f6d24e53a96af25b85e75a13c8c747b90de08817b10"
     },
     {
       "path": "image_factory/build/aif_phone14/patch_cuttlefish_modem.py",
