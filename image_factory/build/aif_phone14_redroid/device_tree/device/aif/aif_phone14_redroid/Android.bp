@@ -1,0 +1,33 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_binary {
+    name: "aif-modem-simulator",
+    vendor: true,
+    relative_install_path: "hw",
+    srcs: [
+        "//device/google/cuttlefish/host/commands/modem_simulator:aif_modem_simulator_upstream_sources",
+        "aif_modem_simulator_main.cpp",
+        "aif_modem_device_config.cpp",
+    ],
+    include_dirs: [
+        "device/google/cuttlefish",
+    ],
+    shared_libs: [
+        "libbase",
+        "libcutils",
+        "libcuttlefish_fs",
+        "libcuttlefish_utils",
+        "libjsoncpp",
+        "liblog",
+    ],
+    static_libs: ["libtinyxml2"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fexceptions",
+    ],
+    init_rc: ["aif_modem_simulator.rc"],
+}

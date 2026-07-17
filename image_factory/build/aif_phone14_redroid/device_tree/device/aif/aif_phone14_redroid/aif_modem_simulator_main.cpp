@@ -1,0 +1,109 @@
+// Copyright 2026 Android Image Factory
+// SPDX-License-Identifier: Apache-2.0
+
+#include <android-base/logging.h>
+
+#include <cerrno>
+#include <csignal>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+#include "common/libs/fs/shared_fd.h"
+#include "host/commands/modem_simulator/channel_monitor.h"
+#include "host/commands/modem_simulator/modem_simulator.h"
+#include "host/commands/modem_simulator/nvram_config.h"
+
+namespace {
+
+constexpr uid_t kAndroidRadioUid = 1001;
+constexpr gid_t kAndroidRadioGid = 1001;
+constexpr int kDefaultPort = 6520;
+
+const std::vector<std::string> kRequiredInputs = {
+    "/data/vendor/aif/modem/aif_modem_identity.json",
+    "/data/vendor/aif/modem/iccprofile_for_sim0.xml",
+    "/data/vendor/aif/modem/modem_nvram.json",
+};
+
+bool HasSafeMetadata(const std::string& path) {
+  struct stat metadata {};
+  if (lstat(path.c_str(), &metadata) != 0) {
+    LOG(ERROR) << "Required AIF modem input is unavailable: " << path;
+    return false;
+  }
+  if (!S_ISREG(metadata.st_mode) || S_ISLNK(metadata.st_mode)) {
+    LOG(ERROR) << "AIF modem input is not a regular file: " << path;
+    return false;
+  }
+  if (metadata.st_uid != kAndroidRadioUid || metadata.st_gid != kAndroidRadioGid) {
+    LOG(ERROR) << "AIF modem input has unexpected ownership: " << path;
+    return false;
+  }
+  if ((metadata.st_mode & 0777) != 0600) {
+    LOG(ERROR) << "AIF modem input must have mode 0600: " << path;
+    return false;
+  }
+  return access(path.c_str(), R_OK) == 0;
+}
+
+int ParsePort(int argc, char** argv) {
+  int port = kDefaultPort;
+  for (int index = 1; index < argc; ++index) {
+    if (std::string(argv[index]) != "--port" || index + 1 >= argc) {
+      LOG(FATAL) << "Usage: aif-modem-simulator [--port PORT]";
+    }
+    char* end = nullptr;
+    long parsed = strtol(argv[++index], &end, 10);
+    if (end == nullptr || *end != '\0' || parsed < 1024 || parsed > 65535) {
+      LOG(FATAL) << "Invalid unprivileged modem TCP port";
+    }
+    port = static_cast<int>(parsed);
+  }
+  return port;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  android::base::InitLogging(argv, android::base::StderrLogger);
+  for (const auto& path : kRequiredInputs) {
+    if (!HasSafeMetadata(path)) {
+      LOG(ERROR) << "AIF modem simulator refused to start; no property fallback exists";
+      return EXIT_FAILURE;
+    }
+  }
+
+  const int port = ParsePort(argc, argv);
+  auto server = cuttlefish::SharedFD::SocketLocalServer(port, SOCK_STREAM);
+  if (!server->IsOpen()) {
+    LOG(ERROR) << "Unable to bind AIF modem loopback transport: "
+               << server->StrError();
+    return EXIT_FAILURE;
+  }
+
+  if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+    LOG(ERROR) << "Unable to ignore SIGPIPE: " << strerror(errno);
+    return EXIT_FAILURE;
+  }
+
+  cuttlefish::NvramConfig::InitNvramConfigService(1, 1);
+  if (cuttlefish::NvramConfig::Get() == nullptr) {
+    LOG(ERROR) << "AIF modem NVRAM failed validation";
+    return EXIT_FAILURE;
+  }
+
+  auto modem = std::make_shared<cuttlefish::ModemSimulator>(0);
+  auto monitor = std::make_unique<cuttlefish::ChannelMonitor>(modem.get(), server);
+  modem->Initialize(std::move(monitor));
+  LOG(INFO) << "AIF modem simulator is ready on loopback port " << port;
+
+  while (true) {
+    pause();
+  }
+}
