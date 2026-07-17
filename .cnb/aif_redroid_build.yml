@@ -1,0 +1,207 @@
+"**":
+  api_trigger_aif_redroid_phone14_build:
+    - name: AIF Phone 14 - Android 14 ReDroid provider validation build
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      services:
+        - docker
+      docker:
+        build:
+          dockerfile: image_factory/build/aif_phone14_redroid/cnb_builder.Dockerfile
+          versionBy:
+            - image_factory/build/aif_phone14_redroid/cnb_builder.Dockerfile
+          sync: "true"
+        volumes:
+          - aif-phone14-redroid-r45:/aif:read-write
+      stages:
+        - name: Authorize and verify immutable build inputs
+          timeout: 10m
+          script: |
+            set -eu
+            test "${AIF_BUILD_AUTHORIZATION:-}" = "CONFIRMED-AIF-PHONE14-REDROID-R45"
+            test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            test "$(uname -m)" = "x86_64"
+            test "$(nproc)" -ge 24
+            contract="image_factory/build/aif_phone14_redroid/build_contract.json"
+            python3 -m json.tool "${contract}" >/dev/null
+            python3 -m unittest -v image_factory.build.aif_phone14_redroid.test_redroid_lane
+            test "$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["source"]["revision"])')" = "android-platform-14.0.0_r45"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            mkdir -p "${evidence}"
+            sha256sum \
+              "${contract}" \
+              image_factory/build/aif_phone14_redroid/pinned_local_manifest.xml \
+              > "${evidence}/factory_inputs.sha256"
+
+        - name: Sync pinned AOSP and ReDroid source
+          timeout: 5h
+          retry: 1
+          script: |
+            set -eu
+            root="/aif/aosp/android-platform-14.0.0_r45-redroid"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            workspace="$(pwd)"
+            mkdir -p "${root}/.repo/local_manifests" "${evidence}"
+            export GIT_TERMINAL_PROMPT=0
+            git config --global user.name "AIF CNB Builder"
+            git config --global user.email "aif-builder@invalid.example"
+            git config --global color.ui false
+            git lfs install
+            cd "${root}"
+            repo init \
+              --partial-clone \
+              --clone-filter=blob:limit=10M \
+              --git-lfs \
+              --no-use-superproject \
+              -u https://android.googlesource.com/platform/manifest \
+              -b android-platform-14.0.0_r45 </dev/null
+            test "$(git -C .repo/manifests rev-parse HEAD)" = \
+              "cdd65f69a8434b04def0262e13b55af8da8527cd"
+            cp "${workspace}/image_factory/build/aif_phone14_redroid/pinned_local_manifest.xml" \
+              .repo/local_manifests/aif_phone14_redroid.xml
+            repo sync -c -j16 --fail-fast --no-clone-bundle --no-tags </dev/null &
+            sync_pid=$!
+            while kill -0 "${sync_pid}" 2>/dev/null; do
+              sleep 30
+              if kill -0 "${sync_pid}" 2>/dev/null; then
+                echo "AIF_REDROID_SYNC_HEARTBEAT $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                df -Pk /aif | tail -1
+              fi
+            done
+            wait "${sync_pid}"
+            repo manifest -r -o "${evidence}/repo_manifest.xml"
+            python3 - "${root}" "${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json" <<'PY'
+            import json, pathlib, subprocess, sys
+            root = pathlib.Path(sys.argv[1])
+            contract = json.load(open(sys.argv[2], encoding="utf-8"))
+            for path, expected in contract["source"]["projects"].items():
+                observed = subprocess.check_output(
+                    ["git", "-C", str(root / path), "rev-parse", "HEAD"], text=True
+                ).strip()
+                if observed != expected:
+                    raise SystemExit(f"PIN_MISMATCH {path} {observed} {expected}")
+            PY
+
+        - name: Apply strict upstream patches and stage AIF Radio product
+          timeout: 30m
+          script: |
+            set -eu
+            root="/aif/aosp/android-platform-14.0.0_r45-redroid"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            patches="/aif/tools/redroid-patches-a5c70c0"
+            if [ ! -d "${patches}/.git" ]; then
+              git clone https://github.com/remote-android/redroid-patches.git "${patches}"
+            fi
+            git -C "${patches}" fetch --all --tags --prune
+            git -C "${patches}" checkout --detach a5c70c0dd89c12b5027c902ab4182f31d38f3bb7
+            test "$(git -C "${patches}" rev-parse HEAD)" = \
+              "a5c70c0dd89c12b5027c902ab4182f31d38f3bb7"
+            python3 image_factory/build/aif_phone14_redroid/apply_strict_redroid_patches.py \
+              --aosp-root "${root}" \
+              --patch-root "${patches}" \
+              --apply \
+              --output "${evidence}/redroid_upstream_patches.json"
+            python3 image_factory/build/aif_phone14_redroid/stage_product.py \
+              --aosp-root "${root}" \
+              --stage \
+              --output "${evidence}/aif_redroid_product_stage.json"
+            python3 image_factory/build/aif_phone14_redroid/patch_redroid_telephony.py \
+              --aosp-root "${root}" \
+              --apply \
+              --output "${evidence}/redroid_telephony_patch.json"
+            python3 image_factory/build/aif_phone14/patch_cuttlefish_modem.py \
+              --aosp-root "${root}" \
+              --apply \
+              --output "${evidence}/modem_identity_patch.json"
+
+        - name: Build ARM64 ReDroid validation image
+          timeout: 8h
+          script: |
+            bash <<'AIF_BUILD'
+            set -eo pipefail
+            root="/aif/aosp/android-platform-14.0.0_r45-redroid"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            out_cache="/aif/out/android-platform-14.0.0_r45-redroid"
+            export OUT_DIR=out
+            export DIST_DIR="/aif/dist/${CNB_BUILD_ID}"
+            export BUILD_NUMBER="AIF14R45RD1"
+            export BUILD_USERNAME="aif"
+            export BUILD_HOSTNAME="aif-cnb-builder"
+            export BUILD_DATETIME="1784246400"
+            mkdir -p "${out_cache}" "${DIST_DIR}" "${evidence}"
+            if [ -L "${root}/out" ]; then
+              test "$(readlink "${root}/out")" = "${out_cache}"
+            elif [ -e "${root}/out" ]; then
+              echo AIF_REDROID_OUT_PATH_CONFLICT >&2
+              exit 1
+            else
+              ln -s "${out_cache}" "${root}/out"
+            fi
+            cd "${root}"
+            source build/envsetup.sh
+            lunch aif_phone14_redroid-userdebug
+            product_out="$(get_build_var PRODUCT_OUT)"
+            case "${product_out}" in
+              /*) ;;
+              *) product_out="${root}/${product_out}" ;;
+            esac
+            printf '%s\n' "${product_out}" > "${evidence}/product_out.txt"
+            m -j24 droid
+            AIF_BUILD
+
+        - name: Audit and package provider-validation rootfs
+          timeout: 1h
+          script: |
+            set -eu
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            release="/aif/release/${CNB_BUILD_ID}"
+            product_out="$(cat "${evidence}/product_out.txt")"
+            mkdir -p "${release}"
+            python3 image_factory/build/aif_phone14_redroid/audit_build_outputs.py \
+              --product-out "${product_out}" \
+              --output "${evidence}/AIF_REDROID_BUILD_MANIFEST.json"
+            tar --xattrs --numeric-owner -C "${product_out}/root" -cf "${release}/rootfs.tar" .
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/libcuttlefish-rild'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/aif-modem-simulator'
+            sha256sum "${release}/rootfs.tar" > "${evidence}/rootfs.sha256"
+
+        - name: Push digest-addressed ReDroid validation artifact
+          timeout: 2h
+          script: |
+            bash <<'AIF_PUSH'
+            set -euo pipefail
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            release="/aif/release/${CNB_BUILD_ID}"
+            repository="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/aif-phone14-redroid-a14-r45"
+            image_ref="${repository}:validation-${CNB_BUILD_ID}"
+            docker import \
+              --change 'ENTRYPOINT ["/init"]' \
+              --change 'CMD ["androidboot.hardware=redroid", "androidboot.modem_simulator_ports=6520", "ro.setupwizard.mode=DISABLED"]' \
+              --change "LABEL org.opencontainers.image.revision=${CNB_COMMIT}" \
+              --change 'LABEL com.imagefactory.runtime-role=provider-validation-only' \
+              --change 'LABEL com.imagefactory.g7-inheritance=none' \
+              --change 'LABEL com.imagefactory.business-apps=excluded' \
+              "${release}/rootfs.tar" "${image_ref}"
+            docker push "${image_ref}" 2>&1 | tee "${evidence}/registry_push.log"
+            digest="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' "${evidence}/registry_push.log" | tail -1)"
+            test -n "${digest}"
+            docker manifest inspect "${repository}@${digest}" >/dev/null
+            python3 - "${evidence}/registry_receipt.json" "${repository}" "${image_ref}" "${digest}" <<'PY'
+            import json, pathlib, sys
+            output, repository, tag, digest = sys.argv[1:]
+            pathlib.Path(output).write_text(json.dumps({
+                "schema_version": "aif.redroid-registry-receipt/v1",
+                "repository": repository,
+                "tag_locator": tag,
+                "canonical_identity": f"{repository}@{digest}",
+                "digest": digest,
+                "build": {"result": "Passed", "status": "Confirmed"},
+                "runtime": {"result": "NotRun", "status": "Unknown"},
+                "g11": {"result": "NotRun", "status": "Unknown"},
+                "xhs_sms": {"result": "NotRun", "status": "Unknown"}
+            }, indent=2) + "\n", encoding="utf-8")
+            PY
+            printf 'AIF_REDROID_CANONICAL_OCI=%s@%s\n' "${repository}" "${digest}"
+            AIF_PUSH

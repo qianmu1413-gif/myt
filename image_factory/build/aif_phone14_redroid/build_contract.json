@@ -1,0 +1,90 @@
+{
+  "schema_version": "aif.redroid-validation-build-contract/v1",
+  "contract_id": "aif_phone14_redroid_android14_r45_provider_validation_v1",
+  "role": "lifecycle_and_provider_validation_only",
+  "source": {
+    "manifest_url": "https://android.googlesource.com/platform/manifest",
+    "revision": "android-platform-14.0.0_r45",
+    "manifest_commit": "cdd65f69a8434b04def0262e13b55af8da8527cd",
+    "redroid_patches_commit": "a5c70c0dd89c12b5027c902ab4182f31d38f3bb7",
+    "local_manifest_commit": "d801ec2ab62b45b920bada57260701d2b1c60321",
+    "projects": {
+      "device/redroid": "6321a200f47f5bdb3265378db46b34965821a08a",
+      "device/redroid-prebuilts": "6248d6a71db7222d1b1c4545b90e3850dffca55f",
+      "hardware/redroid/c2": "98c7c28bb134ea05e020fc29440c809672b6eb3e",
+      "hardware/redroid/omx": "c1917368fdc999f67574d070488245d357d06dd7",
+      "vendor/redroid": "1686c1825c146891d06004e35e7c362b58d3f1bc",
+      "external/chromium-webview": "5072dfbb967078fb872ef2d7a4ee9c37a02d5a05",
+      "external/chromium-webview/prebuilt/arm64": "aca8d63899707c568d48c412e2c34a8c11c4dd12"
+    }
+  },
+  "target": {
+    "product": "aif_phone14_redroid",
+    "variant": "userdebug",
+    "guest_architecture": "arm64",
+    "android_release": "14",
+    "api_level": 34
+  },
+  "builder": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "selected_environment": "CNB",
+    "windows_role": "orchestration_only",
+    "minimum_effective_ram_gib": 64,
+    "minimum_workspace_gib": 400
+  },
+  "runtime": {
+    "kind": "redroid_container",
+    "architecture": "arm64",
+    "kvm_required": false,
+    "boot_arguments": [
+      "androidboot.hardware=redroid",
+      "androidboot.modem_simulator_ports=6520"
+    ],
+    "modem": {
+      "radio_hal": "AOSP Cuttlefish stable AIDL Radio v2 reference implementation",
+      "transport": "TCP loopback",
+      "port": 6520,
+      "simulator_binary": "/vendor/bin/hw/aif-modem-simulator",
+      "restricted_input_directory": "/data/vendor/aif/modem",
+      "required_inputs": [
+        "aif_modem_identity.json",
+        "iccprofile_for_sim0.xml",
+        "modem_nvram.json"
+      ],
+      "missing_input_policy": "fail_closed",
+      "property_identity_fallback_allowed": false
+    }
+  },
+  "outputs": {
+    "required_build_outputs": ["system.img", "vendor.img"],
+    "validation_rootfs": "official ReDroid root staging tree",
+    "oci_repository": "docker.cnb.cool/myt.vbb/xiaohongshu/aif-phone14-redroid-a14-r45",
+    "canonical_identity": "repository@sha256:digest",
+    "mutable_tag_is_identity": false
+  },
+  "gates": {
+    "eligible": ["G8_provider_bind", "G11_radio_surface", "M5_lifecycle"],
+    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "M6_exact_metadata_restore"],
+    "runtime_result": "NotRun",
+    "runtime_status": "Unknown"
+  },
+  "forbidden_inputs": [
+    "a16_success_sample",
+    "real_device_userdata",
+    "business_account",
+    "business_token",
+    "physical_device_identifier"
+  ],
+  "forbidden_implementations": [
+    "IMEI in Android properties",
+    "SIM state in Android properties",
+    "feature XML without a bound provider",
+    "generated internal MSISDN submitted to an external service"
+  ],
+  "assertion": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "boundary": "A successful build proves source and packaging only. It does not prove boot, Radio, cellular transport, Xiaohongshu SMS acceptance, G7 or production readiness."
+  }
+}

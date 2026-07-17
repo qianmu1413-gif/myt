@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="redroid" fetch="https://github.com/remote-android/" />
+  <remote name="lineage" fetch="https://github.com/LineageOS/" />
+
+  <remove-project name="platform/prebuilts/bazel/darwin-x86_64" />
+  <remove-project name="platform/prebuilts/clang/host/darwin-x86" />
+  <remove-project name="platform/prebuilts/go/darwin-x86" />
+  <remove-project name="platform/external/chromium-webview" />
+
+  <project path="device/redroid" name="device_redroid" remote="redroid"
+           revision="6321a200f47f5bdb3265378db46b34965821a08a" groups="redroid" />
+  <project path="device/redroid-prebuilts" name="device_redroid-prebuilts" remote="redroid"
+           revision="6248d6a71db7222d1b1c4545b90e3850dffca55f" groups="redroid" />
+  <project path="hardware/redroid/c2" name="redroid-c2" remote="redroid"
+           revision="98c7c28bb134ea05e020fc29440c809672b6eb3e" groups="redroid" />
+  <project path="hardware/redroid/omx" name="redroid-omx" remote="redroid"
+           revision="c1917368fdc999f67574d070488245d357d06dd7" groups="redroid" />
+  <project path="vendor/redroid" name="vendor_redroid" remote="redroid"
+           revision="1686c1825c146891d06004e35e7c362b58d3f1bc" groups="redroid" />
+
+  <project path="external/chromium-webview" name="chromium-webview-stub" remote="redroid"
+           revision="5072dfbb967078fb872ef2d7a4ee9c37a02d5a05" groups="pdk redroid" />
+  <project path="external/chromium-webview/prebuilt/arm64"
+           name="android_external_chromium-webview_prebuilt_arm64" remote="lineage"
+           revision="aca8d63899707c568d48c412e2c34a8c11c4dd12" groups="pdk lfs" />
+</manifest>
