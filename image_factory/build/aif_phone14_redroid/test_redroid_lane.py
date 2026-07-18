@@ -204,6 +204,8 @@ class ContractTests(unittest.TestCase):
         self.assertIn("aif.redroid-clang-checkout-recovery/v1", workflow)
         self.assertIn("--force-sync", workflow)
         self.assertIn("prebuilts/clang/host/linux-x86", workflow)
+        self.assertIn('clang_recovery_reason="invalid_gitdir"', workflow)
+        self.assertIn("pre_recovery_status_sha256", workflow)
         self.assertIn("--platform linux/arm64", workflow)
         self.assertIn("linux/arm64", workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
