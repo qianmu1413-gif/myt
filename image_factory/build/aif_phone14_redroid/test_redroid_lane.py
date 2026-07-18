@@ -401,7 +401,9 @@ class ClangCheckoutRecoveryTests(unittest.TestCase):
             root = Path(directory)
             checkout, head = self.create_checkout(root)
             (checkout / "clang").unlink()
-            (checkout / "lld").unlink()
+            subprocess.run(
+                ["git", "-C", str(checkout), "rm", "-q", "lld"], check=True
+            )
             (checkout / ".git/index.lock").write_bytes(b"")
             deletion_list = root / "evidence/deleted.zlist"
             report = clang_module.prepare(checkout, "f" * 40, head, deletion_list)
@@ -409,6 +411,9 @@ class ClangCheckoutRecoveryTests(unittest.TestCase):
                 report["action"], "reset_known_interrupted_checkout_then_sync"
             )
             self.assertEqual(report["deleted_entry_count"], 2)
+            self.assertEqual(
+                report["deletion_status_counts"], {"index": 1, "worktree": 1}
+            )
             self.assertEqual(
                 report["deletion_list_sha256"],
                 hashlib.sha256(deletion_list.read_bytes()).hexdigest(),
@@ -422,7 +427,7 @@ class ClangCheckoutRecoveryTests(unittest.TestCase):
             checkout, head = self.create_checkout(root)
             (checkout / "clang").write_text("unknown change\n")
             (checkout / ".git/index.lock").write_bytes(b"")
-            with self.assertRaisesRegex(ValueError, "other than unstaged deletions"):
+            with self.assertRaisesRegex(ValueError, "other than pure tracked deletions"):
                 clang_module.prepare(
                     checkout, "f" * 40, head, root / "deleted.zlist"
                 )

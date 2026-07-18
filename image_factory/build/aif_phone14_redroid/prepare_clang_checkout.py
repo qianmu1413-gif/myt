@@ -23,22 +23,26 @@ def porcelain(checkout: Path) -> bytes:
     return git(checkout, "status", "--porcelain=v1", "-z", "--untracked-files=all")
 
 
-def deletion_count(status: bytes) -> int:
+def deletion_counts(status: bytes) -> dict[str, int]:
     entries = status.split(b"\0")
     if entries[-1] != b"":
         raise ValueError("porcelain status is not NUL terminated")
     entries.pop()
     if not entries:
         raise ValueError("interrupted checkout has no deleted files")
-    invalid = [entry[:80] for entry in entries if not entry.startswith(b" D ")]
+    allowed = {b"D ": "index", b" D": "worktree"}
+    invalid = [entry[:80] for entry in entries if entry[:2] not in allowed]
     if invalid:
         raise ValueError(
             "refusing Clang recovery: status contains changes other than "
-            f"unstaged deletions: {invalid[:3]!r}"
+            f"pure tracked deletions: {invalid[:3]!r}"
         )
-    if any(len(entry) == 3 for entry in entries):
+    if any(len(entry) <= 3 or entry[2:3] != b" " for entry in entries):
         raise ValueError("porcelain status contains an empty path")
-    return len(entries)
+    counts = {"index": 0, "worktree": 0}
+    for entry in entries:
+        counts[allowed[entry[:2]]] += 1
+    return counts
 
 
 def prepare(
@@ -96,7 +100,7 @@ def prepare(
     if not index_lock.is_file() or index_lock.is_symlink():
         raise ValueError("known interrupted Clang checkout has no regular index.lock")
 
-    deleted = deletion_count(status)
+    deleted = deletion_counts(status)
     deletion_list_output.parent.mkdir(parents=True, exist_ok=True)
     with deletion_list_output.open("xb") as handle:
         handle.write(status)
@@ -121,7 +125,8 @@ def prepare(
         "expected_commit": expected_head,
         "pre_recovery_head": observed_head,
         "required_interrupted_head": interrupted_head,
-        "deleted_entry_count": deleted,
+        "deleted_entry_count": sum(deleted.values()),
+        "deletion_status_counts": deleted,
         "deletion_list_sha256": status_sha256,
         "index_lock_sha256": lock_sha256,
         "index_lock_size": len(lock_bytes),
