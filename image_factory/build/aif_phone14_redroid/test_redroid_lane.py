@@ -112,6 +112,16 @@ class ContractTests(unittest.TestCase):
         self.assertIn("linux/arm64", workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
 
+    def test_cnb_heredoc_terminators_survive_yaml_indentation(self):
+        workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
+        terminators = {"PY", "AIF_BUILD", "AIF_PUSH"}
+        observed = []
+        for line in workflow.splitlines():
+            if line.strip() in terminators:
+                observed.append(line)
+                self.assertEqual(line, "            " + line.strip())
+        self.assertGreaterEqual(len(observed), 6)
+
     def test_workspace_config_is_a_deterministic_strict_derivative(self):
         source = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
         first = workspace_module.render(source)
