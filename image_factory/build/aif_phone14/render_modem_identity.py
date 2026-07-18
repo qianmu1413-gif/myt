@@ -100,15 +100,15 @@ def render(deployment: dict[str, Any], template: Path, output_dir: Path) -> dict
             "0": {
                 "network_selection_mode": 0,
                 "operator_numeric": identity["operator"]["plmn"],
-                "modem_technoloy": 16,
-                "preferred_network_mode": 19,
+                "modem_technoloy": 32,
+                "preferred_network_mode": 35,
                 "emergency_mode": False,
             },
             "1": {
                 "network_selection_mode": 0,
                 "operator_numeric": identity["operator"]["plmn"],
-                "modem_technoloy": 16,
-                "preferred_network_mode": 19,
+                "modem_technoloy": 32,
+                "preferred_network_mode": 35,
                 "emergency_mode": False,
             },
         }

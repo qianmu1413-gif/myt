@@ -18,6 +18,7 @@ namespace modem {
 namespace {
 
 constexpr char kDataDirectory[] = "/data/vendor/aif/modem/";
+constexpr char kCarrierInterface[] = "rmnet_data0";
 
 int PrefixLength(const sockaddr_in* netmask) {
   uint32_t bits = ntohl(netmask->sin_addr.s_addr);
@@ -29,16 +30,16 @@ int PrefixLength(const sockaddr_in* netmask) {
   return count;
 }
 
-std::string Eth0Address() {
+std::string CarrierAddress() {
   ifaddrs* interfaces = nullptr;
   if (getifaddrs(&interfaces) != 0) {
-    return "10.0.2.15/24";
+    return {};
   }
   std::string result;
   for (auto* current = interfaces; current != nullptr; current = current->ifa_next) {
     if (current->ifa_addr == nullptr || current->ifa_netmask == nullptr ||
         current->ifa_addr->sa_family != AF_INET ||
-        std::string(current->ifa_name) != "eth0") {
+        std::string(current->ifa_name) != kCarrierInterface) {
       continue;
     }
     char address[INET_ADDRSTRLEN] = {};
@@ -50,10 +51,10 @@ std::string Eth0Address() {
     }
   }
   freeifaddrs(interfaces);
-  return result.empty() ? "10.0.2.15/24" : result;
+  return result;
 }
 
-std::string Eth0Gateway() {
+std::string CarrierGateway() {
   std::ifstream routes("/proc/net/route");
   std::string line;
   std::getline(routes, line);
@@ -66,7 +67,8 @@ std::string Eth0Gateway() {
     if (!(fields >> interface >> destination >> gateway >> std::hex >> flags)) {
       continue;
     }
-    if (interface != "eth0" || destination != "00000000" || (flags & 0x2U) == 0U) {
+    if (interface != kCarrierInterface || destination != "00000000" ||
+        (flags & 0x2U) == 0U) {
       continue;
     }
     unsigned long raw = std::stoul(gateway, nullptr, 16);
@@ -77,7 +79,7 @@ std::string Eth0Gateway() {
       return rendered;
     }
   }
-  return "10.0.2.2";
+  return {};
 }
 
 }  // namespace
@@ -92,9 +94,9 @@ std::string DeviceConfig::DefaultHostArtifactsPath(const std::string& file) {
   return "/vendor/" + file;
 }
 
-std::string DeviceConfig::ril_address_and_prefix() { return Eth0Address(); }
+std::string DeviceConfig::ril_address_and_prefix() { return CarrierAddress(); }
 
-std::string DeviceConfig::ril_gateway() { return Eth0Gateway(); }
+std::string DeviceConfig::ril_gateway() { return CarrierGateway(); }
 
 std::string DeviceConfig::ril_dns() {
   char value[PROPERTY_VALUE_MAX] = {};

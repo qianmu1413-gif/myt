@@ -42,6 +42,345 @@ filegroup {
     ],
 }
 """
+RIL_MARKER = "/* AIF_REDROID_SHARED_CARRIER_V1 */"
+RIL_G11_MARKER = "/* AIF_G11_LTE_MVP_V1 */"
+RIL_INTERFACE_ANCHOR = """#ifdef CUTTLEFISH_ENABLE
+#define PPP_TTY_PATH_ETH0 \"buried_eth0\"
+#else
+#define PPP_TTY_PATH_ETH0 \"eth0\"
+#endif
+"""
+RIL_INTERFACE_REPLACEMENT = """#ifdef CUTTLEFISH_ENABLE
+/* AIF_REDROID_SHARED_CARRIER_V1 */
+#define PPP_TTY_PATH_ETH0 \"rmnet_data0\"
+#else
+#define PPP_TTY_PATH_ETH0 \"eth0\"
+#endif
+"""
+RIL_QMI_DHCP_ANCHOR = """        qmistatus = system(\"netcfg buried_eth0 dhcp\");
+
+        RLOGD(\"netcfg buried_eth0 dhcp: status %d\\n\", qmistatus);
+"""
+RIL_QMI_DHCP_REPLACEMENT = """        /* rmnet_data0 is configured and validated by the image-native
+         * carrier oneshot before Radio starts. Re-running DHCP here can
+         * discard the container runtime's assigned address. */
+        qmistatus = 0;
+
+        RLOGD(\"AIF preconfigured rmnet_data0: status %d\\n\", qmistatus);
+"""
+RIL_DEACTIVATE_ANCHOR = """static void requestDeactivateDataCall(void *data, RIL_Token t)
+{
+    const char *p_cid = ((const char **)data)[0];
+    int cid = p_cid ? atoi(p_cid) : -1;
+    RIL_Errno rilErrno = RIL_E_GENERIC_FAILURE;
+    if (cid < 1  || cid > MAX_PDP) {
+        RIL_onRequestComplete(t, rilErrno, NULL, 0);
+        return;
+    }
+
+    const char* radioInterfaceName = getRadioInterfaceName();
+    rilErrno = setInterfaceState(radioInterfaceName, kInterfaceDown);
+    RIL_onRequestComplete(t, rilErrno, NULL, 0);
+    putPDP(cid);
+    requestOrSendDataCallList(-1, NULL);
+}
+"""
+RIL_DEACTIVATE_REPLACEMENT = """static void requestDeactivateDataCall(void *data, RIL_Token t)
+{
+    const char *p_cid = ((const char **)data)[0];
+    int cid = p_cid ? atoi(p_cid) : -1;
+    RIL_Errno rilErrno = RIL_E_GENERIC_FAILURE;
+    if (cid < 1  || cid > MAX_PDP) {
+        RIL_onRequestComplete(t, rilErrno, NULL, 0);
+        return;
+    }
+
+#ifdef CUTTLEFISH_ENABLE
+    char *command = NULL;
+    ATResponse *response = NULL;
+    if (asprintf(&command, \"AT+CGACT=0,%d\", cid) >= 0) {
+        int err = at_send_command(command, &response);
+        if (err >= 0 && response != NULL && response->success != 0) {
+            rilErrno = RIL_E_SUCCESS;
+        }
+    }
+    free(command);
+    at_response_free(response);
+#else
+    const char* radioInterfaceName = getRadioInterfaceName();
+    rilErrno = setInterfaceState(radioInterfaceName, kInterfaceDown);
+#endif
+    RIL_onRequestComplete(t, rilErrno, NULL, 0);
+    if (rilErrno == RIL_E_SUCCESS) {
+        putPDP(cid);
+        requestOrSendDataCallList(-1, NULL);
+    }
+}
+"""
+RIL_LTE_CONSTANTS_ANCHOR = """static int s_cell_info_rate_ms = INT_MAX;
+static int s_mcc = 0;
+static int s_mnc = 0;
+static int s_mncLength = 2;
+static int s_lac = 0;
+static int s_cid = 0;
+"""
+RIL_LTE_CONSTANTS_REPLACEMENT = """static int s_cell_info_rate_ms = INT_MAX;
+static int s_mcc = 0;
+static int s_mnc = 0;
+static int s_mncLength = 2;
+static int s_lac = 0;
+static int s_cid = 0;
+
+/* AIF_G11_LTE_MVP_V1 */
+#define AIF_MCC 460
+#define AIF_MNC 0
+#define AIF_MNC_DIGITS 2
+#define AIF_LTE_PCI 101
+#define AIF_LTE_TAC 8514
+#define AIF_LTE_CI 47108
+#define AIF_LTE_EARFCN 1650
+#define AIF_LTE_BAND 3
+#define AIF_LTE_BANDWIDTH_KHZ 20000
+#define AIF_FREQUENCY_RANGE_MID 2
+
+static int aifEncodeMnc(int mnc, int digits) {
+    if (mnc < 0 || mnc > 999 || (digits != 2 && digits != 3)) {
+        return INT_MAX;
+    }
+    return (digits << ((sizeof(int) * 8) - 4)) | mnc;
+}
+"""
+RIL_REGISTRATION_ANCHOR = """        if (count > 3) {
+            asprintf(&responseStr[3], \"%d\", mapNetworkRegistrationResponse(registration[3]));
+        }
+"""
+RIL_REGISTRATION_REPLACEMENT = """        if (count > 3) {
+            const int radioTechnology = mapNetworkRegistrationResponse(registration[3]);
+            asprintf(&responseStr[3], \"%d\", radioTechnology);
+            if (radioTechnology == RADIO_TECH_LTE) {
+                if (s_lac != AIF_LTE_TAC || s_cid != AIF_LTE_CI) goto error;
+                asprintf(&responseStr[6], \"%d\", AIF_LTE_TAC);
+                asprintf(&responseStr[7], \"%d\", AIF_LTE_PCI);
+                asprintf(&responseStr[8], \"%d\", AIF_LTE_CI);
+            }
+        }
+"""
+RIL_MNC_RESPONSE_ANCHOR = """        asprintf(&responseStr[11], \"%d\", s_mcc);
+        asprintf(&responseStr[12], \"%d\", s_mnc);
+        if (s_mncLength == 2) {
+          asprintf(&responseStr[13], \"%03d%02d\", s_mcc, s_mnc);
+        } else {
+          asprintf(&responseStr[13], \"%03d%03d\", s_mcc, s_mnc);
+        }
+    } else {  // Voice
+        asprintf(&responseStr[15], \"%d\", s_mcc);
+        asprintf(&responseStr[16], \"%d\", s_mnc);
+        if (s_mncLength == 2) {
+          asprintf(&responseStr[17], \"%03d%02d\", s_mcc, s_mnc);
+        } else {
+          asprintf(&responseStr[17], \"%03d%03d\", s_mcc, s_mnc);
+        }
+"""
+RIL_MNC_RESPONSE_REPLACEMENT = """        asprintf(&responseStr[11], \"%d\", AIF_MCC);
+        asprintf(&responseStr[12], \"%d\", aifEncodeMnc(AIF_MNC, AIF_MNC_DIGITS));
+        asprintf(&responseStr[13], \"%03d%02d\", AIF_MCC, AIF_MNC);
+    } else {  // Voice
+        asprintf(&responseStr[15], \"%d\", AIF_MCC);
+        asprintf(&responseStr[16], \"%d\", aifEncodeMnc(AIF_MNC, AIF_MNC_DIGITS));
+        asprintf(&responseStr[17], \"%03d%02d\", AIF_MCC, AIF_MNC);
+"""
+RIL_CELL_INFO_ANCHOR = """static void requestGetCellInfoList(void *data __unused, size_t datalen __unused, RIL_Token t)
+{
+    uint64_t curTime = ril_nano_time();
+    RIL_CellInfo_v12 ci[1] =
+    {
+        { // ci[0]
+            1, // cellInfoType
+            1, // registered
+            RIL_TIMESTAMP_TYPE_MODEM,
+            curTime - 1000, // Fake some time in the past
+            { // union CellInfo
+                {  // RIL_CellInfoGsm gsm
+                    {  // gsm.cellIdneityGsm
+                        s_mcc, // mcc
+                        s_mnc, // mnc
+                        s_lac, // lac
+                        s_cid, // cid
+                        0, //arfcn unknown
+                        0x1, // Base Station Identity Code set to arbitrarily 1
+                    },
+                    {  // gsm.signalStrengthGsm
+                        10, // signalStrength
+                        0  // bitErrorRate
+                        , INT_MAX // timingAdvance invalid value
+                    }
+                }
+            }
+        }
+    };
+
+    RIL_onRequestComplete(t, RIL_E_SUCCESS, ci, sizeof(ci));
+}
+
+static void requestGetCellInfoList_1_6(void* data __unused, size_t datalen __unused, RIL_Token t) {
+    RIL_CellInfo_v16 ci[1] = {{    // ci[0]
+                               3,  // cellInfoType
+                               1,  // registered
+                               CELL_CONNECTION_PRIMARY_SERVING,
+                               {        // union CellInfo
+                                .lte = {// RIL_CellInfoLte_v12 lte
+                                        {
+                                                // RIL_CellIdentityLte_v12
+                                                // lte.cellIdentityLte
+                                                s_mcc,  // mcc
+                                                s_mnc,  // mnc
+                                                s_cid,  // ci
+                                                0,      // pci
+                                                s_lac,  // tac
+                                                7,      // earfcn
+                                        },
+                                        {
+                                                // RIL_LTE_SignalStrength_v8
+                                                // lte.signalStrengthLte
+                                                10,      // signalStrength
+                                                44,      // rsrp
+                                                3,       // rsrq
+                                                30,      // rssnr
+                                                0,       // cqi
+                                                INT_MAX  // timingAdvance invalid value
+                                        }}}}};
+
+    RIL_onRequestComplete(t, RIL_E_SUCCESS, ci, sizeof(ci));
+}
+"""
+RIL_CELL_INFO_REPLACEMENT = """static void requestGetCellInfoList(void *data __unused, size_t datalen __unused, RIL_Token t)
+{
+    uint64_t curTime = ril_nano_time();
+    RIL_CellInfo_v12 ci[1] =
+    {
+        { // ci[0]
+            3, // cellInfoType: LTE
+            1, // registered
+            RIL_TIMESTAMP_TYPE_MODEM,
+            curTime - 1000,
+            { // union CellInfo
+                .lte = {
+                    {
+                        AIF_MCC,
+                        aifEncodeMnc(AIF_MNC, AIF_MNC_DIGITS),
+                        AIF_LTE_CI,
+                        AIF_LTE_PCI,
+                        AIF_LTE_TAC,
+                        AIF_LTE_EARFCN,
+                    },
+                    {
+                        10,
+                        44,
+                        3,
+                        30,
+                        0,
+                        INT_MAX,
+                    }
+                }
+            }
+        }
+    };
+
+    RIL_onRequestComplete(t, RIL_E_SUCCESS, ci, sizeof(ci));
+}
+
+static void requestGetCellInfoList_1_6(void* data __unused, size_t datalen __unused, RIL_Token t) {
+    RIL_CellInfo_v16 ci[1] = {{
+                               3,
+                               1,
+                               CELL_CONNECTION_PRIMARY_SERVING,
+                               {
+                                .lte = {
+                                        {
+                                                AIF_MCC,
+                                                aifEncodeMnc(AIF_MNC, AIF_MNC_DIGITS),
+                                                AIF_LTE_CI,
+                                                AIF_LTE_PCI,
+                                                AIF_LTE_TAC,
+                                                AIF_LTE_EARFCN,
+                                        },
+                                        {
+                                                10,
+                                                44,
+                                                3,
+                                                30,
+                                                0,
+                                                INT_MAX
+                                        }}}}};
+
+    RIL_onRequestComplete(t, RIL_E_SUCCESS, ci, sizeof(ci));
+}
+"""
+RIL_LTE_SWITCH_ANCHOR = """        case MDM_LTE:
+            ret = RADIO_TECH_LTE;
+        case MDM_NR:
+"""
+RIL_LTE_SWITCH_REPLACEMENT = """        case MDM_LTE:
+            ret = RADIO_TECH_LTE;
+            break;
+        case MDM_NR:
+"""
+DATA_SERVICE_MARKER = "// AIF_REDROID_PDP_DEACTIVATE_V1"
+DATA_SERVICE_ANCHOR = """void DataService::HandleActivateDataCall(const Client& client,
+                                         const std::string& /*command*/) {
+  client.SendCommandResponse(\"OK\");
+}
+"""
+DATA_SERVICE_REPLACEMENT = """void DataService::HandleActivateDataCall(const Client& client,
+                                         const std::string& command) {
+  // AIF_REDROID_PDP_DEACTIVATE_V1
+  CommandParser cmd(command);
+  cmd.SkipPrefix();
+  const int state = cmd.GetNextInt();
+  const int cid = cmd.GetNextInt();
+  if (state == 1 && cid == 0) {
+    client.SendCommandResponse(\"OK\");
+    return;
+  }
+  if ((state != 0 && state != 1) || cid < 1) {
+    client.SendCommandResponse(kCmeErrorInvalidIndex);
+    return;
+  }
+  for (auto& context : pdp_context_) {
+    if (context.cid != cid) {
+      continue;
+    }
+    context.state = state == 1 ? PDPContext::ACTIVE : PDPContext::NO_ACTIVE;
+    client.SendCommandResponse(\"OK\");
+    return;
+  }
+  client.SendCommandResponse(kCmeErrorInvalidIndex);
+}
+"""
+NETWORK_PHYSICAL_MARKER = "// AIF_G11_LTE_PHYSICAL_CHANNEL_V1"
+NETWORK_PHYSICAL_ANCHOR = """  int cellBandwidthDownlink = 5000;
+  const int UNKNOWN = 0;
+  const int MMWAVE = 4;
+  int freq = UNKNOWN;
+  if (current_network_mode_ == M_MODEM_TECH_NR) {
+    freq = MMWAVE;
+    cellBandwidthDownlink = 50000;
+  }
+"""
+NETWORK_PHYSICAL_REPLACEMENT = """  // AIF_G11_LTE_PHYSICAL_CHANNEL_V1
+  int cellBandwidthDownlink = 5000;
+  const int UNKNOWN = 0;
+  const int MID = 2;
+  const int MMWAVE = 4;
+  int freq = UNKNOWN;
+  if (current_network_mode_ == M_MODEM_TECH_LTE) {
+    freq = MID;
+    cellBandwidthDownlink = 20000;
+  } else if (current_network_mode_ == M_MODEM_TECH_NR) {
+    freq = MMWAVE;
+    cellBandwidthDownlink = 50000;
+  }
+"""
 
 
 def sha256(data: str) -> str:
@@ -90,12 +429,107 @@ def patch_android_bp(source: str) -> tuple[str, str]:
     return source.rstrip() + FILEGROUP, "patched"
 
 
+def patch_reference_ril(source: str) -> tuple[str, str]:
+    g11_transformations = (
+        (RIL_QMI_DHCP_ANCHOR, RIL_QMI_DHCP_REPLACEMENT, "QMI carrier interface"),
+        (RIL_LTE_CONSTANTS_ANCHOR, RIL_LTE_CONSTANTS_REPLACEMENT, "LTE constants"),
+        (RIL_REGISTRATION_ANCHOR, RIL_REGISTRATION_REPLACEMENT, "LTE registration"),
+        (RIL_MNC_RESPONSE_ANCHOR, RIL_MNC_RESPONSE_REPLACEMENT, "MNC encoding"),
+        (RIL_CELL_INFO_ANCHOR, RIL_CELL_INFO_REPLACEMENT, "LTE cell info"),
+        (RIL_LTE_SWITCH_ANCHOR, RIL_LTE_SWITCH_REPLACEMENT, "LTE technology switch"),
+    )
+    all_transformations = (
+        (RIL_INTERFACE_ANCHOR, RIL_INTERFACE_REPLACEMENT, "shared carrier interface"),
+        (RIL_DEACTIVATE_ANCHOR, RIL_DEACTIVATE_REPLACEMENT, "PDP teardown"),
+        *g11_transformations,
+    )
+
+    if RIL_G11_MARKER in source:
+        complete = (
+            source.count(RIL_G11_MARKER) == 1
+            and source.count(RIL_MARKER) == 1
+            and all(source.count(replacement) == 1 for _, replacement, _ in all_transformations)
+            and all(
+                anchor in replacement or anchor not in source
+                for anchor, replacement, _ in all_transformations
+            )
+            and "buried_eth0" not in source
+        )
+        if not complete:
+            raise ValueError("AIF G11 reference-RIL marker exists without the complete patch")
+        return source, "already_patched"
+
+    if RIL_MARKER in source:
+        carrier_complete = (
+            source.count(RIL_MARKER) == 1
+            and source.count(RIL_INTERFACE_REPLACEMENT) == 1
+            and source.count(RIL_DEACTIVATE_REPLACEMENT) == 1
+            and RIL_INTERFACE_ANCHOR not in source
+            and RIL_DEACTIVATE_ANCHOR not in source
+        )
+        if not carrier_complete:
+            raise ValueError("legacy shared-carrier marker is incomplete or ambiguous")
+        transformations = g11_transformations
+    else:
+        transformations = all_transformations
+
+    updated = source
+    for anchor, replacement, description in transformations:
+        if updated.count(anchor) != 1 or replacement in updated:
+            raise ValueError(f"pinned reference-RIL {description} anchor is missing or ambiguous")
+        updated = updated.replace(anchor, replacement, 1)
+
+    if (
+        updated.count(RIL_G11_MARKER) != 1
+        or updated.count(RIL_MARKER) != 1
+        or any(updated.count(replacement) != 1 for _, replacement, _ in all_transformations)
+        or any(
+            anchor not in replacement and anchor in updated
+            for anchor, replacement, _ in all_transformations
+        )
+        or "buried_eth0" in updated
+    ):
+        raise ValueError("AIF G11 reference-RIL patch did not converge exactly")
+    return updated, "patched"
+
+
+def patch_modem_data_service(source: str) -> tuple[str, str]:
+    if DATA_SERVICE_MARKER in source:
+        if (
+            source.count(DATA_SERVICE_MARKER) != 1
+            or source.count(DATA_SERVICE_REPLACEMENT) != 1
+            or DATA_SERVICE_ANCHOR in source
+        ):
+            raise ValueError("AIF PDP state marker exists without the complete patch")
+        return source, "already_patched"
+    if source.count(DATA_SERVICE_ANCHOR) != 1:
+        raise ValueError("pinned modem PDP state anchor is missing or ambiguous")
+    return source.replace(DATA_SERVICE_ANCHOR, DATA_SERVICE_REPLACEMENT, 1), "patched"
+
+
+def patch_network_physical_channel(source: str) -> tuple[str, str]:
+    if NETWORK_PHYSICAL_MARKER in source:
+        if (
+            source.count(NETWORK_PHYSICAL_MARKER) != 1
+            or source.count(NETWORK_PHYSICAL_REPLACEMENT) != 1
+            or NETWORK_PHYSICAL_ANCHOR in source
+        ):
+            raise ValueError("AIF LTE physical-channel marker exists without the complete patch")
+        return source, "already_patched"
+    if source.count(NETWORK_PHYSICAL_ANCHOR) != 1:
+        raise ValueError("pinned LTE physical-channel anchor is missing or ambiguous")
+    return source.replace(NETWORK_PHYSICAL_ANCHOR, NETWORK_PHYSICAL_REPLACEMENT, 1), "patched"
+
+
 def apply(aosp_root: Path, execute: bool) -> dict[str, object]:
     root = aosp_root.resolve()
     targets = {
         "device/redroid/redroid.prop": patch_prop,
         "device/redroid/redroid.mk": patch_product,
         "device/google/cuttlefish/host/commands/modem_simulator/Android.bp": patch_android_bp,
+        "device/google/cuttlefish/host/commands/modem_simulator/data_service.cpp": patch_modem_data_service,
+        "device/google/cuttlefish/host/commands/modem_simulator/network_service.cpp": patch_network_physical_channel,
+        "device/google/cuttlefish/guest/hals/ril/reference-ril/reference-ril.c": patch_reference_ril,
     }
     prepared: list[tuple[Path, str, str, str]] = []
     for relative, patcher in targets.items():

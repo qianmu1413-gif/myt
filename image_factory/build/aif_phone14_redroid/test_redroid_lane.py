@@ -64,6 +64,26 @@ class ContractTests(unittest.TestCase):
         self.assertIn("aif_modem_identity_file", text)
         self.assertIn("libcuttlefish-rild", text)
 
+    def test_sensor_provider_is_real_and_camera_claims_fail_closed(self):
+        source = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+        product = (source / "aif_phone14_redroid.mk").read_text()
+        sensor_sources = "\n".join(
+            path.read_text(encoding="utf-8", errors="replace")
+            for path in (source / "providers/sensor").rglob("*")
+            if path.is_file()
+        )
+        unavailable = (
+            source / "providers/permissions/aif-unavailable-features.xml"
+        ).read_text()
+        self.assertIn("aif-sensors-service", product)
+        self.assertIn("android.hardware.sensor.light.xml", product)
+        self.assertIn("android.hardware.sensor.proximity.xml", product)
+        self.assertIn("elapsedRealtimeNano", sensor_sources)
+        self.assertIn("AidlMessageQueue", sensor_sources)
+        self.assertIn("META_DATA_FLUSH_COMPLETE", sensor_sources)
+        self.assertIn('unavailable-feature name="android.hardware.camera"', unavailable)
+        self.assertNotIn("camera-provider-placeholder", sensor_sources)
+
     def test_modem_transport_binds_loopback_only(self):
         source = (
             ROOT
@@ -74,6 +94,43 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn("SocketLocalServer(port", source)
         self.assertNotIn("SharedFD::ErrorFD", source)
         self.assertIn("LoopbackServerResult", source)
+
+    def test_g11_carrier_contract_is_image_native_and_fail_closed(self):
+        product = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+        carrier = product / "aif_carrier_setup.sh"
+        subprocess.run(["bash", "-n", str(carrier)], check=True)
+        carrier_text = carrier.read_text()
+        self.assertIn("source_interface=eth0", carrier_text)
+        self.assertIn("carrier_interface=rmnet_data0", carrier_text)
+        self.assertIn('link set dev "$source_interface" name "$carrier_interface"', carrier_text)
+        self.assertIn("both interfaces exist", carrier_text)
+        self.assertIn('route show default dev "$carrier_interface"', carrier_text)
+        self.assertNotIn("while ", carrier_text)
+        self.assertNotIn("sleep ", carrier_text)
+        self.assertNotIn("route replace", carrier_text)
+        self.assertNotIn("ip rule", carrier_text)
+
+        init_rc = (product / "aif_modem_simulator.rc").read_text()
+        self.assertLess(
+            init_rc.index("exec_start aif-carrier-setup"),
+            init_rc.index("start aif-modem-simulator"),
+        )
+        self.assertIn("oneshot", init_rc)
+
+        device_config = (product / "aif_modem_device_config.cpp").read_text()
+        modem_main = (product / "aif_modem_simulator_main.cpp").read_text()
+        self.assertIn('kCarrierInterface[] = "rmnet_data0"', device_config)
+        self.assertNotIn('return "10.0.2.15/24"', device_config)
+        self.assertNotIn('return "10.0.2.2"', device_config)
+        self.assertIn("HasConvergedCarrierInterface()", modem_main)
+        self.assertIn("ValidateCmccLteProfile()", modem_main)
+        self.assertNotIn("set_modem_technoloy", modem_main)
+        self.assertIn("if_nametoindex(kLegacyCarrierInterface) != 0", modem_main)
+
+        blueprint = (product / "Android.bp").read_text()
+        makefile = (product / "aif_phone14_redroid.mk").read_text()
+        self.assertIn('name: "aif-carrier-setup"', blueprint)
+        self.assertIn("aif-carrier-setup", makefile)
 
     def test_upstream_modem_sign_compare_is_not_promoted_to_error(self):
         blueprint = (
@@ -103,7 +160,10 @@ class ContractTests(unittest.TestCase):
         self.assertIn('--rootfs "${work}/rootfs"', workflow)
         self.assertIn('test "$(id -u)" -eq 0', workflow)
         self.assertIn('"runtime": {"result": "NotRun", "status": "Unknown"}', workflow)
-        self.assertIn("m -j24 aif-modem-simulator libcuttlefish-rild", workflow)
+        self.assertIn(
+            "m -j24 aif-carrier-setup aif-modem-simulator aif-sensors-service libcuttlefish-rild",
+            workflow,
+        )
         self.assertIn("m -j24 systemimage vendorimage", workflow)
         self.assertIn("AIF_BUILD_SCOPE must be component or smoke", workflow)
         self.assertIn("/aif/locks/aif-phone14-redroid-r45", workflow)
@@ -121,11 +181,20 @@ class ContractTests(unittest.TestCase):
             "aef2f753ea5075f976d7c2220f0dac8e8c85dfcae7f521fb1e509aa53059b677",
             workflow,
         )
+        self.assertIn(
+            "e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234",
+            workflow,
+        )
         self.assertIn("aif.redroid-legacy-out-adoption/v1", workflow)
         self.assertNotIn("m -j24 droid", workflow)
         self.assertNotIn("AIF_PROMOTION_AUTHORIZATION", workflow)
         self.assertIn("readelf -h", workflow)
         self.assertIn("managed_source_seal.sha256", workflow)
+        self.assertIn("G7_G12_CONTRACT_GATE.json", workflow)
+        self.assertIn("data_service.cpp", workflow)
+        self.assertIn("network_service.cpp", workflow)
+        self.assertIn("reference-ril/reference-ril.c", workflow)
+        self.assertIn("com.imagefactory.g12-runtime-result=NotRun", workflow)
         self.assertIn("SOURCE_SEAL.json", workflow)
         self.assertIn("com.imagefactory.source-seal", workflow)
         self.assertIn("prepare_cached_source.py", workflow)
@@ -195,6 +264,24 @@ class ContractTests(unittest.TestCase):
         self.assertIn('chown 1001:1001 "$stage/$name"', text)
         self.assertIn('chmod 0600 "$stage/$name"', text)
         self.assertNotIn("docker volume create", text)
+
+    def test_cached_source_recovery_covers_every_g11_upstream_patch(self):
+        managed = {(project, relative) for project, relative, _ in cache_module.MANAGED_FILES}
+        for expected in (
+            (
+                "device/google/cuttlefish",
+                "host/commands/modem_simulator/data_service.cpp",
+            ),
+            (
+                "device/google/cuttlefish",
+                "host/commands/modem_simulator/network_service.cpp",
+            ),
+            (
+                "device/google/cuttlefish",
+                "guest/hals/ril/reference-ril/reference-ril.c",
+            ),
+        ):
+            self.assertIn(expected, managed)
 
 
 class StageTests(unittest.TestCase):
@@ -267,6 +354,32 @@ class SourcePatchTests(unittest.TestCase):
         (modem / "Android.bp").write_text(
             'cc_defaults {\n    name: "modem_simulator_base",\n}\n'
         )
+        (modem / "data_service.cpp").write_text(patch_module.DATA_SERVICE_ANCHOR)
+        (modem / "network_service.cpp").write_text(
+            patch_module.NETWORK_PHYSICAL_ANCHOR
+        )
+        reference_ril = (
+            root
+            / "device/google/cuttlefish/guest/hals/ril/reference-ril/reference-ril.c"
+        )
+        reference_ril.parent.mkdir(parents=True)
+        reference_ril.write_text(
+            patch_module.RIL_INTERFACE_ANCHOR
+            + "\n"
+            + patch_module.RIL_QMI_DHCP_ANCHOR
+            + "\n"
+            + patch_module.RIL_DEACTIVATE_ANCHOR
+            + "\n"
+            + patch_module.RIL_LTE_CONSTANTS_ANCHOR
+            + "\n"
+            + patch_module.RIL_REGISTRATION_ANCHOR
+            + "\n"
+            + patch_module.RIL_MNC_RESPONSE_ANCHOR
+            + "\n"
+            + patch_module.RIL_CELL_INFO_ANCHOR
+            + "\n"
+            + patch_module.RIL_LTE_SWITCH_ANCHOR
+        )
 
     def test_bounded_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -276,12 +389,88 @@ class SourcePatchTests(unittest.TestCase):
             self.assertEqual(first["result"], "Passed")
             self.assertNotIn("android.hardware.ethernet.xml", (root / "device/redroid/redroid.mk").read_text())
             self.assertIn("ro.radio.noril=no", (root / "device/redroid/redroid.prop").read_text())
+            reference_ril = (
+                root
+                / "device/google/cuttlefish/guest/hals/ril/reference-ril/reference-ril.c"
+            ).read_text()
+            network_service = (
+                root
+                / "device/google/cuttlefish/host/commands/modem_simulator/network_service.cpp"
+            ).read_text()
+            self.assertIn(patch_module.RIL_G11_MARKER, reference_ril)
+            self.assertIn('PPP_TTY_PATH_ETH0 "rmnet_data0"', reference_ril)
+            self.assertNotIn("buried_eth0", reference_ril)
+            self.assertIn("aifEncodeMnc(AIF_MNC, AIF_MNC_DIGITS)", reference_ril)
+            self.assertIn("#define AIF_MCC 460", reference_ril)
+            self.assertIn("#define AIF_MNC 0", reference_ril)
+            self.assertIn("#define AIF_MNC_DIGITS 2", reference_ril)
+            self.assertIn("#define AIF_LTE_PCI 101", reference_ril)
+            self.assertIn("#define AIF_LTE_TAC 8514", reference_ril)
+            self.assertIn("#define AIF_LTE_CI 47108", reference_ril)
+            self.assertIn("#define AIF_LTE_EARFCN 1650", reference_ril)
+            self.assertIn("#define AIF_LTE_BAND 3", reference_ril)
+            self.assertIn("#define AIF_LTE_BANDWIDTH_KHZ 20000", reference_ril)
+            self.assertIn("ret = RADIO_TECH_LTE;\n            break;", reference_ril)
+            self.assertIn("AT+CGACT=0,%d", reference_ril)
+            self.assertNotIn("netcfg rmnet_data0 dhcp", reference_ril)
+            self.assertIn("AIF preconfigured rmnet_data0", reference_ril)
+            self.assertIn(patch_module.NETWORK_PHYSICAL_MARKER, network_service)
+            self.assertIn("cellBandwidthDownlink = 20000", network_service)
+            self.assertIn("freq = MID", network_service)
             second = patch_module.apply(root, True)
             self.assertTrue(all(item["action"] == "already_patched" for item in second["files"]))
 
     def test_mixed_no_ril_state_fails_closed(self):
         with self.assertRaises(ValueError):
             patch_module.patch_prop("ro.radio.noril=yes\nro.radio.noril=no\n")
+
+    def test_g11_reference_ril_source_drift_fails_closed(self):
+        source = (
+            patch_module.RIL_INTERFACE_ANCHOR
+            + patch_module.RIL_QMI_DHCP_ANCHOR
+            + patch_module.RIL_DEACTIVATE_ANCHOR
+            + patch_module.RIL_LTE_CONSTANTS_ANCHOR
+            + patch_module.RIL_REGISTRATION_ANCHOR.replace(
+                "mapNetworkRegistrationResponse", "unreviewedRegistrationMapper"
+            )
+            + patch_module.RIL_MNC_RESPONSE_ANCHOR
+            + patch_module.RIL_CELL_INFO_ANCHOR
+            + patch_module.RIL_LTE_SWITCH_ANCHOR
+        )
+        with self.assertRaisesRegex(ValueError, "LTE registration anchor"):
+            patch_module.patch_reference_ril(source)
+
+    def test_g11_partial_marker_is_rejected(self):
+        incomplete = (
+            patch_module.RIL_INTERFACE_REPLACEMENT
+            + patch_module.RIL_DEACTIVATE_REPLACEMENT
+            + patch_module.RIL_LTE_CONSTANTS_REPLACEMENT
+        )
+        with self.assertRaisesRegex(ValueError, "complete patch"):
+            patch_module.patch_reference_ril(incomplete)
+
+    def test_legacy_shared_carrier_patch_upgrades_without_thin_adapter(self):
+        legacy = (
+            patch_module.RIL_INTERFACE_REPLACEMENT
+            + patch_module.RIL_QMI_DHCP_ANCHOR
+            + patch_module.RIL_DEACTIVATE_REPLACEMENT
+            + patch_module.RIL_LTE_CONSTANTS_ANCHOR
+            + patch_module.RIL_REGISTRATION_ANCHOR
+            + patch_module.RIL_MNC_RESPONSE_ANCHOR
+            + patch_module.RIL_CELL_INFO_ANCHOR
+            + patch_module.RIL_LTE_SWITCH_ANCHOR
+        )
+        upgraded, action = patch_module.patch_reference_ril(legacy)
+        self.assertEqual(action, "patched")
+        self.assertIn(patch_module.RIL_G11_MARKER, upgraded)
+        self.assertNotIn("buried_eth0", upgraded)
+
+    def test_g11_physical_channel_source_drift_fails_closed(self):
+        drifted = patch_module.NETWORK_PHYSICAL_ANCHOR.replace(
+            "cellBandwidthDownlink = 5000", "cellBandwidthDownlink = 4999"
+        )
+        with self.assertRaisesRegex(ValueError, "physical-channel anchor"):
+            patch_module.patch_network_physical_channel(drifted)
 
 
 class CachedSourceTests(unittest.TestCase):
@@ -511,9 +700,14 @@ class OutputAuditTests(unittest.TestCase):
         for relative in (
             "root/init",
             "root/system/bin/app_process64",
+            "root/vendor/bin/aif-carrier-setup",
             "root/vendor/bin/hw/libcuttlefish-rild",
             "root/vendor/bin/hw/aif-modem-simulator",
+            "root/vendor/bin/hw/android.hardware.sensors-service",
             "root/vendor/etc/init/aif_modem_simulator.rc",
+            "root/vendor/etc/init/aif-sensors-service.rc",
+            "root/vendor/etc/vintf/manifest/aif-sensors-service.xml",
+            "root/vendor/etc/permissions/aif-unavailable-features.xml",
         ):
             path = product / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -528,6 +722,7 @@ class OutputAuditTests(unittest.TestCase):
             report = audit_module.audit(product, ROOT / "build_contract.json")
             self.assertEqual(report["overall"]["result"], "Passed")
             self.assertEqual(report["runtime"]["result"], "NotRun")
+            self.assertEqual(report["g11"]["runtime_result"], "NotRun")
             self.assertEqual(
                 report["rootfs"]["kind"],
                 "composite_system_vendor_ext4_extraction",

@@ -11,6 +11,10 @@ The purpose of this lane is narrower:
 - run an in-guest, loopback-only modem simulator;
 - expose per-instance IMEI/SIM/subscription state through Radio and Android
   Telephony rather than through properties;
+- rename the container backhaul once to `rmnet_data0` inside the image and
+  refuse startup if the address/default-route contract is incomplete;
+- compile the four-sensor AIDL provider while explicitly withdrawing Camera
+  feature claims until a real frame backend exists;
 - validate lifecycle and provider binding on the existing ARM64
   MagicCloud/ReDroid runtime without requiring KVM.
 
@@ -35,6 +39,10 @@ All files must be regular files owned by Android `radio:radio` with mode
 exits and Radio remains unavailable. There is deliberately no property
 fallback.
 
+The r46 recipe emits the r45 LTE bit profile `32/35`. Legacy `16/19` NVRAM is
+not rewritten inside the guest and is rejected; runtime tests must generate a
+fresh restricted input set with the same Factory release.
+
 Use the existing factory tools `compile_instance.py` and
 `render_modem_identity.py` to create the restricted files. Generated Chinese
 MSISDN values are device-surface data only and must never be submitted to an
@@ -54,8 +62,8 @@ contract. Slot 1 absence and IMEI2 remain canonical Cuttlefish runtime checks.
 
 The build scope must be explicit:
 
-- `component` compiles and links `aif-modem-simulator` and
-  `libcuttlefish-rild`, then stops without an OCI;
+- `component` compiles and links `aif-carrier-setup`, `aif-modem-simulator`,
+  `aif-sensors-service` and `libcuttlefish-rild`, then stops without an OCI;
 - `smoke` continues through `systemimage vendorimage` and publishes the first
   bootable provider-smoke OCI for runtime tests;
 
@@ -119,5 +127,5 @@ fails closed if any source anchor drifts.
 
 Keep the Workspace WebIDE or SSH connection active while the build runs; CNB
 may reclaim an unattended Workspace. A successful Workspace build has the
-same validation boundary as the CI lane and does not prove runtime, G11, XHS
-SMS or G7.
+same validation boundary as the CI lane and does not prove runtime Sensor
+events, G11, G12, XHS SMS or G7.

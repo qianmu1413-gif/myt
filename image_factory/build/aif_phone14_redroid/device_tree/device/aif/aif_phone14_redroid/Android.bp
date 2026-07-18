@@ -32,3 +32,10 @@ cc_binary {
     ],
     init_rc: ["aif_modem_simulator.rc"],
 }
+
+sh_binary {
+    name: "aif-carrier-setup",
+    src: "aif_carrier_setup.sh",
+    filename: "aif-carrier-setup",
+    vendor: true,
+}

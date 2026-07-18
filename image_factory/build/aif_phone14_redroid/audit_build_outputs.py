@@ -5,9 +5,26 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import re
 from pathlib import Path
+
+
+HERE = Path(__file__).resolve().parent
+
+
+def load_gate_module():
+    spec = importlib.util.spec_from_file_location(
+        "aif_redroid_g7_g12_gate", HERE / "g7_g12_gate.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+gate_module = load_gate_module()
 
 
 FORBIDDEN_PROPERTY_PATTERNS = (
@@ -38,9 +55,14 @@ def audit(
     required_rootfs = [
         "init",
         "system/bin/app_process64",
+        "vendor/bin/aif-carrier-setup",
         "vendor/bin/hw/libcuttlefish-rild",
         "vendor/bin/hw/aif-modem-simulator",
+        "vendor/bin/hw/android.hardware.sensors-service",
         "vendor/etc/init/aif_modem_simulator.rc",
+        "vendor/etc/init/aif-sensors-service.rc",
+        "vendor/etc/vintf/manifest/aif-sensors-service.xml",
+        "vendor/etc/permissions/aif-unavailable-features.xml",
     ]
     missing_rootfs = sorted(
         name for name in required_rootfs if not path_entry_exists(root / name)
@@ -76,7 +98,10 @@ def audit(
         if path.is_file()
         and any(token in path.name.lower() for token in ("xiaohongshu", "xhs", "rednote"))
     ]
-    passed = not (missing_rootfs or missing_outputs or forbidden_props or business_payloads)
+    gate_contract = gate_module.evaluate_contract(contract)
+    passed = not (
+        missing_rootfs or missing_outputs or forbidden_props or business_payloads
+    ) and gate_contract["overall"]["result"] == "Passed"
     return {
         "schema_version": "aif.redroid-build-output-audit/v1",
         "contract_id": contract["contract_id"],
@@ -92,6 +117,33 @@ def audit(
         "missing_outputs": missing_outputs,
         "forbidden_identity_properties": forbidden_props,
         "business_payloads": business_payloads,
+        "gate_contract": gate_contract,
+        "g7": {
+            "result": "NotApplicable",
+            "status": "Confirmed",
+            "canonical_runtime_result": "NotRun",
+            "canonical_runtime_status": "Unknown",
+            "inheritance_allowed": False,
+        },
+        "g9": {
+            "build_result": "Passed" if not missing_rootfs else "Failed",
+            "build_status": "Confirmed",
+            "runtime_result": "NotRun",
+            "runtime_status": "Unknown",
+        },
+        "g11": {
+            "build_shape_result": "Passed" if not missing_rootfs else "Failed",
+            "build_shape_status": "Confirmed",
+            "runtime_result": "NotRun",
+            "runtime_status": "Unknown",
+            "full_dual_slot_claimed": False,
+        },
+        "g12": {
+            "build_contract_result": gate_contract["overall"]["result"],
+            "build_contract_status": "Confirmed",
+            "runtime_result": "NotRun",
+            "runtime_status": "Unknown",
+        },
         "overall": {
             "result": "Passed" if passed else "Failed",
             "status": "Confirmed",
@@ -99,7 +151,8 @@ def audit(
         "runtime": {"result": "NotRun", "status": "Unknown"},
         "assertion_boundary": (
             "This audit proves build output shape only. It does not prove OCI boot, "
-            "Radio binding, cellular transport, G7, G11 or Xiaohongshu SMS acceptance."
+            "Radio binding, cellular transport, G9 events, G11 runtime, G12 runtime or Xiaohongshu "
+            "SMS acceptance. G7 is NotApplicable to this ReDroid artifact and cannot be inherited."
         ),
     }
 

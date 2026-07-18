@@ -1,6 +1,7 @@
 {
   "schema_version": "aif.redroid-validation-build-contract/v1",
   "contract_id": "aif_phone14_redroid_android14_r45_provider_validation_v1",
+  "factory_release_id": "aif-phone14-r46-capability-mvp",
   "role": "lifecycle_and_provider_validation_only",
   "source": {
     "manifest_url": "https://android.googlesource.com/platform/manifest",
@@ -33,6 +34,12 @@
     "minimum_effective_ram_gib": 64,
     "minimum_workspace_gib": 400
   },
+  "staging": {
+    "accepted_previous_tree_sha256": [
+      "e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234"
+    ],
+    "replacement_policy": "Only a byte-exact Factory tree from a listed prior build may be replaced. Unknown or user-modified trees fail closed."
+  },
   "runtime": {
     "kind": "redroid_container",
     "architecture": "arm64",
@@ -55,7 +62,90 @@
         "modem_nvram.json"
       ],
       "missing_input_policy": "fail_closed",
-      "property_identity_fallback_allowed": false
+      "property_identity_fallback_allowed": false,
+      "carrier_interface": {
+        "source_interface": "eth0",
+        "android_interface": "rmnet_data0",
+        "setup": "image_native_oneshot_rename",
+        "thin_adapter_required": false,
+        "missing_address_or_default_route_policy": "fail_closed"
+      },
+      "lte_profile": {
+        "operator_numeric": "46000",
+        "mcc": 460,
+        "mnc": 0,
+        "mnc_digits": 2,
+        "rat": "LTE",
+        "modem_technology_bit": 32,
+        "preferred_network_mode_bits": 35,
+        "pci": 101,
+        "tac": 8514,
+        "ci": 47108,
+        "earfcn": 1650,
+        "band": 3,
+        "downlink_bandwidth_khz": 20000
+      },
+      "runtime_result": "NotRun",
+      "runtime_status": "Unknown"
+    },
+    "graphics": {
+      "gate_id": "G12",
+      "validation_role": "runtime_capability_only",
+      "display": {
+        "width": 1080,
+        "height": 2400,
+        "dpi": 420,
+        "target_refresh_rate_hz": 60,
+        "refresh_rate_tolerance_hz": 1
+      },
+      "host_gpu": {
+        "required_for_pass": true,
+        "required_gpu_mode": "host",
+        "render_node_required": true,
+        "hardware_acceleration_required": true,
+        "software_renderers_forbidden_for_pass": [
+          "swiftshader",
+          "llvmpipe",
+          "softpipe"
+        ],
+        "swiftshader_policy": "degraded_only_not_gate_pass"
+      },
+      "runtime_evidence_required": [
+        "immutable_artifact_identity",
+        "arm64_runtime",
+        "host_render_node",
+        "gpu_mode_host",
+        "hardware_renderer",
+        "observed_refresh_rate_hz"
+      ]
+    }
+  },
+  "integrity": {
+    "gate_id": "G7",
+    "canonical_runtime": "cuttlefish_arm64_kvm",
+    "canonical_artifact_role": "integrity_candidate",
+    "canonical_requirements": {
+      "guest_architecture": "arm64",
+      "build_variant": "user",
+      "build_tags": "release-keys",
+      "selinux_mode": "Enforcing",
+      "immutable_partitions": [
+        "system",
+        "system_ext",
+        "product",
+        "vendor",
+        "odm"
+      ],
+      "independent_guest_boot_chain": true,
+      "avb_positive_evidence_required": true,
+      "avb_tamper_negative_evidence_required": true
+    },
+    "redroid_boundary": {
+      "eligible": false,
+      "inheritance_allowed": false,
+      "result": "NotApplicable",
+      "status": "Confirmed",
+      "reason": "A ReDroid container does not own an independent guest boot chain and cannot inherit Cuttlefish AVB, release signing, immutable partition or SELinux conclusions."
     }
   },
   "outputs": {
@@ -71,8 +161,8 @@
   },
   "promotion_policy": "No automatic promotion exists in this lane. A future promotion must bind the exact tested smoke OCI digest, pipeline commit, source seal and runtime receipt.",
   "gates": {
-    "eligible": ["G8_provider_bind", "G11_single_modem_surface", "M5_lifecycle"],
-    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G11_full_dual_slot", "M6_exact_metadata_restore"],
+    "eligible": ["G8_provider_bind", "G9_sensor_provider", "G11_single_modem_surface", "G12_host_gpu_60hz_runtime", "M5_lifecycle"],
+    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G10_camera_provider", "G11_full_dual_slot", "G14_environment_provider", "M6_exact_metadata_restore"],
     "runtime_result": "NotRun",
     "runtime_status": "Unknown"
   },
@@ -92,6 +182,6 @@
   "assertion": {
     "result": "NotRun",
     "status": "Unknown",
-    "boundary": "A successful build proves source and packaging only. The ReDroid lane has one validation modem and cannot prove the full dual-slot G11 contract. It does not prove boot, Radio, cellular transport, Xiaohongshu SMS acceptance, G7 or production readiness."
+    "boundary": "A successful build proves source, packaging and the G7/G12 contract shape only. The ReDroid lane has one validation modem and cannot prove full dual-slot G11. It can pass G12 only with separate ARM64 host-GPU and 60 Hz runtime evidence; SwiftShader is degraded-only. It cannot prove or inherit G7, AVB, an independent boot chain, Xiaohongshu SMS acceptance or production readiness."
   }
 }

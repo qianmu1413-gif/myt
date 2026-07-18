@@ -3,7 +3,15 @@
 on post-fs-data
     mkdir /data/vendor/aif 0770 radio radio
     mkdir /data/vendor/aif/modem 0770 radio radio
+    exec_start aif-carrier-setup
     start aif-modem-simulator
+
+service aif-carrier-setup /vendor/bin/aif-carrier-setup
+    class core
+    user root
+    group root inet net_admin
+    disabled
+    oneshot
 
 service aif-modem-simulator /vendor/bin/hw/aif-modem-simulator --port 6520
     class main

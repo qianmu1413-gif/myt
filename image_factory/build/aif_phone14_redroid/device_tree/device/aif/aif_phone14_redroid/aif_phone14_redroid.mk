@@ -16,11 +16,21 @@ PRODUCT_SOONG_NAMESPACES += \
 PRODUCT_PACKAGES += \
     libcuttlefish-ril-2 \
     libcuttlefish-rild \
+    aif-carrier-setup \
     aif-modem-simulator \
+    aif-sensors-service \
     numeric_operator
 
+# The AIF service replaces the upstream fixed-value example. Camera remains
+# unavailable until a dynamic host or virtual frame backend is present.
+PRODUCT_PACKAGES -= \
+    com.android.hardware.sensors
+
 PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.telephony.gsm.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.gsm.xml
+    frameworks/native/data/etc/android.hardware.telephony.gsm.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.gsm.xml \
+    frameworks/native/data/etc/android.hardware.sensor.light.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.light.xml \
+    frameworks/native/data/etc/android.hardware.sensor.proximity.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.proximity.xml \
+    $(LOCAL_PATH)/providers/permissions/aif-unavailable-features.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/aif-unavailable-features.xml
 
 PRODUCT_VENDOR_PROPERTIES += \
     keyguard.no_require_sim=true \

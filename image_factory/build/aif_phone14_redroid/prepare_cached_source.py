@@ -42,6 +42,21 @@ MANAGED_FILES: tuple[tuple[str, str, PatchFunction], ...] = (
     ),
     (
         "device/google/cuttlefish",
+        "host/commands/modem_simulator/data_service.cpp",
+        redroid_patch.patch_modem_data_service,
+    ),
+    (
+        "device/google/cuttlefish",
+        "host/commands/modem_simulator/network_service.cpp",
+        redroid_patch.patch_network_physical_channel,
+    ),
+    (
+        "device/google/cuttlefish",
+        "guest/hals/ril/reference-ril/reference-ril.c",
+        redroid_patch.patch_reference_ril,
+    ),
+    (
+        "device/google/cuttlefish",
         "host/commands/modem_simulator/misc_service.cpp",
         modem_patch.patched_source,
     ),

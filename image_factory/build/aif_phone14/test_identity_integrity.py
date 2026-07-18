@@ -243,6 +243,24 @@ class IdentityValidationTests(unittest.TestCase):
                 render(value, template, output)
             self.assertFalse(output.exists())
 
+    def test_renderer_emits_the_r45_lte_profile_without_runtime_rewrite(self):
+        value = deployment(15)
+        template_text = """<IccProfile><MF>
+<EF id="2FE2"><CCID>0</CCID><SIMIO cmd="B0">144,0,00</SIMIO></EF>
+<EF id="6F07"><CIMI>0</CIMI></EF>
+<EF id="6F40"><SIMIO cmd="B2">144,0,00</SIMIO></EF>
+</MF></IccProfile>"""
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            template = base / "template.xml"
+            output = base / "output"
+            template.write_text(template_text, encoding="utf-8")
+            render(value, template, output)
+            nvram = json.loads((output / "modem_nvram.json").read_text())
+        for instance in nvram["instances"].values():
+            self.assertEqual(instance["modem_technoloy"], 32)
+            self.assertEqual(instance["preferred_network_mode"], 35)
+
 
 class CollisionIndexTests(unittest.TestCase):
     def test_cross_slot_imei_collision_is_rejected(self):

@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
@@ -17,6 +18,7 @@
 
 #include "common/libs/fs/shared_fd.h"
 #include "host/commands/modem_simulator/channel_monitor.h"
+#include "host/commands/modem_simulator/device_config.h"
 #include "host/commands/modem_simulator/modem_simulator.h"
 #include "host/commands/modem_simulator/nvram_config.h"
 
@@ -25,6 +27,19 @@ namespace {
 constexpr uid_t kAndroidRadioUid = 1001;
 constexpr gid_t kAndroidRadioGid = 1001;
 constexpr int kDefaultPort = 6520;
+constexpr char kCmccOperatorNumeric[] = "46000";
+constexpr char kCarrierInterface[] = "rmnet_data0";
+constexpr char kLegacyCarrierInterface[] = "eth0";
+
+// r45 NetworkService stores technologies as bit values. The restricted
+// userdata recipe must already use this exact LTE profile; mixed legacy state
+// fails closed before NetworkService exposes registration to reference-RIL.
+constexpr int kModemTechGsm = 1 << 0;
+constexpr int kModemTechWcdma = 1 << 1;
+constexpr int kModemTechLte = 1 << 5;
+constexpr int kCmccPreferredNetworkMode =
+    kModemTechGsm | kModemTechWcdma | kModemTechLte;
+constexpr int kAutomaticNetworkSelection = 0;
 
 struct LoopbackServerResult {
   cuttlefish::SharedFD server;
@@ -56,6 +71,33 @@ bool HasSafeMetadata(const std::string& path) {
     return false;
   }
   return access(path.c_str(), R_OK) == 0;
+}
+
+bool ValidateCmccLteProfile() {
+  const auto* nvram = cuttlefish::NvramConfig::Get();
+  if (nvram == nullptr) {
+    return false;
+  }
+
+  auto instance = nvram->ForInstance(0);
+  if (instance.operator_numeric() != kCmccOperatorNumeric ||
+      instance.network_selection_mode() != kAutomaticNetworkSelection ||
+      instance.emergency_mode()) {
+    LOG(ERROR) << "AIF modem NVRAM does not match the CMCC LTE profile";
+    return false;
+  }
+
+  return instance.modem_technoloy() == kModemTechLte &&
+         instance.preferred_network_mode() == kCmccPreferredNetworkMode;
+}
+
+bool HasConvergedCarrierInterface() {
+  if (if_nametoindex(kCarrierInterface) == 0 ||
+      if_nametoindex(kLegacyCarrierInterface) != 0) {
+    return false;
+  }
+  return !cuttlefish::modem::DeviceConfig::ril_address_and_prefix().empty() &&
+         !cuttlefish::modem::DeviceConfig::ril_gateway().empty();
 }
 
 int ParsePort(int argc, char** argv) {
@@ -103,6 +145,10 @@ LoopbackServerResult CreateLoopbackServer(int port) {
 
 int main(int argc, char** argv) {
   android::base::InitLogging(argv, android::base::StderrLogger);
+  if (!HasConvergedCarrierInterface()) {
+    LOG(ERROR) << "AIF carrier interface contract is not ready";
+    return EXIT_FAILURE;
+  }
   for (const auto& path : kRequiredInputs) {
     if (!HasSafeMetadata(path)) {
       LOG(ERROR) << "AIF modem simulator refused to start; no property fallback exists";
@@ -130,6 +176,10 @@ int main(int argc, char** argv) {
   cuttlefish::NvramConfig::InitNvramConfigService(1, 1);
   if (cuttlefish::NvramConfig::Get() == nullptr) {
     LOG(ERROR) << "AIF modem NVRAM failed validation";
+    return EXIT_FAILURE;
+  }
+  if (!ValidateCmccLteProfile()) {
+    LOG(ERROR) << "AIF modem NVRAM failed CMCC LTE validation";
     return EXIT_FAILURE;
   }
 
