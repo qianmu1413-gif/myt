@@ -363,7 +363,17 @@ class ClangCheckoutRecoveryTests(unittest.TestCase):
         (checkout / "lld").write_text("linker\n")
         subprocess.run(["git", "-C", str(checkout), "add", "."], check=True)
         subprocess.run(
-            ["git", "-C", str(checkout), "commit", "-qm", "fixture"], check=True
+            [
+                "git",
+                "-c",
+                "commit.gpgSign=false",
+                "-C",
+                str(checkout),
+                "commit",
+                "-qm",
+                "fixture",
+            ],
+            check=True,
         )
         head = subprocess.check_output(
             ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True
