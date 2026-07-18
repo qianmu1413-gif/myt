@@ -69,16 +69,33 @@ def apply(aosp_root: Path, patch_root: Path, tag: str, execute: bool) -> dict[st
             action = "already_applied"
         elif execute:
             try:
-                run(["git", "am", "--3way", str(patch)], cwd=repository)
-            except subprocess.CalledProcessError:
+                # CNB may require signed commits globally; these patch commits are ephemeral.
+                run(
+                    [
+                        "git",
+                        "-c",
+                        "commit.gpgsign=false",
+                        "am",
+                        "--3way",
+                        str(patch),
+                    ],
+                    cwd=repository,
+                )
+            except subprocess.CalledProcessError as error:
                 subprocess.run(
-                    ["git", "am", "--abort"],
+                    ["git", "-c", "commit.gpgsign=false", "am", "--abort"],
                     cwd=repository,
                     check=False,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-                raise
+                stderr = (error.stderr or b"").decode(
+                    "utf-8", errors="replace"
+                ).strip()
+                raise RuntimeError(
+                    f"failed to apply {patch.relative_to(tag_root)}: "
+                    f"{stderr or 'git am returned no stderr'}"
+                ) from error
             cache[repository].add(identity)
             action = "applied"
         else:

@@ -198,6 +198,7 @@ class StrictPatchTests(unittest.TestCase):
             self.git(project, "commit", "-q", "-am", "bounded change")
             patch = self.git(project, "format-patch", "-1", "--stdout")
             self.git(project, "reset", "--hard", base_commit)
+            self.git(project, "config", "commit.gpgsign", "true")
             patch_dir = base / "patches/android-14.0.0_r45/frameworks/base"
             patch_dir.mkdir(parents=True)
             (patch_dir / "0001-change.patch").write_bytes(patch)
@@ -205,6 +206,10 @@ class StrictPatchTests(unittest.TestCase):
                 base / "aosp", base / "patches", "android-14.0.0_r45", True
             )
             self.assertEqual(first["patches"][0]["action"], "applied")
+            self.assertEqual(
+                self.git(project, "log", "-1", "--format=%G?").decode().strip(),
+                "N",
+            )
             second = strict_module.apply(
                 base / "aosp", base / "patches", "android-14.0.0_r45", True
             )
