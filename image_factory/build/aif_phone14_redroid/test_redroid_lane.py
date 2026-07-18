@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -32,6 +33,7 @@ rootfs_module = load("aif_package_redroid", "package_rootfs.py")
 workspace_module = load("aif_render_redroid_workspace", "render_workspace_config.py")
 cache_module = load("aif_prepare_redroid_cache", "prepare_cached_source.py")
 descriptor_module = load("aif_validate_oci_descriptor", "validate_oci_descriptor.py")
+lfs_module = load("aif_materialize_lfs_prebuilt", "materialize_lfs_prebuilt.py")
 
 
 class ContractTests(unittest.TestCase):
@@ -123,6 +125,8 @@ class ContractTests(unittest.TestCase):
         self.assertIn("SOURCE_SEAL.json", workflow)
         self.assertIn("com.imagefactory.source-seal", workflow)
         self.assertIn("prepare_cached_source.py", workflow)
+        self.assertIn("materialize_lfs_prebuilt.py", workflow)
+        self.assertIn("webview_prebuilt_materialization.json", workflow)
         self.assertIn("repo sync -c -d", workflow)
         self.assertIn("--platform linux/arm64", workflow)
         self.assertIn("linux/arm64", workflow)
@@ -327,6 +331,88 @@ class CachedSourceTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(ValueError, "unknown cached source"):
                     cache_module.prepare(root)
+
+
+class LfsPrebuiltTests(unittest.TestCase):
+    COMMIT = "a" * 40
+
+    def write_valid_apk(self, path: Path) -> None:
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
+            archive.writestr("AndroidManifest.xml", b"manifest")
+            archive.writestr("assets/payload.bin", b"0" * (1024 * 1024))
+
+    def test_lfs_pointer_is_never_accepted_as_an_apk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "webview.apk"
+            apk.write_text(
+                "version https://git-lfs.github.com/spec/v1\n"
+                "oid sha256:" + "a" * 64 + "\n"
+                "size 123456789\n"
+            )
+            observed = lfs_module.inspect_apk(apk)
+            self.assertTrue(observed["lfs_pointer"])
+            self.assertFalse(observed["valid_apk"])
+            self.assertEqual(observed["lfs_declared_size_bytes"], 123456789)
+
+    def test_valid_apk_requires_manifest_and_clean_zip_crc(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "webview.apk"
+            self.write_valid_apk(apk)
+            observed = lfs_module.inspect_apk(apk)
+            self.assertTrue(observed["valid_apk"])
+            self.assertTrue(observed["android_manifest_present"])
+            self.assertIsNone(observed["zip_crc_error_member"])
+
+    def test_zip_without_android_manifest_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "webview.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("assets/payload.bin", b"0" * (1024 * 1024))
+            self.assertFalse(lfs_module.inspect_apk(apk)["valid_apk"])
+
+    def test_materialize_repairs_only_the_pinned_lfs_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = root / lfs_module.PROJECT_PATH
+            repository.mkdir(parents=True)
+            apk = repository / lfs_module.APK_PATH
+            apk.write_text(
+                "version https://git-lfs.github.com/spec/v1\n"
+                "oid sha256:" + "b" * 64 + "\n"
+                "size 123456789\n"
+            )
+            contract = {
+                "source": {"projects": {lfs_module.PROJECT_PATH: self.COMMIT}}
+            }
+
+            def fake_git(target: Path, arguments):
+                self.assertEqual(target, repository)
+                if arguments == ["rev-parse", "HEAD"]:
+                    return self.COMMIT
+                if arguments == ["lfs", "ls-files", "--name-only"]:
+                    return lfs_module.APK_PATH
+                if arguments == ["remote"]:
+                    return "lineage"
+                if arguments == [
+                    "lfs",
+                    "pull",
+                    f"--include={lfs_module.APK_PATH}",
+                    "--exclude=",
+                    "lineage",
+                ]:
+                    return ""
+                if arguments == ["lfs", "checkout", lfs_module.APK_PATH]:
+                    self.write_valid_apk(apk)
+                    return ""
+                if arguments == ["status", "--porcelain"]:
+                    return ""
+                self.fail(f"unexpected git command: {arguments!r}")
+
+            with mock.patch.object(lfs_module, "run_git", side_effect=fake_git):
+                report = lfs_module.materialize(root, contract, repair=True)
+            self.assertEqual(report["action"], "materialized_lfs_prebuilt")
+            self.assertEqual(report["remote"], "lineage")
+            self.assertTrue(report["after"]["valid_apk"])
 
 
 class OciDescriptorTests(unittest.TestCase):

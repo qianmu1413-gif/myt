@@ -91,6 +91,7 @@
               image_factory/build/aif_phone14/identity_validation.py \
               image_factory/build/aif_phone14/identity_collision_index.py \
               image_factory/build/aif_phone14/render_modem_identity.py \
+              image_factory/build/aif_phone14_redroid/materialize_lfs_prebuilt.py \
               > "${evidence}/factory_inputs.sha256"
 
         - name: Sync pinned AOSP and ReDroid source
@@ -136,6 +137,13 @@
               fi
             done
             wait "${sync_pid}"
+            python3 \
+              "${workspace}/image_factory/build/aif_phone14_redroid/materialize_lfs_prebuilt.py" \
+              --aosp-root "${root}" \
+              --contract \
+                "${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json" \
+              --materialize \
+              --output "${evidence}/webview_prebuilt_materialization.json"
             repo forall -c \
               'status="$(git status --porcelain)"; test -z "${status}" || { echo "${REPO_PATH}: ${status}" >&2; exit 1; }'
             repo manifest -r -o "${evidence}/repo_manifest.xml"
