@@ -47,8 +47,21 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract["target"]["variant"], "userdebug")
         self.assertFalse(contract["runtime"]["kvm_required"])
         self.assertEqual(
-            contract["source"]["projects"]["prebuilts/clang/host/linux-x86"],
-            "084bfeee4305d1572309b4ac279a4125f6c7fa5e",
+            {
+                project: contract["source"]["projects"][project]
+                for project in (
+                    "prebuilts/clang/host/linux-x86",
+                    "prebuilts/misc",
+                    "prebuilts/remoteexecution-client",
+                    "prebuilts/rust",
+                )
+            },
+            {
+                "prebuilts/clang/host/linux-x86": "084bfeee4305d1572309b4ac279a4125f6c7fa5e",
+                "prebuilts/misc": "99bf27cd7053ec8d979614e5285cab1593bdff03",
+                "prebuilts/remoteexecution-client": "b9c5368181bec1b954a41a599e92fb29645ca997",
+                "prebuilts/rust": "85c53cd41ac4579014172eea24a2df5ec3e402bf",
+            },
         )
         self.assertIn("G7", contract["gates"]["ineligible"])
         self.assertEqual(contract["runtime"]["modem"]["validation_modem_count"], 1)
@@ -208,10 +221,15 @@ class ContractTests(unittest.TestCase):
         self.assertIn("webview_prebuilt_materialization.json", workflow)
         self.assertIn("repo sync -c -d", workflow)
         self.assertIn("prepare_clang_checkout.py", workflow)
-        self.assertIn("084bfeee4305d1572309b4ac279a4125f6c7fa5e", workflow)
-        self.assertIn("clang_checkout_deleted_entries.porcelain-z", workflow)
+        self.assertIn("checkout_deleted_entries_${checkout_slug}.porcelain-z", workflow)
         self.assertIn("--force-sync", workflow)
-        self.assertIn("prebuilts/clang/host/linux-x86", workflow)
+        for project in (
+            "prebuilts/clang/host/linux-x86",
+            "prebuilts/misc",
+            "prebuilts/remoteexecution-client",
+            "prebuilts/rust",
+        ):
+            self.assertIn(project, workflow)
         self.assertNotIn("git clean", workflow)
         self.assertIn("--platform linux/arm64", workflow)
         self.assertIn("linux/arm64", workflow)
@@ -415,6 +433,7 @@ class ClangCheckoutRecoveryTests(unittest.TestCase):
                 report["action"], "reset_known_interrupted_checkout_then_sync"
             )
             self.assertEqual(report["deleted_entry_count"], 2)
+            self.assertEqual(report["project"], "prebuilts/clang/host/linux-x86")
             self.assertEqual(
                 report["deletion_status_counts"], {"index": 1, "worktree": 1}
             )

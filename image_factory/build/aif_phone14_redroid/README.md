@@ -106,16 +106,16 @@ referencing the exact terminated prior build ID. Its preserved
 also carry the external terminated-status receipt hash. The transition is
 recorded in `out_seal_upgrade.json`; callers never supply a free-form old seal.
 
-An externally cancelled `repo sync` can leave the Clang checkout at the known
-pre-sync commit `084bfeee4305d1572309b4ac279a4125f6c7fa5e`, with a stale
-`index.lock` and tracked files deleted from the worktree. Recovery is allowed
-only when all three facts match exactly and every porcelain entry is an
-index or worktree deletion. Modified, untracked, renamed and conflicted entries
-remain hard failures. The NUL-delimited deletion list, per-status counts, its
-SHA-256 and the stale lock hash are sealed before removing only that lock and
-resetting to the known commit. The pipeline then runs a single-project
-`--force-sync` and requires
-the r45 manifest commit `084bfeee4305d1572309b4ac279a4125f6c7fa5e`, a clean
+An externally cancelled `repo sync` left four large prebuilt checkouts at their
+correct r45 manifest commits with stale `index.lock` files and tracked files
+deleted. Recovery is restricted to the contract-pinned allowlist: Clang, misc,
+remoteexecution-client and Rust. Each project must be at its exact contract
+commit, have a regular `index.lock`, and contain only index or worktree
+deletions. Modified, untracked, renamed and conflicted entries remain hard
+failures. Each NUL-delimited deletion list, per-status counts, its SHA-256 and
+the stale lock hash are sealed before removing only that project's lock and
+resetting to its pinned commit. The pipeline then runs one single-project
+`--force-sync` per affected checkout and requires the pinned r45 commit, a clean
 worktree and no lock. Merely finding another commit in the object database is
 not evidence that it is the manifest revision.
 A missing checkout may also be fetched on a fresh volume; every other wrong or

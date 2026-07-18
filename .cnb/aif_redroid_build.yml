@@ -133,29 +133,38 @@
               "cdd65f69a8434b04def0262e13b55af8da8527cd"
             cp "${workspace}/image_factory/build/aif_phone14_redroid/pinned_local_manifest.xml" \
               .repo/local_manifests/aif_phone14_redroid.xml
-            clang_checkout="${root}/prebuilts/clang/host/linux-x86"
-            clang_expected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"]["projects"]["prebuilts/clang/host/linux-x86"])' "${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json")"
-            clang_interrupted_head="084bfeee4305d1572309b4ac279a4125f6c7fa5e"
-            clang_recovery="${evidence}/clang_checkout_recovery.json"
-            python3 \
-              "${workspace}/image_factory/build/aif_phone14_redroid/prepare_clang_checkout.py" \
-              --checkout "${clang_checkout}" \
-              --expected-head "${clang_expected}" \
-              --interrupted-head "${clang_interrupted_head}" \
-              --deletion-list-output \
-                "${evidence}/clang_checkout_deleted_entries.porcelain-z" \
-              --output "${clang_recovery}"
-            clang_action="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["action"])' "${clang_recovery}")"
-            if [ "${clang_action}" != "already_healthy" ]; then
-              repo sync -c -d -j1 --fail-fast --force-sync \
-                --no-clone-bundle --no-tags prebuilts/clang/host/linux-x86 </dev/null
-            fi
-            test -d "${clang_checkout}"
-            test "$(git -C "${clang_checkout}" rev-parse HEAD)" = "${clang_expected}"
-            test -z "$(git -C "${clang_checkout}" status --porcelain)"
-            clang_index_lock="$(git -C "${clang_checkout}" rev-parse --absolute-git-dir)/index.lock"
-            test ! -e "${clang_index_lock}"
-            test ! -L "${clang_index_lock}"
+            contract="${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json"
+            for checkout_project in \
+              prebuilts/clang/host/linux-x86 \
+              prebuilts/misc \
+              prebuilts/remoteexecution-client \
+              prebuilts/rust
+            do
+              checkout_path="${root}/${checkout_project}"
+              expected_head="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"]["projects"][sys.argv[2]])' "${contract}" "${checkout_project}")"
+              checkout_slug="$(printf '%s' "${checkout_project}" | tr '/' '_')"
+              recovery_report="${evidence}/checkout_recovery_${checkout_slug}.json"
+              python3 \
+                "${workspace}/image_factory/build/aif_phone14_redroid/prepare_clang_checkout.py" \
+                --project "${checkout_project}" \
+                --checkout "${checkout_path}" \
+                --expected-head "${expected_head}" \
+                --interrupted-head "${expected_head}" \
+                --deletion-list-output \
+                  "${evidence}/checkout_deleted_entries_${checkout_slug}.porcelain-z" \
+                --output "${recovery_report}"
+              recovery_action="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["action"])' "${recovery_report}")"
+              if [ "${recovery_action}" != "already_healthy" ]; then
+                repo sync -c -d -j1 --fail-fast --force-sync \
+                  --no-clone-bundle --no-tags "${checkout_project}" </dev/null
+              fi
+              test -d "${checkout_path}"
+              test "$(git -C "${checkout_path}" rev-parse HEAD)" = "${expected_head}"
+              test -z "$(git -C "${checkout_path}" status --porcelain)"
+              index_lock="$(git -C "${checkout_path}" rev-parse --absolute-git-dir)/index.lock"
+              test ! -e "${index_lock}"
+              test ! -L "${index_lock}"
+            done
             repo sync -c -d -j16 --fail-fast --no-clone-bundle --no-tags </dev/null &
             sync_pid=$!
             while kill -0 "${sync_pid}" 2>/dev/null; do

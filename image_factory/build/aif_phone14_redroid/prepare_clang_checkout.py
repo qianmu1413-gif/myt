@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare one pinned Clang checkout after an exact interrupted repo sync."""
+"""Prepare one contract-pinned checkout after an exact interrupted repo sync."""
 
 from __future__ import annotations
 
@@ -50,6 +50,7 @@ def prepare(
     expected_head: str,
     interrupted_head: str,
     deletion_list_output: Path,
+    project: str = "prebuilts/clang/host/linux-x86",
 ) -> dict[str, object]:
     if checkout.is_symlink():
         raise ValueError(f"Clang checkout root must not be a symlink: {checkout}")
@@ -57,7 +58,7 @@ def prepare(
     if not checkout.exists():
         return {
             "schema_version": SCHEMA_VERSION,
-            "project": "prebuilts/clang/host/linux-x86",
+            "project": project,
             "action": "sync_missing_checkout",
             "expected_commit": expected_head,
             "pre_recovery_head": "unavailable",
@@ -84,7 +85,7 @@ def prepare(
     if observed_head == expected_head and not status and not index_lock_present:
         return {
             "schema_version": SCHEMA_VERSION,
-            "project": "prebuilts/clang/host/linux-x86",
+            "project": project,
             "action": "already_healthy",
             "expected_commit": expected_head,
             "pre_recovery_head": observed_head,
@@ -120,7 +121,7 @@ def prepare(
 
     return {
         "schema_version": SCHEMA_VERSION,
-        "project": "prebuilts/clang/host/linux-x86",
+        "project": project,
         "action": "reset_known_interrupted_checkout_then_sync",
         "expected_commit": expected_head,
         "pre_recovery_head": observed_head,
@@ -139,6 +140,7 @@ def prepare(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", required=True)
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--expected-head", required=True)
     parser.add_argument("--interrupted-head", required=True)
@@ -150,6 +152,7 @@ def main() -> int:
         args.expected_head,
         args.interrupted_head,
         args.deletion_list_output,
+        args.project,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as handle:
