@@ -27,7 +27,7 @@
             contract="image_factory/build/aif_phone14_redroid/build_contract.json"
             python3 -m json.tool "${contract}" >/dev/null
             python3 -m unittest -v image_factory.build.aif_phone14_redroid.test_redroid_lane
-            test "$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["source"]["revision"])')" = "android-platform-14.0.0_r45"
+            test "$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["source"]["revision"])')" = "android-14.0.0_r45"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             mkdir -p "${evidence}"
             sha256sum \
@@ -40,7 +40,7 @@
           retry: 1
           script: |
             set -eu
-            root="/aif/aosp/android-platform-14.0.0_r45-redroid"
+            root="/aif/aosp/android-14.0.0_r45-redroid"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             workspace="$(pwd)"
             mkdir -p "${root}/.repo/local_manifests" "${evidence}"
@@ -55,7 +55,7 @@
               --clone-filter=blob:limit=10M \
               --no-use-superproject \
               -u https://android.googlesource.com/platform/manifest \
-              -b android-platform-14.0.0_r45 </dev/null
+              -b android-14.0.0_r45 </dev/null
             test "$(git -C .repo/manifests rev-parse HEAD)" = \
               "cdd65f69a8434b04def0262e13b55af8da8527cd"
             cp "${workspace}/image_factory/build/aif_phone14_redroid/pinned_local_manifest.xml" \
@@ -87,7 +87,7 @@
           timeout: 30m
           script: |
             set -eu
-            root="/aif/aosp/android-platform-14.0.0_r45-redroid"
+            root="/aif/aosp/android-14.0.0_r45-redroid"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             patches="/aif/tools/redroid-patches-a5c70c0"
             if [ ! -d "${patches}/.git" ]; then
@@ -120,9 +120,9 @@
           script: |
             bash <<'AIF_BUILD'
             set -eo pipefail
-            root="/aif/aosp/android-platform-14.0.0_r45-redroid"
+            root="/aif/aosp/android-14.0.0_r45-redroid"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
-            out_cache="/aif/out/android-platform-14.0.0_r45-redroid"
+            out_cache="/aif/out/android-14.0.0_r45-redroid"
             export OUT_DIR=out
             export DIST_DIR="/aif/dist/${CNB_BUILD_ID}"
             export BUILD_NUMBER="AIF14R45RD1"

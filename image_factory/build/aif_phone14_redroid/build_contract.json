@@ -4,7 +4,7 @@
   "role": "lifecycle_and_provider_validation_only",
   "source": {
     "manifest_url": "https://android.googlesource.com/platform/manifest",
-    "revision": "android-platform-14.0.0_r45",
+    "revision": "android-14.0.0_r45",
     "manifest_commit": "cdd65f69a8434b04def0262e13b55af8da8527cd",
     "redroid_patches_commit": "a5c70c0dd89c12b5027c902ab4182f31d38f3bb7",
     "local_manifest_commit": "d801ec2ab62b45b920bada57260701d2b1c60321",
