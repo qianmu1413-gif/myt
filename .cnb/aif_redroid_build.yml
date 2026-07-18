@@ -135,52 +135,27 @@
               .repo/local_manifests/aif_phone14_redroid.xml
             clang_checkout="${root}/prebuilts/clang/host/linux-x86"
             clang_expected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"]["projects"]["prebuilts/clang/host/linux-x86"])' "${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json")"
-            clang_recovery_reason=""
-            clang_pre_head="unavailable"
-            clang_status="${evidence}/clang_checkout_pre_recovery_status.txt"
-            if [ ! -e "${clang_checkout}" ]; then
-              clang_recovery_reason="missing_checkout"
-              printf '%s\n' MISSING > "${clang_status}"
-            elif ! clang_pre_head="$(git -C "${clang_checkout}" rev-parse HEAD 2>/dev/null)"; then
-              clang_recovery_reason="invalid_gitdir"
-              git -C "${clang_checkout}" status --porcelain > "${clang_status}" 2>&1 || true
-            else
-              git -C "${clang_checkout}" status --porcelain > "${clang_status}"
-              if [ "${clang_pre_head}" != "${clang_expected}" ]; then
-                clang_recovery_reason="wrong_head"
-              elif [ -s "${clang_status}" ]; then
-                clang_recovery_reason="dirty_worktree"
-              fi
-            fi
-            if [ -n "${clang_recovery_reason}" ]; then
-              clang_status_sha256="$(sha256sum "${clang_status}" | cut -d ' ' -f 1)"
+            clang_interrupted_head="084bfeee4305d1572309b4ac279a4125f6c7fa5e"
+            clang_recovery="${evidence}/clang_checkout_recovery.json"
+            python3 \
+              "${workspace}/image_factory/build/aif_phone14_redroid/prepare_clang_checkout.py" \
+              --checkout "${clang_checkout}" \
+              --expected-head "${clang_expected}" \
+              --interrupted-head "${clang_interrupted_head}" \
+              --deletion-list-output \
+                "${evidence}/clang_checkout_deleted_entries.porcelain-z" \
+              --output "${clang_recovery}"
+            clang_action="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["action"])' "${clang_recovery}")"
+            if [ "${clang_action}" != "already_healthy" ]; then
               repo sync -c -d -j1 --fail-fast --force-sync \
                 --no-clone-bundle --no-tags prebuilts/clang/host/linux-x86 </dev/null
-              test -d "${clang_checkout}"
-              test "$(git -C "${clang_checkout}" rev-parse HEAD)" = "${clang_expected}"
-              test -z "$(git -C "${clang_checkout}" status --porcelain)"
-              python3 - \
-                "${evidence}/clang_checkout_recovery.json" \
-                "${clang_expected}" \
-                "${clang_recovery_reason}" \
-                "${clang_pre_head}" \
-                "${clang_status_sha256}" <<'PY'
-            import json, pathlib, sys
-            output, expected, reason, pre_head, status_sha256 = sys.argv[1:]
-            pathlib.Path(output).write_text(json.dumps({
-                "schema_version": "aif.redroid-clang-checkout-recovery/v1",
-                "project": "prebuilts/clang/host/linux-x86",
-                "reason": reason,
-                "expected_commit": expected,
-                "pre_recovery_head": pre_head,
-                "pre_recovery_status_sha256": status_sha256,
-                "scope": "single_missing_pinned_project",
-                "force_sync_used": True,
-                "result": "Passed",
-                "status": "Confirmed",
-            }, indent=2) + "\n", encoding="utf-8")
-            PY
             fi
+            test -d "${clang_checkout}"
+            test "$(git -C "${clang_checkout}" rev-parse HEAD)" = "${clang_expected}"
+            test -z "$(git -C "${clang_checkout}" status --porcelain)"
+            clang_index_lock="$(git -C "${clang_checkout}" rev-parse --absolute-git-dir)/index.lock"
+            test ! -e "${clang_index_lock}"
+            test ! -L "${clang_index_lock}"
             repo sync -c -d -j16 --fail-fast --no-clone-bundle --no-tags </dev/null &
             sync_pid=$!
             while kill -0 "${sync_pid}" 2>/dev/null; do

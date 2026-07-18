@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -33,6 +34,7 @@ audit_module = load("aif_audit_redroid", "audit_build_outputs.py")
 rootfs_module = load("aif_package_redroid", "package_rootfs.py")
 workspace_module = load("aif_render_redroid_workspace", "render_workspace_config.py")
 cache_module = load("aif_prepare_redroid_cache", "prepare_cached_source.py")
+clang_module = load("aif_prepare_clang_checkout", "prepare_clang_checkout.py")
 descriptor_module = load("aif_validate_oci_descriptor", "validate_oci_descriptor.py")
 lfs_module = load("aif_materialize_lfs_prebuilt", "materialize_lfs_prebuilt.py")
 
@@ -201,11 +203,12 @@ class ContractTests(unittest.TestCase):
         self.assertIn("materialize_lfs_prebuilt.py", workflow)
         self.assertIn("webview_prebuilt_materialization.json", workflow)
         self.assertIn("repo sync -c -d", workflow)
-        self.assertIn("aif.redroid-clang-checkout-recovery/v1", workflow)
+        self.assertIn("prepare_clang_checkout.py", workflow)
+        self.assertIn("084bfeee4305d1572309b4ac279a4125f6c7fa5e", workflow)
+        self.assertIn("clang_checkout_deleted_entries.porcelain-z", workflow)
         self.assertIn("--force-sync", workflow)
         self.assertIn("prebuilts/clang/host/linux-x86", workflow)
-        self.assertIn('clang_recovery_reason="invalid_gitdir"', workflow)
-        self.assertIn("pre_recovery_status_sha256", workflow)
+        self.assertNotIn("git clean", workflow)
         self.assertIn("--platform linux/arm64", workflow)
         self.assertIn("linux/arm64", workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
@@ -341,6 +344,120 @@ class StageTests(unittest.TestCase):
             destination.symlink_to(source, target_is_directory=True)
             with self.assertRaisesRegex(FileExistsError, "symlink"):
                 stage_module.stage(aosp, source, True)
+
+
+class ClangCheckoutRecoveryTests(unittest.TestCase):
+    def create_checkout(self, root: Path) -> tuple[Path, str]:
+        checkout = root / "clang"
+        checkout.mkdir()
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        subprocess.run(
+            ["git", "-C", str(checkout), "config", "user.email", "test@invalid"],
+            check=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(checkout), "config", "user.name", "Test"],
+            check=True,
+        )
+        (checkout / "clang").write_text("toolchain\n")
+        (checkout / "lld").write_text("linker\n")
+        subprocess.run(["git", "-C", str(checkout), "add", "."], check=True)
+        subprocess.run(
+            ["git", "-C", str(checkout), "commit", "-qm", "fixture"], check=True
+        )
+        head = subprocess.check_output(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True
+        ).strip()
+        return checkout, head
+
+    def test_missing_and_healthy_checkouts_are_non_destructive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            missing = clang_module.prepare(
+                root / "missing", "f" * 40, "0" * 40, root / "unused.zlist"
+            )
+            self.assertEqual(missing["action"], "sync_missing_checkout")
+            self.assertFalse((root / "missing").exists())
+
+            checkout, head = self.create_checkout(root)
+            healthy = clang_module.prepare(
+                checkout, head, "0" * 40, root / "unused.zlist"
+            )
+            self.assertEqual(healthy["action"], "already_healthy")
+            self.assertFalse((root / "unused.zlist").exists())
+
+    def test_exact_interrupted_checkout_is_reset_and_sealed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout, head = self.create_checkout(root)
+            (checkout / "clang").unlink()
+            (checkout / "lld").unlink()
+            (checkout / ".git/index.lock").write_bytes(b"")
+            deletion_list = root / "evidence/deleted.zlist"
+            report = clang_module.prepare(checkout, "f" * 40, head, deletion_list)
+            self.assertEqual(
+                report["action"], "reset_known_interrupted_checkout_then_sync"
+            )
+            self.assertEqual(report["deleted_entry_count"], 2)
+            self.assertEqual(
+                report["deletion_list_sha256"],
+                hashlib.sha256(deletion_list.read_bytes()).hexdigest(),
+            )
+            self.assertFalse((checkout / ".git/index.lock").exists())
+            self.assertEqual(clang_module.porcelain(checkout), b"")
+
+    def test_unknown_dirty_state_is_never_reset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout, head = self.create_checkout(root)
+            (checkout / "clang").write_text("unknown change\n")
+            (checkout / ".git/index.lock").write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "other than unstaged deletions"):
+                clang_module.prepare(
+                    checkout, "f" * 40, head, root / "deleted.zlist"
+                )
+            self.assertTrue((checkout / ".git/index.lock").exists())
+            self.assertEqual((checkout / "clang").read_text(), "unknown change\n")
+
+    def test_unapproved_head_is_never_reset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout, head = self.create_checkout(root)
+            (checkout / "clang").unlink()
+            (checkout / ".git/index.lock").write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "unexpected HEAD"):
+                clang_module.prepare(
+                    checkout, "f" * 40, "0" * 40, root / "deleted.zlist"
+                )
+            self.assertTrue((checkout / ".git/index.lock").exists())
+            self.assertEqual(
+                subprocess.check_output(
+                    ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True
+                ).strip(),
+                head,
+            )
+
+    def test_checkout_root_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout, head = self.create_checkout(root)
+            alias = root / "clang-alias"
+            alias.symlink_to(checkout, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "root must not be a symlink"):
+                clang_module.prepare(
+                    alias, "f" * 40, head, root / "deleted.zlist"
+                )
+
+    def test_dangling_index_lock_is_not_healthy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout, head = self.create_checkout(root)
+            (checkout / ".git/index.lock").symlink_to(root / "missing-lock-target")
+            with self.assertRaisesRegex(ValueError, "unexpected HEAD"):
+                clang_module.prepare(
+                    checkout, head, "0" * 40, root / "deleted.zlist"
+                )
+            self.assertTrue((checkout / ".git/index.lock").is_symlink())
 
 
 class SourcePatchTests(unittest.TestCase):

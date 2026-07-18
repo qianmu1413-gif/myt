@@ -106,12 +106,17 @@ referencing the exact terminated prior build ID. Its preserved
 also carry the external terminated-status receipt hash. The transition is
 recorded in `out_seal_upgrade.json`; callers never supply a free-form old seal.
 
-An externally cancelled `repo sync` can leave the Clang checkout missing or
-internally inconsistent. The pipeline first requires a readable Git worktree,
-commit `c779c8b8aed5a253cdbf0e47579cdff1deebd4ab` and clean status. Only when one
-of those checks fails does it run a single-project `--force-sync`; the previous
-HEAD and status hash are sealed before recovery. No other project is repaired
-by this path.
+An externally cancelled `repo sync` can leave the Clang checkout at the known
+pre-sync commit `084bfeee4305d1572309b4ac279a4125f6c7fa5e`, with a stale
+`index.lock` and tracked files deleted from the worktree. Recovery is allowed
+only when all three facts match exactly and every porcelain entry is an
+unstaged deletion. The NUL-delimited deletion list, its SHA-256 and the stale
+lock hash are sealed before removing only that lock and resetting to the known
+commit. The pipeline then runs a single-project `--force-sync` and requires
+commit `c779c8b8aed5a253cdbf0e47579cdff1deebd4ab`, a clean worktree and no lock.
+A missing checkout may also be fetched on a fresh volume; every other wrong or
+dirty state fails closed. This path never uses `git clean` or repairs another
+project.
 
 ## CNB Workspace execution
 
