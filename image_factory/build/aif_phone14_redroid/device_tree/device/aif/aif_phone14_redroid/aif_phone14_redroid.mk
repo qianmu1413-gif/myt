@@ -26,7 +26,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     keyguard.no_require_sim=true \
     ro.com.android.dataroaming=true \
     ro.telephony.default_network=9 \
-    vendor.rild.libargs=-p\ 6520
+    vendor.rild.libargs=-p6520
 
 DEVICE_PACKAGE_OVERLAYS += \
     $(LOCAL_PATH)/overlay

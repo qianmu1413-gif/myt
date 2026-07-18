@@ -81,6 +81,15 @@ class ContractTests(unittest.TestCase):
         self.assertIn('"-Werror"', blueprint)
         self.assertIn('"-Wno-error=sign-compare"', blueprint)
 
+    def test_rild_port_argument_is_one_make_property_token(self):
+        product = (
+            ROOT
+            / "device_tree/device/aif/aif_phone14_redroid"
+            / "aif_phone14_redroid.mk"
+        ).read_text()
+        self.assertIn("vendor.rild.libargs=-p6520", product)
+        self.assertNotIn("vendor.rild.libargs=-p\\ 6520", product)
+
     def test_cnb_pipeline_keeps_build_and_runtime_assertions_separate(self):
         workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
         self.assertIn("android-14.0.0_r45", workflow)
