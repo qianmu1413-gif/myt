@@ -76,6 +76,7 @@ def apply(aosp_root: Path, patch_root: Path, tag: str, execute: bool) -> dict[st
                         "-c",
                         "commit.gpgsign=false",
                         "am",
+                        "--committer-date-is-author-date",
                         "--3way",
                         str(patch),
                     ],

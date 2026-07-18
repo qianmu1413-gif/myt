@@ -48,6 +48,42 @@ boot, G11, XHS SMS, G7 or production success. Runtime promotion requires a
 digest-pinned artifact, fresh userdata, an explicitly empty slot and runtime
 capture from the standard Android Telephony APIs.
 
+This ReDroid lane starts one validation modem. It can exercise the slot 0
+Radio/Telephony path, but it cannot pass the canonical dual-IMEI/dual-slot G11
+contract. Slot 1 absence and IMEI2 remain canonical Cuttlefish runtime checks.
+
+The build scope must be explicit:
+
+- `component` compiles and links `aif-modem-simulator` and
+  `libcuttlefish-rild`, then stops without an OCI;
+- `smoke` continues through `systemimage vendorimage` and publishes the first
+  bootable provider-smoke OCI for runtime tests;
+
+There is deliberately no `promote` scope in this lane. A future promotion
+must bind the exact smoke OCI digest, pipeline commit, source seal and runtime
+receipt; a fixed authorization string is not sufficient.
+
+Use `smoke` for the next validation. Do not run `droid` merely because the
+source compiles.
+
+The persistent `/aif` source and OUT cache are protected by a build-ID and
+commit owner lock across every stage. A failed run intentionally leaves the
+lock in place. Reclaim it only after the recorded CNB build is confirmed
+terminated, and never while a Workspace or pipeline still owns the volume.
+
+For lock recovery, first read both `build_id` and `commit` from
+`/aif/locks/aif-phone14-redroid-r45`. Confirm that exact CNB build is stopped
+in the CNB control plane and that no Workspace owns the volume. Only then
+remove exactly those two owner files and the now-empty lock directory. Unknown
+files, a mismatched owner, or an active build are hard stops; there is no
+automatic stale-lock deletion.
+
+The partial OUT left by `cnb-c5g-1jtptjl4k` predates source sealing. Its
+one-time reuse requires the exact legacy-adoption authorization containing
+that build ID and commit `a214409cd670a5dbf870f7610a5b64c0f458bcac`, plus
+the three preserved evidence files checked by the pipeline. A non-empty,
+unsealed OUT without that exact provenance is rejected.
+
 ## CNB Workspace execution
 
 When the CNB CI core-time quota is unavailable, the same pinned build may run

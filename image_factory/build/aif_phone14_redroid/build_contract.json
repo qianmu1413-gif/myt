@@ -45,6 +45,8 @@
       "radio_hal": "AOSP Cuttlefish stable AIDL Radio v2 reference implementation",
       "transport": "TCP loopback",
       "port": 6520,
+      "validation_modem_count": 1,
+      "full_dual_slot_g11_claimed": false,
       "simulator_binary": "/vendor/bin/hw/aif-modem-simulator",
       "restricted_input_directory": "/data/vendor/aif/modem",
       "required_inputs": [
@@ -63,9 +65,14 @@
     "canonical_identity": "repository@sha256:digest",
     "mutable_tag_is_identity": false
   },
+  "build_scopes": {
+    "component": "Compile and link Radio binaries only; no bootable artifact is produced.",
+    "smoke": "Build system.img and vendor.img, package a bootable provider-smoke OCI, and stop before droid promotion."
+  },
+  "promotion_policy": "No automatic promotion exists in this lane. A future promotion must bind the exact tested smoke OCI digest, pipeline commit, source seal and runtime receipt.",
   "gates": {
-    "eligible": ["G8_provider_bind", "G11_radio_surface", "M5_lifecycle"],
-    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "M6_exact_metadata_restore"],
+    "eligible": ["G8_provider_bind", "G11_single_modem_surface", "M5_lifecycle"],
+    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G11_full_dual_slot", "M6_exact_metadata_restore"],
     "runtime_result": "NotRun",
     "runtime_status": "Unknown"
   },
@@ -85,6 +92,6 @@
   "assertion": {
     "result": "NotRun",
     "status": "Unknown",
-    "boundary": "A successful build proves source and packaging only. It does not prove boot, Radio, cellular transport, Xiaohongshu SMS acceptance, G7 or production readiness."
+    "boundary": "A successful build proves source and packaging only. The ReDroid lane has one validation modem and cannot prove the full dual-slot G11 contract. It does not prove boot, Radio, cellular transport, Xiaohongshu SMS acceptance, G7 or production readiness."
   }
 }

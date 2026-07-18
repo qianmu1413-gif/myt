@@ -27,6 +27,7 @@ cc_binary {
         "-Wall",
         "-Wextra",
         "-Werror",
+        "-Wno-error=sign-compare",
         "-fexceptions",
     ],
     init_rc: ["aif_modem_simulator.rc"],

@@ -30,6 +30,8 @@ strict_module = load("aif_strict_redroid", "apply_strict_redroid_patches.py")
 audit_module = load("aif_audit_redroid", "audit_build_outputs.py")
 rootfs_module = load("aif_package_redroid", "package_rootfs.py")
 workspace_module = load("aif_render_redroid_workspace", "render_workspace_config.py")
+cache_module = load("aif_prepare_redroid_cache", "prepare_cached_source.py")
+descriptor_module = load("aif_validate_oci_descriptor", "validate_oci_descriptor.py")
 
 
 class ContractTests(unittest.TestCase):
@@ -40,6 +42,9 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract["target"]["variant"], "userdebug")
         self.assertFalse(contract["runtime"]["kvm_required"])
         self.assertIn("G7", contract["gates"]["ineligible"])
+        self.assertEqual(contract["runtime"]["modem"]["validation_modem_count"], 1)
+        self.assertFalse(contract["runtime"]["modem"]["full_dual_slot_g11_claimed"])
+        self.assertIn("G11_full_dual_slot", contract["gates"]["ineligible"])
         self.assertEqual(contract["assertion"]["result"], "NotRun")
         for revision in contract["source"]["projects"].values():
             self.assertRegex(revision, r"^[0-9a-f]{40}$")
@@ -64,16 +69,45 @@ class ContractTests(unittest.TestCase):
         ).read_text()
         self.assertIn("INADDR_LOOPBACK", source)
         self.assertNotIn("SocketLocalServer(port", source)
+        self.assertNotIn("SharedFD::ErrorFD", source)
+        self.assertIn("LoopbackServerResult", source)
+
+    def test_upstream_modem_sign_compare_is_not_promoted_to_error(self):
+        blueprint = (
+            ROOT
+            / "device_tree/device/aif/aif_phone14_redroid"
+            / "Android.bp"
+        ).read_text()
+        self.assertIn('"-Werror"', blueprint)
+        self.assertIn('"-Wno-error=sign-compare"', blueprint)
 
     def test_cnb_pipeline_keeps_build_and_runtime_assertions_separate(self):
         workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
         self.assertIn("android-14.0.0_r45", workflow)
         self.assertIn("CONFIRMED-AIF-PHONE14-REDROID-R45", workflow)
         self.assertIn("aif-phone14-redroid-a14-r45", workflow)
+        self.assertIn("test_identity_integrity", workflow)
         self.assertIn("package_rootfs.py", workflow)
         self.assertIn('--rootfs "${work}/rootfs"', workflow)
         self.assertIn('test "$(id -u)" -eq 0', workflow)
         self.assertIn('"runtime": {"result": "NotRun", "status": "Unknown"}', workflow)
+        self.assertIn("m -j24 aif-modem-simulator libcuttlefish-rild", workflow)
+        self.assertIn("m -j24 systemimage vendorimage", workflow)
+        self.assertIn("AIF_BUILD_SCOPE must be component or smoke", workflow)
+        self.assertIn("/aif/locks/aif-phone14-redroid-r45", workflow)
+        self.assertIn("AIF_LEGACY_OUT_ADOPTION", workflow)
+        self.assertIn("cnb-c5g-1jtptjl4k", workflow)
+        self.assertIn("aif.redroid-legacy-out-adoption/v1", workflow)
+        self.assertNotIn("m -j24 droid", workflow)
+        self.assertNotIn("AIF_PROMOTION_AUTHORIZATION", workflow)
+        self.assertIn("readelf -h", workflow)
+        self.assertIn("managed_source_seal.sha256", workflow)
+        self.assertIn("SOURCE_SEAL.json", workflow)
+        self.assertIn("com.imagefactory.source-seal", workflow)
+        self.assertIn("prepare_cached_source.py", workflow)
+        self.assertIn("repo sync -c -d", workflow)
+        self.assertIn("--platform linux/arm64", workflow)
+        self.assertIn("linux/arm64", workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
 
     def test_workspace_config_is_a_deterministic_strict_derivative(self):
@@ -143,6 +177,43 @@ class StageTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 stage_module.stage(aosp, source, True)
 
+    def test_stage_upgrades_only_an_explicit_known_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aosp = Path(directory)
+            (aosp / "build").mkdir()
+            (aosp / "build/envsetup.sh").write_text("# test\n")
+            source = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+            stage_module.stage(aosp, source, True)
+            destination = aosp / "device/aif/aif_phone14_redroid"
+            (destination / "Android.bp").write_text("known old stage\n")
+            old_digest = stage_module.tree_digest(destination)
+
+            dry_run = stage_module.stage(aosp, source, False, {old_digest})
+            self.assertEqual(dry_run["action"], "would_upgrade_known_stage")
+            upgraded = stage_module.stage(aosp, source, True, {old_digest})
+            self.assertEqual(upgraded["action"], "upgraded_known_stage")
+            self.assertEqual(stage_module.tree_digest(destination), upgraded["tree_sha256"])
+
+    def test_stage_recovers_interrupted_upgrade_and_rejects_root_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aosp = Path(directory)
+            (aosp / "build").mkdir()
+            (aosp / "build/envsetup.sh").write_text("# test\n")
+            source = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+            first = stage_module.stage(aosp, source, True)
+            destination = aosp / "device/aif/aif_phone14_redroid"
+            transaction = destination.parent / ".aif_phone14_redroid.transaction"
+            transaction.mkdir()
+            destination.rename(transaction / "previous")
+            recovered = stage_module.stage(aosp, source, True)
+            self.assertEqual(recovered["action"], "already_staged")
+            self.assertTrue(destination.is_dir())
+
+            shutil.rmtree(destination)
+            destination.symlink_to(source, target_is_directory=True)
+            with self.assertRaisesRegex(FileExistsError, "symlink"):
+                stage_module.stage(aosp, source, True)
+
 
 class SourcePatchTests(unittest.TestCase):
     def source_tree(self, root: Path) -> None:
@@ -177,6 +248,96 @@ class SourcePatchTests(unittest.TestCase):
             patch_module.patch_prop("ro.radio.noril=yes\nro.radio.noril=no\n")
 
 
+class CachedSourceTests(unittest.TestCase):
+    def git(self, repository: Path, *args: str) -> bytes:
+        return subprocess.check_output(["git", "-C", str(repository), *args])
+
+    def create_repository(self, root: Path, relative: str, content: str) -> Path:
+        repository = root / "repo"
+        path = repository / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "-q", str(repository)], check=True)
+        self.git(repository, "config", "user.name", "AIF Test")
+        self.git(repository, "config", "user.email", "aif-test@invalid.example")
+        path.write_text(content)
+        self.git(repository, "add", relative)
+        self.git(repository, "commit", "-q", "-m", "base")
+        return repository
+
+    def test_exact_managed_patch_can_be_restored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = self.create_repository(
+                root, "redroid.prop", "ro.radio.noril=yes\n"
+            )
+            path = repository / "redroid.prop"
+            patched, _ = patch_module.patch_prop(path.read_text())
+            path.write_text(patched)
+            with mock.patch.object(
+                cache_module,
+                "MANAGED_FILES",
+                (("repo", "redroid.prop", patch_module.patch_prop),),
+            ):
+                report = cache_module.prepare(root)
+            self.assertEqual(report["files"][0]["action"], "restored_managed_patch")
+            self.assertRegex(report["files"][0]["head_commit"], r"^[0-9a-f]{40}$")
+            self.assertRegex(report["files"][0]["observed_sha256"], r"^[0-9a-f]{64}$")
+            self.assertEqual(path.read_text(), "ro.radio.noril=yes\n")
+
+    def test_unknown_cached_change_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = self.create_repository(
+                root, "redroid.prop", "ro.radio.noril=yes\n"
+            )
+            (repository / "redroid.prop").write_text("unknown\n")
+            with mock.patch.object(
+                cache_module,
+                "MANAGED_FILES",
+                (("repo", "redroid.prop", patch_module.patch_prop),),
+            ):
+                with self.assertRaisesRegex(ValueError, "unknown cached source"):
+                    cache_module.prepare(root)
+
+
+class OciDescriptorTests(unittest.TestCase):
+    DIGEST = "sha256:" + "a" * 64
+
+    def descriptor(self, *, digest: str | None = None, architecture: str = "arm64"):
+        return {
+            "Descriptor": {
+                "digest": digest or self.DIGEST,
+                "platform": {"os": "linux", "architecture": architecture},
+            }
+        }
+
+    def test_single_arm64_descriptor_passes(self):
+        result = descriptor_module.validate(self.descriptor(), self.DIGEST)
+        self.assertEqual(result["platform"], "linux/arm64")
+        result = descriptor_module.validate([self.descriptor()], self.DIGEST)
+        self.assertEqual(result["digest"], self.DIGEST)
+
+    def test_multi_platform_or_wrong_digest_is_rejected(self):
+        with self.assertRaises(descriptor_module.DescriptorValidationError):
+            descriptor_module.validate(
+                [self.descriptor(), self.descriptor(architecture="amd64")], self.DIGEST
+            )
+        with self.assertRaises(descriptor_module.DescriptorValidationError):
+            descriptor_module.validate(
+                self.descriptor(digest="sha256:" + "b" * 64), self.DIGEST
+            )
+
+    def test_missing_platform_or_wrong_architecture_is_rejected(self):
+        with self.assertRaises(descriptor_module.DescriptorValidationError):
+            descriptor_module.validate(
+                {"Descriptor": {"digest": self.DIGEST}}, self.DIGEST
+            )
+        with self.assertRaises(descriptor_module.DescriptorValidationError):
+            descriptor_module.validate(
+                self.descriptor(architecture="amd64"), self.DIGEST
+            )
+
+
 class StrictPatchTests(unittest.TestCase):
     def git(self, repository: Path, *args: str) -> bytes:
         return subprocess.check_output(["git", "-C", str(repository), *args])
@@ -209,6 +370,10 @@ class StrictPatchTests(unittest.TestCase):
             self.assertEqual(
                 self.git(project, "log", "-1", "--format=%G?").decode().strip(),
                 "N",
+            )
+            self.assertEqual(
+                self.git(project, "log", "-1", "--format=%at").decode().strip(),
+                self.git(project, "log", "-1", "--format=%ct").decode().strip(),
             )
             second = strict_module.apply(
                 base / "aosp", base / "patches", "android-14.0.0_r45", True

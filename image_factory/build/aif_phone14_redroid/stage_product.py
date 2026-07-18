@@ -30,7 +30,31 @@ def tree_digest(root: Path) -> str:
     return digest.hexdigest()
 
 
-def stage(aosp_root: Path, source: Path, execute: bool) -> dict[str, object]:
+def recover_transaction(destination: Path) -> None:
+    transaction = destination.parent / ".aif_phone14_redroid.transaction"
+    if not transaction.exists() and not transaction.is_symlink():
+        return
+    if transaction.is_symlink() or not transaction.is_dir():
+        raise FileExistsError(f"invalid stage transaction path: {transaction}")
+    backup = transaction / "previous"
+    replacement = transaction / destination.name
+    if not destination.exists() and not destination.is_symlink():
+        if backup.is_symlink() or not backup.is_dir():
+            raise FileExistsError("incomplete stage transaction has no recoverable backup")
+        os.replace(backup, destination)
+    elif destination.is_symlink():
+        raise FileExistsError(f"refusing staged destination symlink: {destination}")
+    shutil.rmtree(replacement, ignore_errors=True)
+    shutil.rmtree(backup, ignore_errors=True)
+    transaction.rmdir()
+
+
+def stage(
+    aosp_root: Path,
+    source: Path,
+    execute: bool,
+    allowed_replaced_digests: set[str] | None = None,
+) -> dict[str, object]:
     aosp_root = aosp_root.resolve()
     source = source.resolve()
     if not (aosp_root / "build/envsetup.sh").is_file():
@@ -48,13 +72,46 @@ def stage(aosp_root: Path, source: Path, execute: bool) -> dict[str, object]:
     if missing:
         raise ValueError("product source is incomplete: " + ", ".join(missing))
     destination = aosp_root / "device/aif/aif_phone14_redroid"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    recover_transaction(destination)
     source_sha256 = tree_digest(source)
+    previous_sha256 = None
+    allowed_replaced_digests = allowed_replaced_digests or set()
     if destination.exists() or destination.is_symlink():
-        if not destination.is_dir() or tree_digest(destination) != source_sha256:
+        if destination.is_symlink():
+            raise FileExistsError(f"refusing staged destination symlink: {destination}")
+        if not destination.is_dir():
             raise FileExistsError(f"refusing to replace non-identical tree: {destination}")
-        action = "already_staged"
+        previous_sha256 = tree_digest(destination)
+        if previous_sha256 == source_sha256:
+            action = "already_staged"
+        elif previous_sha256 not in allowed_replaced_digests:
+            raise FileExistsError(
+                "refusing to replace unrecognized staged tree: "
+                f"{destination} sha256={previous_sha256}"
+            )
+        elif execute:
+            transaction = destination.parent / ".aif_phone14_redroid.transaction"
+            transaction.mkdir()
+            backup = transaction / "previous"
+            replacement = transaction / destination.name
+            try:
+                shutil.copytree(source, replacement, symlinks=True)
+                os.replace(destination, backup)
+                try:
+                    os.replace(replacement, destination)
+                except Exception:
+                    os.replace(backup, destination)
+                    raise
+                shutil.rmtree(backup)
+                transaction.rmdir()
+            except Exception:
+                recover_transaction(destination)
+                raise
+            action = "upgraded_known_stage"
+        else:
+            action = "would_upgrade_known_stage"
     elif execute:
-        destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = Path(
             tempfile.mkdtemp(prefix=".aif_phone14_redroid.", dir=destination.parent)
         )
@@ -73,6 +130,7 @@ def stage(aosp_root: Path, source: Path, execute: bool) -> dict[str, object]:
         "source": str(source),
         "destination": str(destination),
         "tree_sha256": source_sha256,
+        "previous_tree_sha256": previous_sha256,
         "action": action,
         "result": "Passed",
         "status": "Confirmed",
@@ -89,9 +147,15 @@ def main() -> int:
         / "device_tree/device/aif/aif_phone14_redroid",
     )
     parser.add_argument("--stage", action="store_true")
+    parser.add_argument("--allow-replace-sha256", action="append", default=[])
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = stage(args.aosp_root, args.source, args.stage)
+    report = stage(
+        args.aosp_root,
+        args.source,
+        args.stage,
+        set(args.allow_replace_sha256),
+    )
     rendered = json.dumps(report, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

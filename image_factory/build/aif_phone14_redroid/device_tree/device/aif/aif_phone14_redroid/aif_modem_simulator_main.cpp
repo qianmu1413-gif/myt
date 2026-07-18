@@ -26,6 +26,11 @@ constexpr uid_t kAndroidRadioUid = 1001;
 constexpr gid_t kAndroidRadioGid = 1001;
 constexpr int kDefaultPort = 6520;
 
+struct LoopbackServerResult {
+  cuttlefish::SharedFD server;
+  int error;
+};
+
 const std::vector<std::string> kRequiredInputs = {
     "/data/vendor/aif/modem/aif_modem_identity.json",
     "/data/vendor/aif/modem/iccprofile_for_sim0.xml",
@@ -69,16 +74,16 @@ int ParsePort(int argc, char** argv) {
   return port;
 }
 
-cuttlefish::SharedFD CreateLoopbackServer(int port) {
+LoopbackServerResult CreateLoopbackServer(int port) {
   auto server = cuttlefish::SharedFD::Socket(AF_INET, SOCK_STREAM, 0);
   if (!server->IsOpen()) {
-    return server;
+    return {server, server->GetErrno()};
   }
 
   int reuse_address = 1;
   if (server->SetSockOpt(SOL_SOCKET, SO_REUSEADDR, &reuse_address,
                          sizeof(reuse_address)) < 0) {
-    return cuttlefish::SharedFD::ErrorFD(server->GetErrno());
+    return {server, server->GetErrno()};
   }
 
   sockaddr_in address {};
@@ -86,12 +91,12 @@ cuttlefish::SharedFD CreateLoopbackServer(int port) {
   address.sin_port = htons(port);
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   if (server->Bind(reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0) {
-    return cuttlefish::SharedFD::ErrorFD(server->GetErrno());
+    return {server, server->GetErrno()};
   }
   if (server->Listen(4) < 0) {
-    return cuttlefish::SharedFD::ErrorFD(server->GetErrno());
+    return {server, server->GetErrno()};
   }
-  return server;
+  return {server, 0};
 }
 
 }  // namespace
@@ -106,12 +111,16 @@ int main(int argc, char** argv) {
   }
 
   const int port = ParsePort(argc, argv);
-  auto server = CreateLoopbackServer(port);
-  if (!server->IsOpen()) {
+  auto server_result = CreateLoopbackServer(port);
+  if (server_result.error != 0 || !server_result.server->IsOpen()) {
+    const int socket_error =
+        server_result.error != 0 ? server_result.error
+                                 : server_result.server->GetErrno();
     LOG(ERROR) << "Unable to bind AIF modem loopback transport: "
-               << server->StrError();
+               << (socket_error == 0 ? "unknown error" : strerror(socket_error));
     return EXIT_FAILURE;
   }
+  auto server = std::move(server_result.server);
 
   if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
     LOG(ERROR) << "Unable to ignore SIGPIPE: " << strerror(errno);
