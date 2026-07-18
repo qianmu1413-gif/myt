@@ -78,6 +78,11 @@ remove exactly those two owner files and the now-empty lock directory. Unknown
 files, a mismatched owner, or an active build are hard stops; there is no
 automatic stale-lock deletion.
 
+The pipeline may perform the same exact-owner recovery only when the operator
+provides both the full failed owner tuple and the SHA-256 of an external CNB
+status receipt proving that build terminated. The recovery is written to
+`terminated_lock_recovery.json`; unknown or merely old locks are never rotated.
+
 The partial OUT left by `cnb-c5g-1jtptjl4k` predates source sealing. Its
 one-time reuse requires the exact legacy-adoption authorization containing
 that build ID and commit `a214409cd670a5dbf870f7610a5b64c0f458bcac`, plus

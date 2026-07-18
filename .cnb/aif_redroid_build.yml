@@ -43,8 +43,21 @@
               printf '%s\n' "${CNB_BUILD_ID}" > "${lock}/build_id"
               printf '%s\n' "${CNB_COMMIT}" > "${lock}/commit"
             else
-              test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
-              test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+              lock_build_id="$(cat "${lock}/build_id")"
+              lock_commit="$(cat "${lock}/commit")"
+              if [ "${lock_build_id}" != "${CNB_BUILD_ID}" ] || \
+                 [ "${lock_commit}" != "${CNB_COMMIT}" ]; then
+                test "${AIF_RECOVER_TERMINATED_LOCK_OWNER:-}" = \
+                  "CONFIRMED-${lock_build_id}-${lock_commit}"
+                test -n "${AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256:-}"
+                recovered_lock_build_id="${lock_build_id}"
+                recovered_lock_commit="${lock_commit}"
+                rm "${lock}/build_id" "${lock}/commit"
+                rmdir "${lock}"
+                mkdir "${lock}"
+                printf '%s\n' "${CNB_BUILD_ID}" > "${lock}/build_id"
+                printf '%s\n' "${CNB_COMMIT}" > "${lock}/commit"
+              fi
             fi
             contract="image_factory/build/aif_phone14_redroid/build_contract.json"
             python3 -m json.tool "${contract}" >/dev/null
@@ -53,6 +66,24 @@
             test "$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["source"]["revision"])')" = "android-14.0.0_r45"
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             mkdir -p "${evidence}"
+            if [ -n "${recovered_lock_build_id:-}" ]; then
+              python3 - \
+                "${evidence}/terminated_lock_recovery.json" \
+                "${recovered_lock_build_id}" \
+                "${recovered_lock_commit}" \
+                "${AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256}" <<'PY'
+              import json, pathlib, sys
+              output, build_id, commit, evidence_sha256 = sys.argv[1:]
+              pathlib.Path(output).write_text(json.dumps({
+                  "schema_version": "aif.redroid-terminated-lock-recovery/v1",
+                  "recovered_build_id": build_id,
+                  "recovered_pipeline_commit": commit,
+                  "external_status_evidence_sha256": evidence_sha256,
+                  "result": "Passed",
+                  "status": "Confirmed",
+              }, indent=2) + "\n", encoding="utf-8")
+              PY
+            fi
             printf '%s\n' "${AIF_BUILD_SCOPE}" > "${evidence}/build_scope.txt"
             sha256sum \
               "${contract}" \
