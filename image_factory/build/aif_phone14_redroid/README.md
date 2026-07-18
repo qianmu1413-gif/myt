@@ -89,6 +89,12 @@ that build ID and commit `a214409cd670a5dbf870f7610a5b64c0f458bcac`, plus
 the three preserved evidence files checked by the pipeline. A non-empty,
 unsealed OUT without that exact provenance is rejected.
 
+After sealing, an intentional source change may reuse Ninja outputs only by
+referencing the exact terminated prior build ID. Its preserved
+`source_seal.digest` must match the OUT owner seal, and the current run must
+also carry the external terminated-status receipt hash. The transition is
+recorded in `out_seal_upgrade.json`; callers never supply a free-form old seal.
+
 ## CNB Workspace execution
 
 When the CNB CI core-time quota is unavailable, the same pinned build may run
