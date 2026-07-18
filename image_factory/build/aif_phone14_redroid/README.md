@@ -106,6 +106,13 @@ referencing the exact terminated prior build ID. Its preserved
 also carry the external terminated-status receipt hash. The transition is
 recorded in `out_seal_upgrade.json`; callers never supply a free-form old seal.
 
+An externally cancelled `repo sync` can remove the Clang worktree after its
+Git objects have been cached. The pipeline repairs only the missing pinned
+`prebuilts/clang/host/linux-x86` checkout with a single-project `--force-sync`,
+then verifies commit `c779c8b8aed5a253cdbf0e47579cdff1deebd4ab` and a clean
+status. It never applies this recovery to an existing checkout or another
+project.
+
 ## CNB Workspace execution
 
 When the CNB CI core-time quota is unavailable, the same pinned build may run

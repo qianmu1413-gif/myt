@@ -133,6 +133,31 @@
               "cdd65f69a8434b04def0262e13b55af8da8527cd"
             cp "${workspace}/image_factory/build/aif_phone14_redroid/pinned_local_manifest.xml" \
               .repo/local_manifests/aif_phone14_redroid.xml
+            clang_checkout="${root}/prebuilts/clang/host/linux-x86"
+            clang_expected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"]["projects"]["prebuilts/clang/host/linux-x86"])' "${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json")"
+            if [ ! -e "${clang_checkout}" ]; then
+              repo sync -c -d -j1 --fail-fast --force-sync \
+                --no-clone-bundle --no-tags prebuilts/clang/host/linux-x86 </dev/null
+              test -d "${clang_checkout}"
+              test "$(git -C "${clang_checkout}" rev-parse HEAD)" = "${clang_expected}"
+              test -z "$(git -C "${clang_checkout}" status --porcelain)"
+              python3 - \
+                "${evidence}/clang_checkout_recovery.json" \
+                "${clang_expected}" <<'PY'
+            import json, pathlib, sys
+            output, expected = sys.argv[1:]
+            pathlib.Path(output).write_text(json.dumps({
+                "schema_version": "aif.redroid-clang-checkout-recovery/v1",
+                "project": "prebuilts/clang/host/linux-x86",
+                "reason": "worktree missing after an externally confirmed cancelled repo sync",
+                "expected_commit": expected,
+                "scope": "single_missing_pinned_project",
+                "force_sync_used": True,
+                "result": "Passed",
+                "status": "Confirmed",
+            }, indent=2) + "\n", encoding="utf-8")
+            PY
+            fi
             repo sync -c -d -j16 --fail-fast --no-clone-bundle --no-tags </dev/null &
             sync_pid=$!
             while kill -0 "${sync_pid}" 2>/dev/null; do
