@@ -29,6 +29,7 @@ patch_module = load("aif_patch_redroid", "patch_redroid_telephony.py")
 strict_module = load("aif_strict_redroid", "apply_strict_redroid_patches.py")
 audit_module = load("aif_audit_redroid", "audit_build_outputs.py")
 rootfs_module = load("aif_package_redroid", "package_rootfs.py")
+workspace_module = load("aif_render_redroid_workspace", "render_workspace_config.py")
 
 
 class ContractTests(unittest.TestCase):
@@ -74,6 +75,44 @@ class ContractTests(unittest.TestCase):
         self.assertIn('test "$(id -u)" -eq 0', workflow)
         self.assertIn('"runtime": {"result": "NotRun", "status": "Unknown"}', workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
+
+    def test_workspace_config_is_a_deterministic_strict_derivative(self):
+        source = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
+        first = workspace_module.render(source)
+        second = workspace_module.render(source)
+        self.assertEqual(first, second)
+        self.assertIn(workspace_module.EVENT_WORKSPACE, first)
+        self.assertNotIn(workspace_module.EVENT_BUILD, first)
+        self.assertIn(workspace_module.NAME_WORKSPACE, first)
+        self.assertIn(workspace_module.SERVICES_WORKSPACE, first)
+        self.assertIn('AIF_EXECUTION_SURFACE:-}" = "CNB_WORKSPACE"', first)
+        self.assertIn("AIF_EXPECTED_WORKSPACE_CONFIG_SHA256", first)
+
+        restored = first
+        for original, replacement in (
+            (workspace_module.WORKSPACE_GATE, workspace_module.ROOT_GATE),
+            (workspace_module.SERVICES_WORKSPACE, workspace_module.SERVICES_BUILD),
+            (workspace_module.NAME_WORKSPACE, workspace_module.NAME_BUILD),
+            (workspace_module.EVENT_WORKSPACE, workspace_module.EVENT_BUILD),
+        ):
+            self.assertEqual(restored.count(original), 1)
+            restored = restored.replace(original, replacement, 1)
+        self.assertEqual(restored, source)
+
+    def test_workspace_config_refuses_source_anchor_drift(self):
+        source = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
+        drifted = source.replace(
+            workspace_module.EVENT_BUILD,
+            "  api_trigger_unreviewed_redroid_build:\n",
+            1,
+        )
+        with self.assertRaisesRegex(workspace_module.SourceDriftError, "event"):
+            workspace_module.render(drifted)
+
+    def test_workspace_config_digest_is_of_exact_output_bytes(self):
+        source = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
+        content = workspace_module.render(source).encode("utf-8")
+        self.assertRegex(workspace_module.digest_bytes(content), r"^[0-9a-f]{64}$")
 
     def test_userdata_installer_is_fail_closed_and_preserves_radio_metadata(self):
         installer = (

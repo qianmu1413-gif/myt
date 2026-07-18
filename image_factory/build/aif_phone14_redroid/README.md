@@ -47,3 +47,27 @@ ReDroid development root staging tree. Build success cannot be reported as
 boot, G11, XHS SMS, G7 or production success. Runtime promotion requires a
 digest-pinned artifact, fresh userdata, an explicitly empty slot and runtime
 capture from the standard Android Telephony APIs.
+
+## CNB Workspace execution
+
+When the CNB CI core-time quota is unavailable, the same pinned build may run
+against the independent CNB Workspace quota. Do not maintain a second pipeline
+by hand. Render it strictly from the reviewed CI definition:
+
+```bash
+python3 image_factory/build/aif_phone14_redroid/render_workspace_config.py \
+  --source .cnb/aif_redroid_build.yml \
+  --output /tmp/aif_redroid_workspace.yml
+```
+
+The command prints the exact SHA-256 of the rendered bytes. The API trigger
+must pass that value as `AIF_EXPECTED_WORKSPACE_CONFIG_SHA256`, set
+`AIF_EXECUTION_SURFACE=CNB_WORKSPACE`, and provide the generated file as the
+CNB `config`. The renderer only changes the event, display name, service list
+(`vscode` plus `docker`) and the authorization-stage Workspace checks. It
+fails closed if any source anchor drifts.
+
+Keep the Workspace WebIDE or SSH connection active while the build runs; CNB
+may reclaim an unattended Workspace. A successful Workspace build has the
+same validation boundary as the CI lane and does not prove runtime, G11, XHS
+SMS or G7.
