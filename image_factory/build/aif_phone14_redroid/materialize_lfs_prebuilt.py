@@ -9,6 +9,7 @@ import json
 import re
 import stat
 import subprocess
+import time
 import zipfile
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -90,6 +91,38 @@ def run_git(repository: Path, arguments: Sequence[str]) -> str:
     return completed.stdout.strip()
 
 
+def run_git_streaming(
+    repository: Path,
+    arguments: Sequence[str],
+    *,
+    label: str,
+    timeout_seconds: int = 20 * 60,
+) -> None:
+    process = subprocess.Popen(["git", "-C", str(repository), *arguments])
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        return_code = process.poll()
+        if return_code is not None:
+            if return_code != 0:
+                raise PrebuiltError(f"{label} failed with exit code {return_code}")
+            print(f"AIF_LFS_{label}_DONE", flush=True)
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            raise PrebuiltError(f"{label} timed out after {timeout_seconds} seconds")
+        print(
+            f"AIF_LFS_{label}_HEARTBEAT remaining_seconds={int(remaining)}",
+            flush=True,
+        )
+        time.sleep(min(30, remaining))
+
+
 def select_remote(repository: Path) -> str:
     remotes = [item for item in run_git(repository, ["remote"]).splitlines() if item]
     if "lineage" in remotes:
@@ -136,14 +169,33 @@ def materialize(
         if not repair:
             raise PrebuiltError(f"{apk} is not a materialized valid APK")
         remote = select_remote(repository)
-        run_git(
+        print(
+            "AIF_LFS_MATERIALIZE_START "
+            f"artifact={APK_PATH} pointer={before.get('lfs_pointer')} "
+            f"declared_size={before.get('lfs_declared_size_bytes')}",
+            flush=True,
+        )
+        run_git_streaming(
             repository,
             ["lfs", "pull", f"--include={APK_PATH}", "--exclude=", remote],
+            label="PULL",
         )
-        run_git(repository, ["lfs", "checkout", APK_PATH])
+        run_git_streaming(
+            repository,
+            ["lfs", "checkout", APK_PATH],
+            label="CHECKOUT",
+            timeout_seconds=5 * 60,
+        )
         action = "materialized_lfs_prebuilt"
 
+    print(f"AIF_LFS_APK_CRC_START artifact={APK_PATH}", flush=True)
     after = inspect_apk(apk)
+    print(
+        "AIF_LFS_APK_CRC_DONE "
+        f"valid={after.get('valid_apk')} size={after.get('size_bytes')} "
+        f"sha256={after.get('sha256')}",
+        flush=True,
+    )
     if not after["valid_apk"]:
         raise PrebuiltError(f"{apk} remains invalid after LFS materialization")
     dirty = run_git(repository, ["status", "--porcelain"])

@@ -82,6 +82,9 @@ The pipeline may perform the same exact-owner recovery only when the operator
 provides both the full failed owner tuple and the SHA-256 of an external CNB
 status receipt proving that build terminated. The recovery is written to
 `terminated_lock_recovery.json`; unknown or merely old locks are never rotated.
+Lock recovery and OUT-seal upgrade use separate status-receipt hashes because
+their previous build IDs can differ; one receipt must never authorize both by
+coincidence.
 
 The partial OUT left by `cnb-c5g-1jtptjl4k` predates source sealing. Its
 one-time reuse requires the exact legacy-adoption authorization containing

@@ -49,7 +49,7 @@
                  [ "${lock_commit}" != "${CNB_COMMIT}" ]; then
                 test "${AIF_RECOVER_TERMINATED_LOCK_OWNER:-}" = \
                   "CONFIRMED-${lock_build_id}-${lock_commit}"
-                test -n "${AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256:-}"
+                test -n "${AIF_LOCK_RECOVERY_STATUS_EVIDENCE_SHA256:-}"
                 recovered_lock_build_id="${lock_build_id}"
                 recovered_lock_commit="${lock_commit}"
                 rm "${lock}/build_id" "${lock}/commit"
@@ -71,7 +71,7 @@
                 "${evidence}/terminated_lock_recovery.json" \
                 "${recovered_lock_build_id}" \
                 "${recovered_lock_commit}" \
-                "${AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256}" <<'PY'
+                "${AIF_LOCK_RECOVERY_STATUS_EVIDENCE_SHA256}" <<'PY'
             import json, pathlib, sys
             output, build_id, commit, evidence_sha256 = sys.argv[1:]
             pathlib.Path(output).write_text(json.dumps({
@@ -294,12 +294,12 @@
                 test -f "${previous_evidence}/source_seal.digest"
                 test "$(cat "${previous_evidence}/source_seal.digest")" = \
                   "${observed_out_seal}"
-                test -n "${AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256:-}"
+                test -n "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}"
                 jq -n \
                   --arg previous_build "${previous_build}" \
                   --arg previous_seal "${observed_out_seal}" \
                   --arg current_seal "${source_seal}" \
-                  --arg status_sha "${AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256}" \
+                  --arg status_sha "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256}" \
                   '{schema_version:"aif.redroid-out-seal-upgrade/v1",previous_build_id:$previous_build,previous_source_seal_sha256:$previous_seal,current_source_seal_sha256:$current_seal,external_status_evidence_sha256:$status_sha,result:"Passed",status:"Confirmed"}' > \
                   "${evidence}/out_seal_upgrade.json"
                 printf '%s\n' "${source_seal}" > "${out_seal}.new"

@@ -107,9 +107,12 @@ class ContractTests(unittest.TestCase):
         self.assertIn("AIF_BUILD_SCOPE must be component or smoke", workflow)
         self.assertIn("/aif/locks/aif-phone14-redroid-r45", workflow)
         self.assertIn("AIF_RECOVER_TERMINATED_LOCK_OWNER", workflow)
+        self.assertIn("AIF_LOCK_RECOVERY_STATUS_EVIDENCE_SHA256", workflow)
         self.assertIn("aif.redroid-terminated-lock-recovery/v1", workflow)
         self.assertIn("AIF_LEGACY_OUT_ADOPTION", workflow)
         self.assertIn("AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID", workflow)
+        self.assertIn("AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256", workflow)
+        self.assertNotIn("AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256", workflow)
         self.assertIn("aif.redroid-out-seal-upgrade/v1", workflow)
         self.assertNotIn("AIF_ALLOWED_PREVIOUS_OUT_SEAL", workflow)
         self.assertIn("cnb-c5g-1jtptjl4k", workflow)
@@ -408,7 +411,12 @@ class LfsPrebuiltTests(unittest.TestCase):
                     return ""
                 self.fail(f"unexpected git command: {arguments!r}")
 
-            with mock.patch.object(lfs_module, "run_git", side_effect=fake_git):
+            def fake_streaming(target: Path, arguments, **kwargs):
+                fake_git(target, arguments)
+
+            with mock.patch.object(lfs_module, "run_git", side_effect=fake_git), mock.patch.object(
+                lfs_module, "run_git_streaming", side_effect=fake_streaming
+            ):
                 report = lfs_module.materialize(root, contract, repair=True)
             self.assertEqual(report["action"], "materialized_lfs_prebuilt")
             self.assertEqual(report["remote"], "lineage")
