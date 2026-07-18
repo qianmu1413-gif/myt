@@ -12,6 +12,8 @@ PORT="${PORT:-8000}"
 OUT_LOG="$LOG_DIR/website-local-${PORT}.out.log"
 PID_FILE="$LOG_DIR/website-local-${PORT}.pid"
 
+"$ROOT_DIR/start-growth-canvas-local.sh"
+
 if [[ ! -f "$FRONTEND_DIR/dist/index.html" ]]; then
   echo "📦 前端 dist 不存在，先构建前端..."
   (cd "$FRONTEND_DIR" && env PATH="/usr/local/bin:$PATH" npm run build >/dev/null)
@@ -28,6 +30,7 @@ nohup /usr/bin/env \
   PYTHONUNBUFFERED=1 \
   HOST="$HOST" \
   PORT="$PORT" \
+  GROWTH_CANVAS_URL="${GROWTH_CANVAS_URL:-http://127.0.0.1:8899}" \
   SLOT_RUNTIME_SYNC_ENABLED=false \
   XHS_MESSAGE_AUTO_SYNC_ENABLED=true \
   XHS_MESSAGE_REALTIME_ENABLED=true \

@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
@@ -15,6 +15,7 @@ from app.database import AsyncSessionLocal, engine, ensure_database_schema
 from app.security import http_request_has_console_token, http_request_requires_console_token
 from app.services.batch_nurture_service import BatchNurtureService
 from app.services.batch_register_service import BatchRegisterService, start_batch_register_reconcile_scheduler
+from app.services.growth_canvas_proxy import proxy_growth_canvas
 from app.services.slot_runtime_service import SlotRuntimeService, start_slot_runtime_sync_scheduler
 from app.services.websocket_manager import start_heartbeat_checker
 from app.services.xhs_account_profile_sync import start_xhs_account_profile_sync_scheduler
@@ -253,6 +254,20 @@ async def legacy_creator_app(full_path: str):
 @app.get("/message-assets/{asset_path:path}", include_in_schema=False)
 async def message_assets(asset_path: str):
     return _message_asset_response(asset_path)
+
+
+@app.api_route("/growth-canvas", methods=["GET", "HEAD"], include_in_schema=False)
+async def growth_canvas_redirect():
+    return RedirectResponse(url="/growth-canvas/", status_code=307)
+
+
+@app.api_route(
+    "/growth-canvas/{full_path:path}",
+    methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    include_in_schema=False,
+)
+async def growth_canvas_app(request: Request, full_path: str):
+    return await proxy_growth_canvas(request, full_path)
 
 
 @app.get("/service-worker.js", include_in_schema=False)
