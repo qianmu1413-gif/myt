@@ -115,7 +115,9 @@ remain hard failures. The NUL-delimited deletion list, per-status counts, its
 SHA-256 and the stale lock hash are sealed before removing only that lock and
 resetting to the known commit. The pipeline then runs a single-project
 `--force-sync` and requires
-commit `c779c8b8aed5a253cdbf0e47579cdff1deebd4ab`, a clean worktree and no lock.
+the r45 manifest commit `084bfeee4305d1572309b4ac279a4125f6c7fa5e`, a clean
+worktree and no lock. Merely finding another commit in the object database is
+not evidence that it is the manifest revision.
 A missing checkout may also be fetched on a fresh volume; every other wrong or
 dirty state fails closed. This path never uses `git clean` or repairs another
 project.

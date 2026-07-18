@@ -46,6 +46,10 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(len(contract["source"]["manifest_commit"]), 40)
         self.assertEqual(contract["target"]["variant"], "userdebug")
         self.assertFalse(contract["runtime"]["kvm_required"])
+        self.assertEqual(
+            contract["source"]["projects"]["prebuilts/clang/host/linux-x86"],
+            "084bfeee4305d1572309b4ac279a4125f6c7fa5e",
+        )
         self.assertIn("G7", contract["gates"]["ineligible"])
         self.assertEqual(contract["runtime"]["modem"]["validation_modem_count"], 1)
         self.assertFalse(contract["runtime"]["modem"]["full_dual_slot_g11_claimed"])
