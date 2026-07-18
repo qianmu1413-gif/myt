@@ -14,7 +14,7 @@ The purpose of this lane is narrower:
 - validate lifecycle and provider binding on the existing ARM64
   MagicCloud/ReDroid runtime without requiring KVM.
 
-The build uses AOSP `android-platform-14.0.0_r45` because it is an exact
+The build uses AOSP `android-14.0.0_r45` because it is an exact
 Android 14 tag supported by the pinned upstream ReDroid patch set. The
 canonical AIF Cuttlefish build remains pinned to r28; the two artifacts are
 not mixed.

@@ -32,7 +32,7 @@ audit_module = load("aif_audit_redroid", "audit_build_outputs.py")
 class ContractTests(unittest.TestCase):
     def test_contract_is_validation_only_and_fully_pinned(self):
         contract = json.loads((ROOT / "build_contract.json").read_text())
-        self.assertEqual(contract["source"]["revision"], "android-platform-14.0.0_r45")
+        self.assertEqual(contract["source"]["revision"], "android-14.0.0_r45")
         self.assertEqual(len(contract["source"]["manifest_commit"]), 40)
         self.assertEqual(contract["target"]["variant"], "userdebug")
         self.assertFalse(contract["runtime"]["kvm_required"])
@@ -55,7 +55,7 @@ class ContractTests(unittest.TestCase):
 
     def test_cnb_pipeline_keeps_build_and_runtime_assertions_separate(self):
         workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
-        self.assertIn("android-platform-14.0.0_r45", workflow)
+        self.assertIn("android-14.0.0_r45", workflow)
         self.assertIn("CONFIRMED-AIF-PHONE14-REDROID-R45", workflow)
         self.assertIn("aif-phone14-redroid-a14-r45", workflow)
         self.assertIn('"runtime": {"result": "NotRun", "status": "Unknown"}', workflow)
