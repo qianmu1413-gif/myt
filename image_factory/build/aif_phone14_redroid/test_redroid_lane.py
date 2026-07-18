@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -556,7 +557,7 @@ class RootfsPackagingTests(unittest.TestCase):
             vendor = base / "vendor-partition"
             rootfs = base / "rootfs"
             (system / "system/bin").mkdir(parents=True)
-            (system / "init").write_text("init\n")
+            (system / "init").symlink_to("/system/bin/init")
             (system / "system/bin/app_process64").write_text("app_process\n")
             (system / "vendor").symlink_to("/system/vendor")
             (vendor / "bin/hw").mkdir(parents=True)
@@ -570,6 +571,20 @@ class RootfsPackagingTests(unittest.TestCase):
             self.assertTrue((rootfs / "system/bin/app_process64").is_file())
             self.assertTrue((rootfs / "vendor/bin/hw/libcuttlefish-rild").is_file())
             self.assertFalse((rootfs / "vendor").is_symlink())
+            self.assertTrue((rootfs / "init").is_symlink())
+            self.assertEqual(os.readlink(rootfs / "init"), "/system/bin/init")
+
+    def test_composition_rejects_untrusted_init_symlink_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            system = base / "system"
+            vendor = base / "vendor-partition"
+            rootfs = base / "rootfs"
+            system.mkdir()
+            vendor.mkdir()
+            (system / "init").symlink_to("/data/local/tmp/init")
+            with self.assertRaisesRegex(ValueError, "unsafe target"):
+                rootfs_module.compose_extracted_trees(system, vendor, rootfs)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,10 @@ FORBIDDEN_PROPERTY_PATTERNS = (
 )
 
 
+def path_entry_exists(path: Path) -> bool:
+    return path.exists() or path.is_symlink()
+
+
 def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -38,7 +42,9 @@ def audit(
         "vendor/bin/hw/aif-modem-simulator",
         "vendor/etc/init/aif_modem_simulator.rc",
     ]
-    missing_rootfs = sorted(name for name in required_rootfs if not (root / name).exists())
+    missing_rootfs = sorted(
+        name for name in required_rootfs if not path_entry_exists(root / name)
+    )
     output_files: dict[str, dict[str, object]] = {}
     missing_outputs: list[str] = []
     for name in contract["outputs"]["required_build_outputs"]:

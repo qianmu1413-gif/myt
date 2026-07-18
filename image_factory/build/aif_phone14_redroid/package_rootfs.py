@@ -18,6 +18,7 @@ REQUIRED_MEMBERS = {
     "./vendor/bin/hw/aif-modem-simulator",
     "./vendor/bin/hw/libcuttlefish-rild",
 }
+VALID_INIT_LINK_TARGETS = {"/system/bin/init", "system/bin/init"}
 
 
 def file_sha256(path: Path) -> str:
@@ -43,13 +44,22 @@ def extract_ext4(image: Path, destination: Path) -> None:
         raise RuntimeError(f"debugfs failed for {image.name}: {detail}")
 
 
+def validate_init_entry(path: Path) -> None:
+    if path.is_symlink():
+        target = os.readlink(path)
+        if target not in VALID_INIT_LINK_TARGETS:
+            raise ValueError(f"system init symlink has unsafe target: {target}")
+        return
+    if not path.is_file():
+        raise ValueError("system image extraction has no init")
+
+
 def compose_extracted_trees(
     system_tree: Path, vendor_tree: Path, rootfs: Path
 ) -> None:
     if rootfs.exists() or rootfs.is_symlink():
         raise FileExistsError(f"refusing to replace rootfs staging tree: {rootfs}")
-    if not (system_tree / "init").exists():
-        raise ValueError("system image extraction has no init")
+    validate_init_entry(system_tree / "init")
     if not (system_tree / "system/bin/app_process64").is_file():
         raise ValueError("system image extraction has no app_process64")
     if not (vendor_tree / "bin/hw/libcuttlefish-rild").is_file():
