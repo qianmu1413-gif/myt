@@ -111,6 +111,10 @@ class ContractTests(unittest.TestCase):
         self.assertIn("aif.redroid-out-seal-upgrade/v1", workflow)
         self.assertNotIn("AIF_ALLOWED_PREVIOUS_OUT_SEAL", workflow)
         self.assertIn("cnb-c5g-1jtptjl4k", workflow)
+        self.assertIn(
+            "aef2f753ea5075f976d7c2220f0dac8e8c85dfcae7f521fb1e509aa53059b677",
+            workflow,
+        )
         self.assertIn("aif.redroid-legacy-out-adoption/v1", workflow)
         self.assertNotIn("m -j24 droid", workflow)
         self.assertNotIn("AIF_PROMOTION_AUTHORIZATION", workflow)

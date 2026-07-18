@@ -178,6 +178,8 @@
               --aosp-root "${root}" \
               --allow-replace-sha256 \
                 ae17baa76b99299508e97b64086628885aa6b88fefb73b5b6e208e1a8dd5e0a3 \
+              --allow-replace-sha256 \
+                aef2f753ea5075f976d7c2220f0dac8e8c85dfcae7f521fb1e509aa53059b677 \
               --stage \
               --output "${evidence}/aif_redroid_product_stage.json"
             python3 image_factory/build/aif_phone14_redroid/patch_redroid_telephony.py \
