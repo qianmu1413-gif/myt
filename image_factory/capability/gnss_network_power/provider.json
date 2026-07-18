@@ -1,0 +1,66 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "environment.aif_phone14.v1",
+  "domain": "gnss_network_power",
+  "classification": "hardware_bound",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "Cuttlefish environment-control backends are selected but no candidate has been launched."
+  },
+  "backend": {
+    "allowed": ["cuttlefish_environment", "passthrough"],
+    "selected": "cuttlefish_environment",
+    "status": "Confirmed"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "gnss_hal_required": true,
+    "wifi_hal_required": true,
+    "health_hal_required": true,
+    "thermal_hal_required": true,
+    "power_hal_required": true,
+    "cellular_transport_required": true
+  },
+  "domain_contract": {
+    "gnss": {
+      "dynamic_route_required": true,
+      "location_speed_bearing_accuracy_consistency_required": true,
+      "satellite_status_required": true,
+      "monotonic_time_required": true
+    },
+    "network": {
+      "cellular_and_wifi_transports_required": true,
+      "dns_and_default_route_required": true,
+      "private_dns_state_observable": true
+    },
+    "power": {
+      "dynamic_battery_level_required": true,
+      "charging_state_required": true,
+      "load_correlated_thermal_change_required": true,
+      "fixed_test_sensor_forbidden": true
+    }
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G14",
+    "probes": [
+      "gnss_route_and_satellite_events",
+      "cellular_wifi_dns_and_default_route",
+      "dynamic_battery_and_charging_state",
+      "load_correlated_thermal_evolution",
+      "restart_and_snapshot_stability"
+    ]
+  },
+  "limitations": [
+    "Virtual GNSS does not prove physical antenna or RF behavior.",
+    "Host NAT carries data even when Android exposes a cellular transport.",
+    "Power and thermal simulation proves coherent behavior, not physical battery chemistry."
+  ]
+}

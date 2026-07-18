@@ -1,0 +1,84 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "telephony.aif_phone14.virtual.v1",
+  "domain": "telephony",
+  "classification": "hardware_bound",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [
+      {
+        "path": "profiles/generate_ctf_identity.py",
+        "role": "factory identity input",
+        "result": "Passed",
+        "status": "Confirmed"
+      }
+    ],
+    "note": "The identity generator is implemented. The Cuttlefish modem/RIL/Radio and Framework path has not been built or boot-validated."
+  },
+  "backend": {
+    "allowed": ["cuttlefish_modem_simulator", "passthrough"],
+    "selected": "cuttlefish_modem_simulator",
+    "status": "Confirmed"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "feature": "android.hardware.telephony",
+    "slot_count": 2,
+    "active_slot": 0,
+    "framework_surfaces": [
+      "TelephonyManager",
+      "SubscriptionManager",
+      "IPhoneSubInfo",
+      "telephony.registry"
+    ],
+    "radio_service_families": [
+      "android.hardware.radio.config",
+      "android.hardware.radio.data",
+      "android.hardware.radio.messaging",
+      "android.hardware.radio.modem",
+      "android.hardware.radio.network",
+      "android.hardware.radio.sim",
+      "android.hardware.radio.voice"
+    ],
+    "property_only_identity_forbidden": true
+  },
+  "domain_contract": {
+    "identity_manifest_schema": "aif.telephony-identity/v1",
+    "sim_state": "READY",
+    "active_subscription_count": 1,
+    "default_subscription_ids_must_match": true,
+    "registered_access_network": "LTE",
+    "nr_capability_declared": false,
+    "nr_status": "deferred_until_functional_evidence",
+    "cell_identity_required": true,
+    "signal_strength_required": true,
+    "data_transport": "TRANSPORT_CELLULAR",
+    "host_transport": "NAT",
+    "internal_msisdn_external_delivery_forbidden": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G11",
+    "probes": [
+      "radio_services_bound",
+      "manifest_matches_privileged_telephony_apis",
+      "sim_ready_and_subscription_active",
+      "in_service_signal_and_cell",
+      "cellular_network_capability",
+      "permission_boundary",
+      "restart_snapshot_and_generation_lifecycle"
+    ]
+  },
+  "limitations": [
+    "The virtual modem does not prove RF transmission or carrier registration.",
+    "Generated MSISDN values are internal CTF display data and must not be dialed, messaged or submitted to external services.",
+    "AOSP/Cuttlefish modem simulation is not an OEM Qualcomm or MediaTek baseband.",
+    "5G NR is not declared by the LTE MVP and requires separate functional evidence."
+  ]
+}

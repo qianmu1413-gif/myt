@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AIF Phone 14 release signing manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile",
+    "result",
+    "status",
+    "default_aosp_test_keys_absent",
+    "signed_target_files_sha256",
+    "public_certificates",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": {"const": "aif.release-signing-manifest/v1"},
+    "profile": {"const": "aif_phone14_ctf_release_v1"},
+    "result": {"const": "Passed"},
+    "status": {"const": "Confirmed"},
+    "default_aosp_test_keys_absent": {"const": true},
+    "signed_target_files_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "public_certificates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key_id", "certificate_sha256"],
+        "properties": {
+          "key_id": {"type": "string", "minLength": 1},
+          "certificate_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    }
+  }
+}

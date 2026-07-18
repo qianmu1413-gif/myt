@@ -1,0 +1,92 @@
+/*
+ * Copyright (C) 2023 The Android Open Source Project
+ * Copyright (C) 2026 AIF Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_binary {
+    name: "android.hardware.camera.provider.aif",
+    vendor: true,
+    relative_install_path: "hw",
+    init_rc: ["android.hardware.camera.provider.aif.rc"],
+    vintf_fragments: ["android.hardware.camera.provider.aif.xml"],
+    srcs: [
+        "AFStateMachine.cpp",
+        "AifFramePattern.cpp",
+        "AifVirtualCamera.cpp",
+        "CachedStreamBuffer.cpp",
+        "CameraDevice.cpp",
+        "CameraDeviceSession.cpp",
+        "CameraProvider.cpp",
+        "HwCamera.cpp",
+        "StreamBufferCache.cpp",
+        "exif.cpp",
+        "jpeg.cpp",
+        "list_aif_cameras.cpp",
+        "main.cpp",
+        "metadata_utils.cpp",
+        "service_entry.cpp",
+        "utils.cpp",
+        "yuv.cpp",
+    ],
+    shared_libs: [
+        "libbase",
+        "libbinder",
+        "libbinder_ndk",
+        "libcamera_metadata",
+        "libcutils",
+        "libexif",
+        "libfmq",
+        "libgralloctypes",
+        "libjpeg",
+        "liblog",
+        "libprocessgroup",
+        "libsync",
+        "libui",
+        "libutils",
+    ],
+    static_libs: [
+        "android.hardware.common-V2-ndk",
+        "android.hardware.common.fmq-V1-ndk",
+        "android.hardware.camera.common-V1-ndk",
+        "android.hardware.camera.device-V1-ndk",
+        "android.hardware.camera.provider-V1-ndk",
+        "libaidlcommonsupport",
+        "libyuv_static",
+    ],
+    cflags: [
+        "-DLOG_TAG=\"camera.provider.aif\"",
+        "-Wall",
+        "-Wextra",
+    ],
+}
+
+cc_test_host {
+    name: "aif-camera-frame-pattern-test",
+    srcs: [
+        "AifFramePattern.cpp",
+        "AifFramePattern_test.cpp",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+}
+
+prebuilt_etc {
+    name: "aif-camera-feature-permission",
+    src: "aif-camera-feature-permission.xml",
+    filename: "aif-camera-feature-permission.xml",
+    sub_dir: "permissions",
+    vendor: true,
+}

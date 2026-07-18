@@ -1,0 +1,160 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://image-factory.local/schema/provider-contract-v1.json",
+  "title": "Android Image Factory Provider Contract",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "provider_id",
+    "domain",
+    "classification",
+    "requirement",
+    "implementation",
+    "backend",
+    "assurance",
+    "android_contract",
+    "domain_contract",
+    "lifecycle",
+    "validation",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "aif.provider-contract/v1"
+    },
+    "provider_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domain": {
+      "enum": [
+        "integrity",
+        "identity",
+        "app_identity",
+        "hal",
+        "sensor",
+        "camera",
+        "telephony",
+        "graphics",
+        "audio",
+        "gnss_network_power",
+        "storage",
+        "security"
+      ]
+    },
+    "classification": {
+      "enum": ["android_common", "vendor", "hardware_bound"]
+    },
+    "requirement": {
+      "enum": ["required", "optional", "forbidden", "deferred"]
+    },
+    "implementation": {
+      "type": "object",
+      "required": ["result", "status", "artifacts"],
+      "properties": {
+        "result": {
+          "enum": ["Passed", "Failed", "NotRun"]
+        },
+        "status": {
+          "enum": ["Confirmed", "Probable", "Unknown"]
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "backend": {
+      "type": "object",
+      "required": ["allowed", "selected", "status"],
+      "properties": {
+        "allowed": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "cuttlefish_vm",
+              "redroid_userspace",
+              "passthrough",
+              "virtual",
+              "software",
+              "unavailable",
+              "cuttlefish_modem_simulator",
+              "gfxstream_host_vulkan",
+              "cuttlefish_environment",
+              "host_audio",
+              "block_image",
+              "trusty_secure_env"
+            ]
+          }
+        },
+        "selected": {
+          "type": ["string", "null"]
+        },
+        "status": {
+          "enum": ["Confirmed", "Probable", "Unknown"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "assurance": {
+      "enum": [
+        "declaration_only",
+        "functional_reference",
+        "host_backed",
+        "hardware_backed",
+        "not_assessed"
+      ]
+    },
+    "android_contract": {
+      "type": "object"
+    },
+    "domain_contract": {
+      "type": "object"
+    },
+    "lifecycle": {
+      "type": "object",
+      "required": ["cold_boot", "provider_restart", "snapshot_restore"],
+      "properties": {
+        "cold_boot": {
+          "type": "boolean"
+        },
+        "provider_restart": {
+          "type": "boolean"
+        },
+        "snapshot_restore": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "validation": {
+      "type": "object",
+      "required": ["gate", "probes"],
+      "properties": {
+        "gate": {
+          "type": "string",
+          "minLength": 2
+        },
+        "probes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

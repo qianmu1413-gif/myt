@@ -1,0 +1,7 @@
+service vendor.camera-provider-aif /vendor/bin/hw/android.hardware.camera.provider.aif
+    class hal
+    user system
+    group system camera
+    capabilities SYS_NICE
+    rlimit rtprio 10 10
+    task_profiles CameraServiceCapacity CameraServicePerformance

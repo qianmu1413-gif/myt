@@ -1,0 +1,61 @@
+{
+  "schema_version": "aif.telephony-identity-recipe/v1",
+  "recipe_id": "android14_ctf_telephony_identity_v1",
+  "profile_id": "android14_aosp_arm64_device_v1",
+  "namespace": "android-image-factory/authorized-ctf/v1",
+  "device_family": "AIF Phone 14",
+  "device_serial_prefix": "AIF14",
+  "tacs": [
+    "35824005",
+    "35824005"
+  ],
+  "tac_provenance": {
+    "kind": "aosp_cuttlefish_test_baseline",
+    "reference": "device/google/cuttlefish commit 5154019c1f102d03dbe0ea02dc25a8721107bb58",
+    "gsma_or_oem_allocation_claimed": false
+  },
+  "operator": {
+    "template_id": "cn_ctf_46000_v1",
+    "country_iso": "CN",
+    "country_calling_code": "+86",
+    "mcc": "460",
+    "mnc": "00",
+    "plmn": "46000",
+    "spn": "中国移动",
+    "apn": "cmnet",
+    "imsi_prefix": "46000",
+    "iccid_iin": "898600",
+    "msisdn_prefixes": [
+      "134",
+      "135",
+      "136",
+      "137",
+      "138",
+      "139"
+    ],
+    "template_only": true,
+    "carrier_assignment_claimed": false,
+    "network_registration_claimed": false
+  },
+  "slot_policy": {
+    "imei_slots": 2,
+    "inserted_sim_slot": 0,
+    "second_sim_slot": "absent"
+  },
+  "msisdn_policy": {
+    "usage": "internal_device_surface_only",
+    "outbound_use_allowed": false,
+    "sms_delivery_claimed": false
+  },
+  "generation_policy": "explicit_only",
+  "persistence_scope": "instance_and_userdata_lineage",
+  "allowed_environment": "authorized_isolated_ctf",
+  "forbidden_uses": [
+    "clone_physical_device_identity",
+    "claim_oem_gsma_or_carrier_assignment",
+    "oem_id_attestation",
+    "external_call_or_sms_routing",
+    "submit_generated_msisdn_to_external_services"
+  ],
+  "assertion_status": "Confirmed"
+}

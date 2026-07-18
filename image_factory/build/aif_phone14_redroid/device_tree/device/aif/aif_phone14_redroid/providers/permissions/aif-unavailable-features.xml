@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <permissions>
-    <!-- Camera remains unavailable until a dynamic frame backend is bound. -->
-    <unavailable-feature name="android.hardware.camera" />
-    <unavailable-feature name="android.hardware.camera.any" />
-    <unavailable-feature name="android.hardware.camera.front" />
+    <!-- The AIF virtual provider implements BACK/FRONT dynamic frames only. -->
     <unavailable-feature name="android.hardware.camera.autofocus" />
     <unavailable-feature name="android.hardware.camera.flash" />
     <unavailable-feature name="android.hardware.camera.capability.raw" />

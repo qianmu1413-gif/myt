@@ -1,0 +1,151 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://image-factory.local/schema/aif-phone14-profile-v1.json",
+  "title": "AIF Phone 14 Device Profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile_id",
+    "profile_version",
+    "product",
+    "source",
+    "runtime",
+    "display",
+    "partition_model",
+    "identity_recipe",
+    "capability_contracts",
+    "validation_gates",
+    "reference_devices",
+    "application_policy",
+    "assertion"
+  ],
+  "properties": {
+    "schema_version": {"const": "aif.device-profile/v2"},
+    "profile_id": {"const": "aif_phone14"},
+    "profile_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "brand",
+        "manufacturer",
+        "model",
+        "product",
+        "device",
+        "android_release",
+        "api_level",
+        "architecture",
+        "build_variant",
+        "build_tags",
+        "gms"
+      ],
+      "properties": {
+        "brand": {"const": "AIF"},
+        "manufacturer": {"const": "AIF Project"},
+        "model": {"const": "AIF Phone 14"},
+        "product": {"const": "aif_phone14"},
+        "device": {"const": "aif_phone14"},
+        "android_release": {"const": "14"},
+        "api_level": {"const": 34},
+        "architecture": {"const": "arm64"},
+        "build_variant": {"const": "user"},
+        "build_tags": {"const": "release-keys"},
+        "gms": {"const": false}
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifest_url", "revision", "manifest_commit", "base_product"],
+      "properties": {
+        "manifest_url": {"const": "https://android.googlesource.com/platform/manifest"},
+        "revision": {"const": "android-platform-14.0.0_r28"},
+        "manifest_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "base_product": {"const": "aosp_cf_arm64_only_phone"}
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonical", "architecture", "kvm_required", "independent_boot_chain", "lifecycle_runtime"],
+      "properties": {
+        "canonical": {"const": "cuttlefish_vm"},
+        "architecture": {"const": "arm64"},
+        "kvm_required": {"const": true},
+        "independent_boot_chain": {"const": true},
+        "lifecycle_runtime": {"enum": ["cuttlefish_vm", "magicloud_redroid_adapter"]}
+      }
+    },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "dpi", "refresh_rate_hz", "gpu_primary", "gpu_fallback"],
+      "properties": {
+        "width": {"const": 1080},
+        "height": {"const": 2400},
+        "dpi": {"type": "integer", "minimum": 320, "maximum": 420},
+        "refresh_rate_hz": {"const": 60},
+        "gpu_primary": {"const": "gfxstream_host_vulkan"},
+        "gpu_fallback": {"const": "swiftshader_explicit_degraded"}
+      }
+    },
+    "partition_model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_images", "immutable", "mutable", "dynamic_partitions", "avb_required"],
+      "properties": {
+        "required_images": {"type": "array", "minItems": 11, "items": {"type": "string"}, "uniqueItems": true},
+        "immutable": {"type": "array", "minItems": 5, "items": {"type": "string"}, "uniqueItems": true},
+        "mutable": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "dynamic_partitions": {"const": true},
+        "avb_required": {"const": true}
+      }
+    },
+    "identity_recipe": {"type": "string", "minLength": 1},
+    "capability_contracts": {
+      "type": "object",
+      "minProperties": 12,
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "validation_gates": {
+      "type": "array",
+      "minItems": 13,
+      "uniqueItems": true,
+      "items": {"type": "string"}
+    },
+    "reference_devices": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dataset", "role"],
+        "properties": {
+          "dataset": {"type": "string", "minLength": 1},
+          "role": {"enum": ["android14_primary", "cross_vendor_control"]}
+        }
+      }
+    },
+    "application_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["business_apps_bundled", "xiaohongshu_bundled", "business_userdata_allowed"],
+      "properties": {
+        "business_apps_bundled": {"const": false},
+        "xiaohongshu_bundled": {"const": false},
+        "business_userdata_allowed": {"const": false}
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "status", "forbidden_claims"],
+      "properties": {
+        "result": {"enum": ["NotRun", "Passed", "Failed"]},
+        "status": {"enum": ["Confirmed", "Probable", "Unknown"]},
+        "forbidden_claims": {"type": "array", "minItems": 3, "items": {"type": "string"}}
+      }
+    }
+  }
+}

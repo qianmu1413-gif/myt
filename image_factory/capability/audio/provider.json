@@ -1,0 +1,53 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "audio.handheld_core.v1",
+  "domain": "audio",
+  "classification": "hardware_bound",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "Audio has a dedicated G13 contract and no canonical runtime evidence yet."
+  },
+  "backend": {
+    "allowed": ["virtual", "passthrough"],
+    "selected": null,
+    "status": "Unknown"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "hal_binding_prefixes": [
+      "android.hardware.audio@7.0::IDevicesFactory/default",
+      "android.hardware.audio.core"
+    ],
+    "package_features": ["android.hardware.audio.output", "android.hardware.microphone"],
+    "required_routes": ["output", "input"]
+  },
+  "domain_contract": {
+    "frame_position_must_advance": true,
+    "monotonic_timestamp_required": true,
+    "dummy_silent_service_forbidden": true,
+    "telephony_audio_deferred": true,
+    "bluetooth_offload_deferred": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G13",
+    "probes": [
+      "audio_hal_bound",
+      "output_buffer_flow",
+      "input_buffer_flow",
+      "frame_position_and_timestamp",
+      "route_restart_and_snapshot_stability"
+    ]
+  },
+  "limitations": [
+    "The current Reference exposes audio declarations but functional playback and capture remain Unknown.",
+    "No OEM DSP, Bluetooth offload or telephony audio is claimed."
+  ]
+}

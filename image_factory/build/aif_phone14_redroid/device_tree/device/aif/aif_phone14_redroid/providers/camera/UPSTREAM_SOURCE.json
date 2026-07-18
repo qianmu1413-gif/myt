@@ -1,0 +1,10 @@
+{
+  "schema_version": "aif.camera-upstream-source/v1",
+  "source_project": "device/generic/goldfish",
+  "source_tag": "android-14.0.0_r45",
+  "source_mirror": "https://github.com/PixelBuilds-AOSP/android_device_generic_goldfish",
+  "source_commit": "d09e531bdaf8ad76016d2c3dc03306995173428f",
+  "license": "Apache-2.0",
+  "reused_scope": "AIDL provider, device/session, metadata, JPEG and buffer plumbing",
+  "aif_replacement": "CPU-generated FRONT/BACK moving YUV scene with no qemu pipe, vsock, V4L2 or host camera dependency"
+}

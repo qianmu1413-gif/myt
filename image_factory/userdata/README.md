@@ -1,11 +1,21 @@
 # Userdata inputs
 
 The AIF Phone 14 ReDroid validation artifact contains no shared IMEI, IMSI,
-ICCID or MSISDN. Generate each instance input with `compile_instance.py` and
-`render_modem_identity.py`, then install the three restricted files into a new
-userdata volume before its first Android boot:
+ICCID or MSISDN. Generate each instance input with `compile_instance.py` using
+the ReDroid build contract, then run `render_modem_identity.py` and install the
+three restricted files into a new userdata volume before its first Android
+boot:
 
 ```bash
+python3 image_factory/build/aif_phone14/compile_instance.py \
+  --instance-id aif-phone14-instance-001 \
+  --profile image_factory/profiles/aif_phone14_redroid_validation.json \
+  --recipe image_factory/profiles/aif_phone14_identity_recipe.json \
+  --build-contract image_factory/build/aif_phone14_redroid/build_contract.json \
+  --registry-receipt /sealed/evidence/registry_receipt.json \
+  --remote-descriptor /sealed/evidence/remote_manifest_descriptor.json \
+  --output /secure/path/to/deployment-input.json
+
 ./image_factory/userdata/install_redroid_modem_inputs.sh \
   /secure/path/to/rendered-modem-inputs \
   aif-phone14-instance-001-data

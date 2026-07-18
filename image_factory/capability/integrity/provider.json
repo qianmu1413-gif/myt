@@ -1,0 +1,70 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "integrity.production.v1",
+  "domain": "integrity",
+  "classification": "android_common",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "The isolated G7 candidate has not been built or booted."
+  },
+  "backend": {
+    "allowed": ["cuttlefish_vm"],
+    "selected": null,
+    "status": "Unknown"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "build_variant": "user",
+    "build_tags": "release-keys",
+    "ro_debuggable": "0",
+    "ro_secure": "1",
+    "selinux": "Enforcing",
+    "protected_partitions": [
+      "boot",
+      "init_boot",
+      "vendor_boot",
+      "system",
+      "system_ext",
+      "product",
+      "vendor",
+      "odm"
+    ],
+    "mutable_partitions": ["metadata", "userdata"],
+    "verified_boot": {
+      "runtime_consumed_vbmeta": true,
+      "tamper_negative_required": true
+    }
+  },
+  "domain_contract": {
+    "release_signing_manifest_required": true,
+    "seandroid_domain_evidence_required": true,
+    "block_backed_readonly_mounts_required": true,
+    "root_of_trust_fingerprint_required": true,
+    "rollback_index_evidence_required": true,
+    "reference_overwrite_forbidden": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": false,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G7",
+    "probes": [
+      "build_variant_and_signing",
+      "selinux_mode_domains_and_contexts",
+      "readonly_partition_negative_write",
+      "runtime_consumed_avb_chain",
+      "tampered_partition_rejection",
+      "cold_boot_and_snapshot_regression"
+    ]
+  },
+  "limitations": [
+    "Standard ReDroid is not eligible to provide the independent AVB boot chain.",
+    "Properties alone cannot satisfy any integrity criterion.",
+    "No project release key material exists in this contract."
+  ]
+}

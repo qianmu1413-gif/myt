@@ -65,7 +65,12 @@
             python3 -m json.tool "${contract}" >/dev/null
             python3 -m unittest -v image_factory.build.aif_phone14_redroid.test_redroid_lane
             python3 -m unittest -v image_factory.build.aif_phone14_redroid.g7_g12_test
-            python3 -m unittest -v image_factory.build.aif_phone14.test_identity_integrity
+            python3 -m unittest discover -v \
+              -s image_factory/build/aif_phone14 -p 'test_*.py'
+            python3 -m unittest discover -v \
+              -s image_factory/profiles -p 'test_*.py'
+            python3 \
+              image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/test_camera_provider.py
             python3 image_factory/build/aif_phone14_redroid/g7_g12_gate.py \
               --mode contract \
               --contract "${contract}" \
@@ -90,11 +95,15 @@
             PY
             fi
             printf '%s\n' "${AIF_BUILD_SCOPE}" > "${evidence}/build_scope.txt"
-            sha256sum \
-              image_factory/build/aif_phone14/identity_validation.py \
-              image_factory/build/aif_phone14/identity_collision_index.py \
-              image_factory/build/aif_phone14/render_modem_identity.py \
-              > "${evidence}/factory_inputs.sha256"
+            find \
+              image_factory/build/aif_phone14 \
+              image_factory/profiles \
+              image_factory/capability \
+              image_factory/real_device_dataset/redmi13r5g/device.json \
+              image_factory/real_device_dataset/zflip4/device.json \
+              -type f ! -path '*/__pycache__/*' -print0 | \
+              sort -z | xargs -0 sha256sum > \
+              "${evidence}/factory_inputs.sha256"
             find image_factory/build/aif_phone14_redroid \
               -type f ! -path '*/__pycache__/*' -print0 | \
               sort -z | xargs -0 sha256sum >> \
@@ -228,6 +237,8 @@
                 aef2f753ea5075f976d7c2220f0dac8e8c85dfcae7f521fb1e509aa53059b677 \
               --allow-replace-sha256 \
                 e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234 \
+              --allow-replace-sha256 \
+                6bfbedfe6744b6608afb9828b42112fd54c4aaef2ac771a24052fe451385dc02 \
               --stage \
               --output "${evidence}/aif_redroid_product_stage.json"
             python3 image_factory/build/aif_phone14_redroid/patch_redroid_telephony.py \
@@ -392,20 +403,32 @@
               *) product_out="${root}/${product_out}" ;;
             esac
             printf '%s\n' "${product_out}" > "${evidence}/product_out.txt"
-            m -j24 aif-carrier-setup aif-modem-simulator aif-sensors-service libcuttlefish-rild
+            m -j24 aif-carrier-setup aif-modem-simulator aif-sensors-service \
+              android.hardware.camera.provider.aif libcuttlefish-rild \
+              vendor_sepolicy.cil vendor_file_contexts
             carrier_binary="${product_out}/vendor/bin/aif-carrier-setup"
             modem_binary="${product_out}/vendor/bin/hw/aif-modem-simulator"
             sensor_binary="${product_out}/vendor/bin/hw/android.hardware.sensors-service"
+            camera_binary="${product_out}/vendor/bin/hw/android.hardware.camera.provider.aif"
             rild_binary="${product_out}/vendor/bin/hw/libcuttlefish-rild"
-            for binary in "${modem_binary}" "${sensor_binary}" "${rild_binary}"; do
+            for binary in "${modem_binary}" "${sensor_binary}" "${camera_binary}" "${rild_binary}"; do
               test -x "${binary}"
               file "${binary}" | grep -q 'ELF 64-bit.*ARM aarch64'
               readelf -h "${binary}" | grep -q 'Machine:.*AArch64'
             done
             test -x "${carrier_binary}"
             head -1 "${carrier_binary}" | grep -qx '#!/system/bin/sh'
-            sha256sum "${carrier_binary}" "${modem_binary}" "${sensor_binary}" "${rild_binary}" > \
+            vendor_sepolicy="${product_out}/vendor/etc/selinux/vendor_sepolicy.cil"
+            vendor_file_contexts="${product_out}/vendor/etc/selinux/vendor_file_contexts"
+            test -s "${vendor_sepolicy}"
+            test -s "${vendor_file_contexts}"
+            grep -F '/vendor/bin/hw/android\.hardware\.camera\.provider\.aif' \
+              "${vendor_file_contexts}" | \
+              grep -Fq 'u:object_r:hal_camera_default_exec:s0'
+            sha256sum "${carrier_binary}" "${modem_binary}" "${sensor_binary}" "${camera_binary}" "${rild_binary}" > \
               "${evidence}/radio_component_binaries.sha256"
+            sha256sum "${vendor_sepolicy}" "${vendor_file_contexts}" > \
+              "${evidence}/selinux_component_outputs.sha256"
             scope="$(cat "${evidence}/build_scope.txt")"
             if [ "${scope}" = component ]; then
               echo AIF_REDROID_COMPONENT_GATE_PASSED
@@ -444,8 +467,11 @@
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/aif-modem-simulator'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/aif-carrier-setup'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/android.hardware.sensors-service'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/android.hardware.camera.provider.aif'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/init/aif-sensors-service.rc'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/aif-sensors-service.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/android.hardware.camera.provider.aif.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/permissions/aif-camera-feature-permission.xml'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/permissions/aif-unavailable-features.xml'
             sha256sum "${release}/rootfs.tar" > "${evidence}/rootfs.sha256"
 
@@ -470,6 +496,7 @@
             image_ref="${repository}:validation-${CNB_BUILD_ID}"
             source_seal="$(cat "${evidence}/source_seal.digest")"
             factory_release="$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["factory_release_id"])')"
+            build_contract_sha256="$(sha256sum image_factory/build/aif_phone14_redroid/build_contract.json | awk '{print $1}')"
             docker import \
               --platform linux/arm64 \
               --change 'ENTRYPOINT ["/init"]' \
@@ -479,10 +506,12 @@
               --change 'LABEL com.imagefactory.g7-inheritance=none' \
               --change 'LABEL com.imagefactory.g7-result=NotApplicable' \
               --change 'LABEL com.imagefactory.g12-runtime-result=NotRun' \
+              --change 'LABEL com.imagefactory.g10-runtime-result=NotRun' \
               --change 'LABEL com.imagefactory.business-apps=excluded' \
               --change "LABEL com.imagefactory.build-scope=${scope}" \
               --change "LABEL com.imagefactory.source-seal=${source_seal}" \
               --change "LABEL com.imagefactory.factory-release=${factory_release}" \
+              --change "LABEL com.imagefactory.build-contract-sha256=${build_contract_sha256}" \
               "${release}/rootfs.tar" "${image_ref}"
             test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "${image_ref}")" = \
               "linux/arm64"
@@ -495,11 +524,12 @@
             python3 image_factory/build/aif_phone14_redroid/validate_oci_descriptor.py \
               --input "${evidence}/remote_manifest_descriptor.json" \
               --expected-digest "${digest}"
-            python3 - "${evidence}/registry_receipt.json" "${repository}" "${image_ref}" "${digest}" "${scope}" "${source_seal}" "${factory_release}" <<'PY'
+            descriptor_sha256="$(sha256sum "${evidence}/remote_manifest_descriptor.json" | awk '{print $1}')"
+            python3 - "${evidence}/registry_receipt.json" "${repository}" "${image_ref}" "${digest}" "${scope}" "${source_seal}" "${factory_release}" "${CNB_COMMIT}" "${build_contract_sha256}" "${descriptor_sha256}" <<'PY'
             import json, pathlib, sys
-            output, repository, tag, digest, scope, source_seal, factory_release = sys.argv[1:]
+            output, repository, tag, digest, scope, source_seal, factory_release, pipeline_commit, build_contract_sha256, descriptor_sha256 = sys.argv[1:]
             pathlib.Path(output).write_text(json.dumps({
-                "schema_version": "aif.redroid-registry-receipt/v1",
+                "schema_version": "aif.redroid-registry-receipt/v2",
                 "repository": repository,
                 "tag_locator": tag,
                 "canonical_identity": f"{repository}@{digest}",
@@ -507,11 +537,16 @@
                 "build_scope": scope,
                 "source_seal_sha256": source_seal,
                 "factory_release_id": factory_release,
+                "pipeline_commit": pipeline_commit,
+                "build_contract_sha256": build_contract_sha256,
+                "remote_manifest_descriptor_sha256": descriptor_sha256,
+                "platform": {"os": "linux", "architecture": "arm64"},
                 "promotion_complete": False,
                 "build": {"result": "Passed", "status": "Confirmed"},
                 "runtime": {"result": "NotRun", "status": "Unknown"},
                 "g7": {"result": "NotApplicable", "status": "Confirmed", "inheritance_allowed": False, "canonical_runtime_result": "NotRun", "canonical_runtime_status": "Unknown"},
                 "g9": {"result": "NotRun", "status": "Unknown"},
+                "g10": {"result": "NotRun", "status": "Unknown", "hardware_backed": False},
                 "g11": {"result": "NotRun", "status": "Unknown"},
                 "g12": {"result": "NotRun", "status": "Unknown"},
                 "xhs_sms": {"result": "NotRun", "status": "Unknown"}

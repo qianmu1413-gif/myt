@@ -1,0 +1,59 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "graphics.aif_phone14.gfxstream.v1",
+  "domain": "graphics",
+  "classification": "hardware_bound",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "The display and GPU launch contract is frozen; no ARM64 KVM runtime evidence exists."
+  },
+  "backend": {
+    "allowed": ["gfxstream_host_vulkan", "software"],
+    "selected": "gfxstream_host_vulkan",
+    "status": "Confirmed"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "required_bindings": [
+      "android.hardware.graphics.allocator",
+      "android.hardware.graphics.composer",
+      "android.hardware.graphics.mapper"
+    ],
+    "surface_flinger_required": true,
+    "vulkan_required": true,
+    "swiftshader_is_degraded_only": true
+  },
+  "domain_contract": {
+    "width": 1080,
+    "height": 2400,
+    "dpi": 420,
+    "refresh_rate_hz": 60,
+    "monotonic_vsync_required": true,
+    "host_gpu_acceleration_required": true,
+    "frame_timing_evidence_required": true,
+    "input_to_frame_latency_evidence_required": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G12",
+    "probes": [
+      "graphics_hal_bind",
+      "surface_flinger_display_geometry",
+      "vulkan_hardware_device",
+      "sixty_hz_vsync_timing",
+      "render_and_input_latency",
+      "restart_and_snapshot_stability"
+    ]
+  },
+  "limitations": [
+    "Gfxstream is a host-backed virtual GPU and is not an OEM mobile GPU driver.",
+    "SwiftShader may be used only for bring-up and must make G12 fail."
+  ]
+}

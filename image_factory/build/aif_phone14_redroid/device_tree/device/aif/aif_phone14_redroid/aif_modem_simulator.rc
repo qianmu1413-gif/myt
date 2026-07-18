@@ -18,7 +18,7 @@ service aif-modem-simulator /vendor/bin/hw/aif-modem-simulator --port 6520
     user radio
     group radio system inet net_raw net_admin
     disabled
-    oneshot
+    restart_period 30
     setenv AIF_MODEM_IDENTITY_FILE /data/vendor/aif/modem/aif_modem_identity.json
     setenv AIF_ICC_PROFILE_DIR /data/vendor/aif/modem
     setenv AIF_MODEM_NVRAM_FILE /data/vendor/aif/modem/modem_nvram.json

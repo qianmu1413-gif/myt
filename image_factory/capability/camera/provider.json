@@ -1,0 +1,82 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "camera.handheld_core.v1",
+  "domain": "camera",
+  "classification": "hardware_bound",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [
+      "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/Android.bp",
+      "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/AifVirtualCamera.cpp",
+      "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/AifFramePattern.cpp"
+    ],
+    "note": "A dynamic virtual BACK/FRONT Camera AIDL provider is staged. Android build, provider bind and frame evidence remain NotRun."
+  },
+  "backend": {
+    "allowed": ["virtual", "passthrough"],
+    "selected": "virtual",
+    "status": "Confirmed"
+  },
+  "assurance": "source_contract_only",
+  "android_contract": {
+    "hal_binding_prefix": "android.hardware.camera.provider",
+    "package_features": [
+      "android.hardware.camera",
+      "android.hardware.camera.any",
+      "android.hardware.camera.front"
+    ],
+    "logical_cameras": [
+      {
+        "camera_id": "0",
+        "facing": "BACK"
+      },
+      {
+        "camera_id": "1",
+        "facing": "FRONT"
+      }
+    ],
+    "not_declared_until_functional": [
+      "android.hardware.camera.flash",
+      "android.hardware.camera.autofocus",
+      "android.hardware.camera.capability.raw",
+      "android.hardware.camera.capability.manual_sensor",
+      "android.hardware.camera.capability.manual_post_processing",
+      "android.hardware.camera.level.full"
+    ]
+  },
+  "domain_contract": {
+    "frame_model": {
+      "allowed_formats": ["PPM", "PNG", "JPEG"],
+      "minimum_frames_per_facing": 3,
+      "minimum_unique_frames_per_facing": 2,
+      "monotonic_timestamp_required": true,
+      "non_empty_decodable_frame_required": true,
+      "provider_stream_source_required": true
+    },
+    "required_operations": ["open", "configure", "stream", "still_capture", "close"],
+    "characteristics_must_match_features": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G10",
+    "probes": [
+      "camera_provider_bound",
+      "front_and_back_ids_visible",
+      "open_configure_stream_capture_close",
+      "decodable_dynamic_frames",
+      "monotonic_frame_timestamps",
+      "restart_and_snapshot_stability"
+    ]
+  },
+  "limitations": [
+    "Passing with a controlled virtual source proves functional_reference only.",
+    "The MVP does not claim OEM ISP, lens calibration, RAW, flash or hardware FULL level.",
+    "A static empty frame cannot satisfy the contract."
+  ]
+}

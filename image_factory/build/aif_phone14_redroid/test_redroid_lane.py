@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -38,13 +39,27 @@ clang_module = load("aif_prepare_clang_checkout", "prepare_clang_checkout.py")
 descriptor_module = load("aif_validate_oci_descriptor", "validate_oci_descriptor.py")
 lfs_module = load("aif_materialize_lfs_prebuilt", "materialize_lfs_prebuilt.py")
 
+compiler_spec = importlib.util.spec_from_file_location(
+    "aif_compile_instance",
+    PROJECT / "image_factory/build/aif_phone14/compile_instance.py",
+)
+compiler_module = importlib.util.module_from_spec(compiler_spec)
+assert compiler_spec.loader is not None
+compiler_spec.loader.exec_module(compiler_module)
+
 
 class ContractTests(unittest.TestCase):
     def test_contract_is_validation_only_and_fully_pinned(self):
-        contract = json.loads((ROOT / "build_contract.json").read_text())
+        contract_path = ROOT / "build_contract.json"
+        contract = json.loads(contract_path.read_text())
+        self.assertEqual(
+            hashlib.sha256(contract_path.read_bytes()).hexdigest(),
+            compiler_module.REDROID_CONTRACT_SHA256,
+        )
         self.assertEqual(contract["source"]["revision"], "android-14.0.0_r45")
         self.assertEqual(len(contract["source"]["manifest_commit"]), 40)
         self.assertEqual(contract["target"]["variant"], "userdebug")
+        self.assertEqual(contract["target"]["profile_id"], "aif_phone14")
         self.assertFalse(contract["runtime"]["kvm_required"])
         self.assertEqual(
             {
@@ -83,7 +98,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("aif_modem_identity_file", text)
         self.assertIn("libcuttlefish-rild", text)
 
-    def test_sensor_provider_is_real_and_camera_claims_fail_closed(self):
+    def test_sensor_and_camera_providers_are_dynamic_and_feature_bounded(self):
         source = ROOT / "device_tree/device/aif/aif_phone14_redroid"
         product = (source / "aif_phone14_redroid.mk").read_text()
         sensor_sources = "\n".join(
@@ -100,8 +115,32 @@ class ContractTests(unittest.TestCase):
         self.assertIn("elapsedRealtimeNano", sensor_sources)
         self.assertIn("AidlMessageQueue", sensor_sources)
         self.assertIn("META_DATA_FLUSH_COMPLETE", sensor_sources)
-        self.assertIn('unavailable-feature name="android.hardware.camera"', unavailable)
+        camera_sources = "\n".join(
+            path.read_text(encoding="utf-8", errors="replace")
+            for path in (source / "providers/camera").rglob("*")
+            if path.is_file()
+        )
+        self.assertIn("android.hardware.camera.provider.aif", product)
+        self.assertIn("fillYuv420", camera_sources)
+        self.assertIn("nextMonotonicTimestamp", camera_sources)
+        self.assertNotIn('unavailable-feature name="android.hardware.camera"', unavailable)
+        self.assertIn(
+            'unavailable-feature name="android.hardware.camera.flash"', unavailable
+        )
         self.assertNotIn("camera-provider-placeholder", sensor_sources)
+
+    def test_camera_provider_has_an_enforcing_selinux_domain_mapping(self):
+        source = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+        board_config = (source / "BoardConfig.mk").read_text()
+        file_contexts = (source / "sepolicy/vendor/file_contexts").read_text()
+        self.assertIn("BOARD_VENDOR_SEPOLICY_DIRS", board_config)
+        self.assertIn("device/aif/aif_phone14_redroid/sepolicy/vendor", board_config)
+        self.assertEqual(
+            file_contexts.strip(),
+            "/vendor/bin/hw/android\\.hardware\\.camera\\.provider\\.aif "
+            "u:object_r:hal_camera_default_exec:s0",
+        )
+        self.assertNotIn("permissive", file_contexts)
 
     def test_modem_transport_binds_loopback_only(self):
         source = (
@@ -135,6 +174,11 @@ class ContractTests(unittest.TestCase):
             init_rc.index("start aif-modem-simulator"),
         )
         self.assertIn("oneshot", init_rc)
+        modem_service = init_rc.split(
+            "service aif-modem-simulator", 1
+        )[1]
+        self.assertNotIn("\n    oneshot", modem_service)
+        self.assertIn("\n    restart_period 30", modem_service)
 
         device_config = (product / "aif_modem_device_config.cpp").read_text()
         modem_main = (product / "aif_modem_simulator_main.cpp").read_text()
@@ -150,6 +194,131 @@ class ContractTests(unittest.TestCase):
         makefile = (product / "aif_phone14_redroid.mk").read_text()
         self.assertIn('name: "aif-carrier-setup"', blueprint)
         self.assertIn("aif-carrier-setup", makefile)
+
+    def test_restricted_re_droid_instance_input_is_reproducible(self):
+        profile = PROJECT / "image_factory/profiles/aif_phone14_redroid_validation.json"
+        recipe = PROJECT / "image_factory/profiles/aif_phone14_identity_recipe.json"
+        contract = ROOT / "build_contract.json"
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            first = base / "first.json"
+            second = base / "second.json"
+            descriptor_path = base / "remote_manifest_descriptor.json"
+            receipt_path = base / "registry_receipt.json"
+            contract_value = json.loads(contract.read_text())
+            repository = contract_value["outputs"]["oci_repository"]
+            digest = "sha256:" + "1" * 64
+            descriptor_path.write_text(
+                json.dumps(
+                    {
+                        "Descriptor": {
+                            "digest": digest,
+                            "platform": {"os": "linux", "architecture": "arm64"},
+                        }
+                    }
+                )
+            )
+            receipt_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "aif.redroid-registry-receipt/v2",
+                        "repository": repository,
+                        "canonical_identity": f"{repository}@{digest}",
+                        "digest": digest,
+                        "build_scope": "smoke",
+                        "factory_release_id": contract_value["factory_release_id"],
+                        "pipeline_commit": "1" * 40,
+                        "source_seal_sha256": "2" * 64,
+                        "build_contract_sha256": hashlib.sha256(
+                            contract.read_bytes()
+                        ).hexdigest(),
+                        "remote_manifest_descriptor_sha256": hashlib.sha256(
+                            descriptor_path.read_bytes()
+                        ).hexdigest(),
+                        "platform": {"os": "linux", "architecture": "arm64"},
+                        "promotion_complete": False,
+                        "build": {"result": "Passed", "status": "Confirmed"},
+                        "runtime": {"result": "NotRun", "status": "Unknown"},
+                    }
+                )
+            )
+            def registry_verifier(identity, labels):
+                self.assertEqual(identity, f"{repository}@{digest}")
+                self.assertEqual(labels["com.imagefactory.source-seal"], "2" * 64)
+                return {
+                    "schema_version": "aif.registry-live-readback/v1",
+                    "result": "Passed",
+                    "status": "Confirmed",
+                    "canonical_identity": identity,
+                }
+
+            manifests = []
+            for output in (first, second):
+                with mock.patch.object(
+                    compiler_module,
+                    "verify_registry_artifact",
+                    side_effect=registry_verifier,
+                ):
+                    manifest = compiler_module.compile_instance(
+                        profile,
+                        recipe,
+                        contract,
+                        "aif-r46-runtime-001",
+                        0,
+                        receipt_path,
+                        descriptor_path,
+                    )
+                output.write_text(json.dumps(manifest, sort_keys=True))
+                manifests.append(manifest)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            deployment = json.loads(first.read_text())
+            identity = deployment["instance"]["identity"]
+            runtime = deployment["runtime"]
+            self.assertEqual(runtime["kind"], "redroid_container")
+            binding = deployment["build_contract"]["artifact_binding"]
+            self.assertEqual(binding["result"], "Passed")
+            self.assertEqual(binding["status"], "Confirmed")
+            self.assertRegex(
+                binding["canonical_identity"],
+                r"@sha256:[0-9a-f]{64}$",
+            )
+            self.assertEqual(
+                binding["live_registry_readback"]["status"], "Confirmed"
+            )
+            self.assertEqual(
+                deployment["profile"]["runtime_role"],
+                "lifecycle_and_provider_validation_only",
+            )
+            self.assertFalse(deployment["profile"]["canonical_artifact_inherited"])
+            self.assertEqual(
+                deployment["profile"]["reference_scope"],
+                "summary_only_no_captures",
+            )
+            self.assertIn(
+                "capability.telephony",
+                deployment["profile"]["dependency_sha256"],
+            )
+            self.assertIn(
+                f"androidboot.serialno={identity['serial']}",
+                runtime["launch"]["boot_arguments"],
+            )
+            self.assertEqual(
+                runtime["identity_handoff"]["wifi_mac"]["runtime_status"],
+                "Unknown",
+            )
+            self.assertEqual(
+                deployment["validation"]["runtime_eligible_gates"],
+                json.loads(contract.read_text())["gates"]["eligible"],
+            )
+            self.assertEqual(manifests[0], manifests[1])
+
+    def test_re_droid_artifact_binding_requires_live_registry_readback(self):
+        compiler = (
+            PROJECT / "image_factory/build/aif_phone14/compile_instance.py"
+        ).read_text()
+        self.assertIn("verify_registry_artifact(identity, expected_labels)", compiler)
+        self.assertIn("source_seal_sha256", compiler)
+        self.assertIn("com.imagefactory.build-contract-sha256", compiler)
 
     def test_upstream_modem_sign_compare_is_not_promoted_to_error(self):
         blueprint = (
@@ -174,15 +343,21 @@ class ContractTests(unittest.TestCase):
         self.assertIn("android-14.0.0_r45", workflow)
         self.assertIn("CONFIRMED-AIF-PHONE14-REDROID-R45", workflow)
         self.assertIn("aif-phone14-redroid-a14-r45", workflow)
-        self.assertIn("test_identity_integrity", workflow)
+        self.assertIn("-s image_factory/build/aif_phone14", workflow)
         self.assertIn("package_rootfs.py", workflow)
         self.assertIn('--rootfs "${work}/rootfs"', workflow)
         self.assertIn('test "$(id -u)" -eq 0', workflow)
         self.assertIn('"runtime": {"result": "NotRun", "status": "Unknown"}', workflow)
         self.assertIn(
-            "m -j24 aif-carrier-setup aif-modem-simulator aif-sensors-service libcuttlefish-rild",
+            "m -j24 aif-carrier-setup aif-modem-simulator aif-sensors-service \\",
             workflow,
         )
+        self.assertIn(
+            "android.hardware.camera.provider.aif libcuttlefish-rild \\", workflow
+        )
+        self.assertIn("vendor_sepolicy.cil vendor_file_contexts", workflow)
+        self.assertIn("hal_camera_default_exec:s0", workflow)
+        self.assertIn("selinux_component_outputs.sha256", workflow)
         self.assertIn("m -j24 systemimage vendorimage", workflow)
         self.assertIn("AIF_BUILD_SCOPE must be component or smoke", workflow)
         self.assertIn("/aif/locks/aif-phone14-redroid-r45", workflow)
@@ -204,6 +379,10 @@ class ContractTests(unittest.TestCase):
             "e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234",
             workflow,
         )
+        self.assertIn(
+            "6bfbedfe6744b6608afb9828b42112fd54c4aaef2ac771a24052fe451385dc02",
+            workflow,
+        )
         self.assertIn("aif.redroid-legacy-out-adoption/v1", workflow)
         self.assertNotIn("m -j24 droid", workflow)
         self.assertNotIn("AIF_PROMOTION_AUTHORIZATION", workflow)
@@ -214,6 +393,12 @@ class ContractTests(unittest.TestCase):
         self.assertIn("network_service.cpp", workflow)
         self.assertIn("reference-ril/reference-ril.c", workflow)
         self.assertIn("com.imagefactory.g12-runtime-result=NotRun", workflow)
+        self.assertIn("com.imagefactory.g10-runtime-result=NotRun", workflow)
+        self.assertIn("com.imagefactory.build-contract-sha256", workflow)
+        self.assertIn("aif.redroid-registry-receipt/v2", workflow)
+        self.assertIn("remote_manifest_descriptor_sha256", workflow)
+        self.assertIn("image_factory/profiles", workflow)
+        self.assertIn("image_factory/capability", workflow)
         self.assertIn("SOURCE_SEAL.json", workflow)
         self.assertIn("com.imagefactory.source-seal", workflow)
         self.assertIn("prepare_cached_source.py", workflow)
@@ -864,9 +1049,12 @@ class OutputAuditTests(unittest.TestCase):
             "root/vendor/bin/hw/libcuttlefish-rild",
             "root/vendor/bin/hw/aif-modem-simulator",
             "root/vendor/bin/hw/android.hardware.sensors-service",
+            "root/vendor/bin/hw/android.hardware.camera.provider.aif",
             "root/vendor/etc/init/aif_modem_simulator.rc",
             "root/vendor/etc/init/aif-sensors-service.rc",
             "root/vendor/etc/vintf/manifest/aif-sensors-service.xml",
+            "root/vendor/etc/vintf/manifest/android.hardware.camera.provider.aif.xml",
+            "root/vendor/etc/permissions/aif-camera-feature-permission.xml",
             "root/vendor/etc/permissions/aif-unavailable-features.xml",
         ):
             path = product / relative
@@ -883,6 +1071,8 @@ class OutputAuditTests(unittest.TestCase):
             self.assertEqual(report["overall"]["result"], "Passed")
             self.assertEqual(report["runtime"]["result"], "NotRun")
             self.assertEqual(report["g11"]["runtime_result"], "NotRun")
+            self.assertEqual(report["g10"]["runtime_result"], "NotRun")
+            self.assertFalse(report["g10"]["hardware_backed_claimed"])
             self.assertEqual(
                 report["rootfs"]["kind"],
                 "composite_system_vendor_ext4_extraction",

@@ -25,7 +25,14 @@
   },
   "target": {
     "product": "aif_phone14_redroid",
+    "profile_id": "aif_phone14",
+    "validation_profile": {
+      "path": "image_factory/profiles/aif_phone14_redroid_validation.json",
+      "sha256": "e01a40a490cbe7dd63dfabbc67b7b1890c9b78768100969face82e0f1e495557",
+      "canonical_profile_sha256": "f327e0faa8defc71f218589fec2f75bbde8734ff363ccdd87c5b548948c4bef9"
+    },
     "variant": "userdebug",
+    "expected_build_tags": "test-keys",
     "guest_architecture": "arm64",
     "android_release": "14",
     "api_level": 34
@@ -40,7 +47,8 @@
   },
   "staging": {
     "accepted_previous_tree_sha256": [
-      "e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234"
+      "e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234",
+      "6bfbedfe6744b6608afb9828b42112fd54c4aaef2ac771a24052fe451385dc02"
     ],
     "replacement_policy": "Only a byte-exact Factory tree from a listed prior build may be replaced. Unknown or user-modified trees fail closed."
   },
@@ -122,6 +130,25 @@
         "hardware_renderer",
         "observed_refresh_rate_hz"
       ]
+    },
+    "camera": {
+      "gate_id": "G10",
+      "provider": "android.hardware.camera.provider.aif/internal/0",
+      "backend": "dynamic_cpu_virtual_scene",
+      "camera_ids": ["0", "1"],
+      "facings": ["BACK", "FRONT"],
+      "hardware_backed": false,
+      "runtime_evidence_required": [
+        "immutable_artifact_identity",
+        "provider_bound",
+        "front_and_back_ids_visible",
+        "changing_yuv_frames",
+        "decodable_jpeg_frames",
+        "monotonic_timestamps",
+        "provider_restart_recovery"
+      ],
+      "runtime_result": "NotRun",
+      "runtime_status": "Unknown"
     }
   },
   "integrity": {
@@ -160,13 +187,13 @@
     "mutable_tag_is_identity": false
   },
   "build_scopes": {
-    "component": "Compile and link Radio binaries only; no bootable artifact is produced.",
+    "component": "Compile and link Radio, Sensor and Camera provider binaries only; no bootable artifact is produced.",
     "smoke": "Build system.img and vendor.img, package a bootable provider-smoke OCI, and stop before droid promotion."
   },
   "promotion_policy": "No automatic promotion exists in this lane. A future promotion must bind the exact tested smoke OCI digest, pipeline commit, source seal and runtime receipt.",
   "gates": {
-    "eligible": ["G8_provider_bind", "G9_sensor_provider", "G11_single_modem_surface", "G12_host_gpu_60hz_runtime", "M5_lifecycle"],
-    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G10_camera_provider", "G11_full_dual_slot", "G14_environment_provider", "M6_exact_metadata_restore"],
+    "eligible": ["G8_provider_bind", "G9_sensor_provider", "G10_camera_provider", "G11_single_modem_surface", "G12_host_gpu_60hz_runtime", "M5_lifecycle"],
+    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G11_full_dual_slot", "G14_environment_provider", "M6_exact_metadata_restore"],
     "runtime_result": "NotRun",
     "runtime_status": "Unknown"
   },

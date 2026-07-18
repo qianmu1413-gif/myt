@@ -19,10 +19,13 @@ PRODUCT_PACKAGES += \
     aif-carrier-setup \
     aif-modem-simulator \
     aif-sensors-service \
+    android.hardware.camera.provider.aif \
+    aif-camera-feature-permission \
     numeric_operator
 
-# The AIF service replaces the upstream fixed-value example. Camera remains
-# unavailable until a dynamic host or virtual frame backend is present.
+# Replace the upstream fixed-value sensor example and bind the AIF virtual
+# camera provider. The camera advertises only the BACK/FRONT capabilities that
+# its dynamic frame backend implements.
 PRODUCT_PACKAGES -= \
     com.android.hardware.sensors
 

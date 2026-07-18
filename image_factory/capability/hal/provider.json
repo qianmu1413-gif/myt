@@ -1,0 +1,68 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "hal.android14.common.v1",
+  "domain": "hal",
+  "classification": "android_common",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "The contract and validator exist; no new Android HAL binary is claimed."
+  },
+  "backend": {
+    "allowed": ["cuttlefish_vm", "redroid_userspace"],
+    "selected": null,
+    "status": "Unknown"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "required_bindings": [
+      {
+        "binding_id": "sensor_provider",
+        "match_any_prefix": ["android.hardware.sensors"]
+      },
+      {
+        "binding_id": "camera_provider",
+        "match_any_prefix": ["android.hardware.camera.provider"]
+      },
+      {
+        "binding_id": "audio_provider",
+        "match_any_prefix": ["android.hardware.audio@7.0::IDevicesFactory/default", "android.hardware.audio.core"]
+      }
+    ],
+    "forbidden_vendor_prefixes": [
+      "vendor.mediatek.",
+      "vendor.xiaomi.",
+      "vendor.samsung.",
+      "vendor.qti."
+    ],
+    "generic_profile_vendor_namespace_allowed": false,
+    "feature_provider_bidirectional_match": true
+  },
+  "domain_contract": {
+    "vintf_compatibility_required": true,
+    "framework_bind_required": true,
+    "empty_service_forbidden": true,
+    "raw_hal_count_is_not_a_gate": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G8",
+    "probes": [
+      "required_hal_bindings_present",
+      "forbidden_vendor_namespace_absent",
+      "vintf_compatibility",
+      "framework_provider_bind",
+      "provider_restart_and_snapshot_stability"
+    ]
+  },
+  "limitations": [
+    "This common contract does not copy OEM HAL namespaces.",
+    "A visible service identifier is not functional proof."
+  ]
+}

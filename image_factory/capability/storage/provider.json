@@ -1,0 +1,59 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "storage.aif_phone14.block_image.v1",
+  "domain": "storage",
+  "classification": "android_common",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "The partition and exact-restore contracts exist; no canonical VM restore evidence exists."
+  },
+  "backend": {
+    "allowed": ["block_image"],
+    "selected": "block_image",
+    "status": "Confirmed"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "dynamic_partitions": true,
+    "protected_content_readonly": true,
+    "userdata_and_metadata_independent": true,
+    "file_based_encryption_required": true
+  },
+  "domain_contract": {
+    "m5_cross_instance_normalized_state_required": true,
+    "m6_exact_restore_fields": [
+      "content_sha256",
+      "uid",
+      "gid",
+      "mode",
+      "xattr",
+      "selinux_context",
+      "package_manager_state",
+      "settings_provider_state"
+    ],
+    "allowed_differences": ["cache", "runtime_logs", "timestamps"],
+    "unobservable_metadata_is_failure": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": false,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "M5/M6",
+    "probes": [
+      "cross_instance_normalized_state_digest",
+      "quiesced_snapshot_export",
+      "two_independent_restores",
+      "metadata_and_framework_exact_comparison",
+      "post_restore_boot_and_package_health"
+    ]
+  },
+  "limitations": [
+    "File presence alone cannot satisfy exact restore.",
+    "Real account or business userdata is forbidden from validation."
+  ]
+}

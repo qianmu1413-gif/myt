@@ -1,0 +1,59 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "security.aif_phone14.ctf_root.v1",
+  "domain": "security",
+  "classification": "hardware_bound",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "A project-owned CTF root is the selected trust domain; no key material or runtime evidence is stored in this repository."
+  },
+  "backend": {
+    "allowed": ["trusty_secure_env", "software"],
+    "selected": "trusty_secure_env",
+    "status": "Probable"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "keymint_required": true,
+    "gatekeeper_required": true,
+    "strongbox_claimed": false,
+    "google_or_oem_root_claimed": false,
+    "private_keys_in_repository_forbidden": true
+  },
+  "domain_contract": {
+    "root_class": "ctf_owned",
+    "key_generation_and_use_required": true,
+    "user_auth_bound_key_required": true,
+    "rollback_resistant_claim_requires_backend_evidence": true,
+    "factory_reset_invalidates_userdata_keys": true,
+    "positive_and_negative_attestation_verification_required": true,
+    "attestation_ids_must_match_aif_profile_and_telephony": true,
+    "upstream_fixed_test_attestation_ids_forbidden": true,
+    "property_only_attestation_id_substitution_forbidden": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G15",
+    "probes": [
+      "keymint_and_gatekeeper_bind",
+      "key_generation_sign_verify",
+      "user_auth_bound_key",
+      "ctf_root_positive_and_wrong_root_negative",
+      "attestation_ids_match_aif_profile_and_telephony",
+      "factory_reset_key_invalidation",
+      "restart_and_snapshot_key_lifecycle"
+    ]
+  },
+  "limitations": [
+    "The project CTF root is not Google, OEM, carrier or Play Integrity certification.",
+    "Cuttlefish reference KeyMint fixed test IMEIs cannot be promoted; protected per-instance provisioning is required.",
+    "Software fallback must be reported as degraded and cannot satisfy hardware-backed claims."
+  ]
+}

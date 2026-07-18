@@ -59,9 +59,12 @@ def audit(
         "vendor/bin/hw/libcuttlefish-rild",
         "vendor/bin/hw/aif-modem-simulator",
         "vendor/bin/hw/android.hardware.sensors-service",
+        "vendor/bin/hw/android.hardware.camera.provider.aif",
         "vendor/etc/init/aif_modem_simulator.rc",
         "vendor/etc/init/aif-sensors-service.rc",
         "vendor/etc/vintf/manifest/aif-sensors-service.xml",
+        "vendor/etc/vintf/manifest/android.hardware.camera.provider.aif.xml",
+        "vendor/etc/permissions/aif-camera-feature-permission.xml",
         "vendor/etc/permissions/aif-unavailable-features.xml",
     ]
     missing_rootfs = sorted(
@@ -131,6 +134,13 @@ def audit(
             "runtime_result": "NotRun",
             "runtime_status": "Unknown",
         },
+        "g10": {
+            "build_shape_result": "Passed" if not missing_rootfs else "Failed",
+            "build_shape_status": "Confirmed",
+            "runtime_result": "NotRun",
+            "runtime_status": "Unknown",
+            "hardware_backed_claimed": False,
+        },
         "g11": {
             "build_shape_result": "Passed" if not missing_rootfs else "Failed",
             "build_shape_status": "Confirmed",
@@ -151,7 +161,7 @@ def audit(
         "runtime": {"result": "NotRun", "status": "Unknown"},
         "assertion_boundary": (
             "This audit proves build output shape only. It does not prove OCI boot, "
-            "Radio binding, cellular transport, G9 events, G11 runtime, G12 runtime or Xiaohongshu "
+            "Radio binding, cellular transport, G9 events, G10 frames, G11 runtime, G12 runtime or Xiaohongshu "
             "SMS acceptance. G7 is NotApplicable to this ReDroid artifact and cannot be inherited."
         ),
     }

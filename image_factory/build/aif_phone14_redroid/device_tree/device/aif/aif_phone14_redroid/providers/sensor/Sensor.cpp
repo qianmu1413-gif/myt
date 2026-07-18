@@ -256,9 +256,9 @@ MagneticFieldSensor::MagneticFieldSensor(int32_t sensorHandle, EventCallback* ca
 void MagneticFieldSensor::readEventPayload(EventPayload& payload, int64_t timestampNs) {
     const double seconds = SecondsFromBoot(timestampNs);
     EventPayload::Vec3 value = {
-            .x = 24.0f + 1.8f * std::sin(seconds * 0.37),
-            .y = -4.0f + 1.2f * std::cos(seconds * 0.29),
-            .z = 41.0f + 0.9f * std::sin(seconds * 0.23),
+            .x = static_cast<float>(24.0 + 1.8 * std::sin(seconds * 0.37)),
+            .y = static_cast<float>(-4.0 + 1.2 * std::cos(seconds * 0.29)),
+            .z = static_cast<float>(41.0 + 0.9 * std::sin(seconds * 0.23)),
             .status = SensorStatus::ACCURACY_HIGH,
     };
     payload.set<EventPayload::Tag::vec3>(value);

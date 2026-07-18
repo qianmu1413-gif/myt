@@ -1,0 +1,91 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "sensor.handheld_core.v1",
+  "domain": "sensor",
+  "classification": "hardware_bound",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [],
+    "note": "The data contract and event validator exist; the Android Sensor HAL provider is not yet implemented."
+  },
+  "backend": {
+    "allowed": ["virtual", "passthrough"],
+    "selected": null,
+    "status": "Unknown"
+  },
+  "assurance": "not_assessed",
+  "android_contract": {
+    "hal_binding_prefix": "android.hardware.sensors",
+    "package_features": [
+      "android.hardware.sensor.accelerometer",
+      "android.hardware.sensor.compass",
+      "android.hardware.sensor.light",
+      "android.hardware.sensor.proximity"
+    ],
+    "required_types": [
+      "android.sensor.accelerometer",
+      "android.sensor.magnetic_field",
+      "android.sensor.light",
+      "android.sensor.proximity"
+    ]
+  },
+  "domain_contract": {
+    "capabilities": [
+      {
+        "type": "android.sensor.accelerometer",
+        "unit": "m/s^2",
+        "value_count": 3,
+        "source_role": "raw"
+      },
+      {
+        "type": "android.sensor.magnetic_field",
+        "unit": "uT",
+        "value_count": 3,
+        "source_role": "raw"
+      },
+      {
+        "type": "android.sensor.light",
+        "unit": "lux",
+        "value_count": 1,
+        "source_role": "raw"
+      },
+      {
+        "type": "android.sensor.proximity",
+        "unit": "cm",
+        "value_count": 1,
+        "source_role": "raw"
+      }
+    ],
+    "event_model": {
+      "timestamp": "monotonic_nanoseconds",
+      "minimum_samples_per_type": 3,
+      "require_value_change": true,
+      "batch_and_flush_required": true,
+      "single_source_clock_required": true
+    },
+    "derived_sensor_policy": "Derived sensors must share the same source graph and are not required in v1."
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G9",
+    "probes": [
+      "sensor_hal_bound",
+      "required_types_and_handles_visible",
+      "monotonic_dynamic_events",
+      "metadata_value_shape",
+      "batch_flush_activation",
+      "restart_and_snapshot_stability"
+    ]
+  },
+  "limitations": [
+    "No gyroscope, pressure, hinge, step or OEM sensor is required by this MVP.",
+    "Static values and unrelated random streams are rejected.",
+    "Real-device calibration data must not be copied."
+  ]
+}

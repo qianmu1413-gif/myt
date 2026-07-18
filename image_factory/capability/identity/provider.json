@@ -1,0 +1,119 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "identity.factory_generated_ctf.v1",
+  "domain": "identity",
+  "classification": "android_common",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [
+      {
+        "path": "profiles/generate_ctf_identity.py",
+        "role": "deterministic aif.telephony-identity/v1 manifest generator",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "profiles/test_generate_ctf_identity.py",
+        "role": "identity format, lifecycle and claim-boundary tests",
+        "result": "Passed",
+        "status": "Confirmed"
+      }
+    ],
+    "note": "Manifest generation is implemented; Radio HAL, subscription creation and Framework exposure have not been run."
+  },
+  "backend": {
+    "allowed": [
+      "virtual"
+    ],
+    "selected": "virtual",
+    "status": "Confirmed"
+  },
+  "assurance": "declaration_only",
+  "android_contract": {
+    "manifest_schema": "aif.telephony-identity/v1",
+    "source_class": "factory_generated_ctf",
+    "framework_path": "Radio HAL -> Phone -> IPhoneSubInfo/TelephonyManager",
+    "permission_semantics_required": true,
+    "property_fallback_allowed": false,
+    "oem_id_attestation_claimed": false
+  },
+  "domain_contract": {
+    "imei_slots": 2,
+    "imei_format": "IMEI-15",
+    "luhn_required": true,
+    "imei_luhn_required": true,
+    "imsi_format": "15-digit MCC+MNC subscriber identity",
+    "iccid_format": "ICCID-20",
+    "iccid_luhn_required": true,
+    "msisdn_formats": [
+      "+86 E.164",
+      "11-digit national"
+    ],
+    "msisdn_usage": "internal_device_surface_only",
+    "mac_policy": "locally_administered_unicast",
+    "stable_across_reboot_and_restore": true,
+    "rotation_requires_generation_increment": true,
+    "physical_identity_clone_forbidden": true,
+    "raw_value_in_shared_evidence_forbidden": true,
+    "factory_collision_index_required_before_promotion": true,
+    "claims": {
+      "physical_device_identity": false,
+      "gsma_allocation": false,
+      "carrier_assignment": false,
+      "radio_registration": false,
+      "oem_identity": false,
+      "oem_attestation": false
+    }
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G11",
+    "probes": [
+      "deterministic_recipe_profile_instance_generation",
+      "dual_distinct_valid_imei_and_luhn",
+      "operator_consistent_imsi_iccid_msisdn",
+      "valid_iccid_check_digit",
+      "internal_only_msisdn_policy",
+      "locally_administered_unicast_macs",
+      "no_physical_oem_or_carrier_claims",
+      "factory_manifest_matches_radio_hal",
+      "privileged_telephony_api_matches_manifest",
+      "permission_boundary",
+      "reboot_and_restore_stability",
+      "explicit_generation_rotation",
+      "property_only_fallback_absent"
+    ],
+    "generator_probes": [
+      "deterministic_recipe_profile_instance_generation",
+      "dual_distinct_valid_imei_and_luhn",
+      "operator_consistent_imsi_iccid_msisdn",
+      "valid_iccid_check_digit",
+      "internal_only_msisdn_policy",
+      "locally_administered_unicast_macs",
+      "no_physical_oem_or_carrier_claims"
+    ],
+    "runtime_probes": [
+      "factory_manifest_matches_radio_hal",
+      "privileged_telephony_api_matches_manifest",
+      "permission_boundary",
+      "reboot_and_restore_stability",
+      "explicit_generation_rotation",
+      "property_only_fallback_absent"
+    ],
+    "runtime_result": "NotRun",
+    "runtime_status": "Unknown"
+  },
+  "limitations": [
+    "Generated values are CTF manifest data, not physical-modem identities.",
+    "The CN operator fields are a format-consistent template and do not establish carrier assignment, service or registration.",
+    "Generated +86 MSISDN values may overlap real allocations and must never be dialed, messaged or submitted to external services.",
+    "The finite IMEI and MSISDN spaces require a factory collision index before multi-instance promotion.",
+    "Generator success alone does not prove Radio HAL, SubscriptionManager or Android Framework exposure."
+  ]
+}

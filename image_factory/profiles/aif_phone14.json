@@ -1,0 +1,126 @@
+{
+  "schema_version": "aif.device-profile/v2",
+  "profile_id": "aif_phone14",
+  "profile_version": "0.1.0",
+  "product": {
+    "brand": "AIF",
+    "manufacturer": "AIF Project",
+    "model": "AIF Phone 14",
+    "product": "aif_phone14",
+    "device": "aif_phone14",
+    "android_release": "14",
+    "api_level": 34,
+    "architecture": "arm64",
+    "build_variant": "user",
+    "build_tags": "release-keys",
+    "gms": false
+  },
+  "source": {
+    "manifest_url": "https://android.googlesource.com/platform/manifest",
+    "revision": "android-platform-14.0.0_r28",
+    "manifest_commit": "a10f56156f409354ab0d77722017c9ff856227a5",
+    "base_product": "aosp_cf_arm64_only_phone"
+  },
+  "runtime": {
+    "canonical": "cuttlefish_vm",
+    "architecture": "arm64",
+    "kvm_required": true,
+    "independent_boot_chain": true,
+    "lifecycle_runtime": "cuttlefish_vm"
+  },
+  "display": {
+    "width": 1080,
+    "height": 2400,
+    "dpi": 420,
+    "refresh_rate_hz": 60,
+    "gpu_primary": "gfxstream_host_vulkan",
+    "gpu_fallback": "swiftshader_explicit_degraded"
+  },
+  "partition_model": {
+    "required_images": [
+      "boot.img",
+      "init_boot.img",
+      "vendor_boot.img",
+      "vbmeta.img",
+      "vbmeta_system.img",
+      "vbmeta_vendor_dlkm.img",
+      "super.img",
+      "system.img",
+      "system_ext.img",
+      "product.img",
+      "vendor.img",
+      "odm.img",
+      "vendor_dlkm.img",
+      "userdata.img"
+    ],
+    "immutable": [
+      "boot",
+      "init_boot",
+      "vendor_boot",
+      "system",
+      "system_ext",
+      "product",
+      "vendor",
+      "odm"
+    ],
+    "mutable": ["userdata", "metadata"],
+    "dynamic_partitions": true,
+    "avb_required": true
+  },
+  "identity_recipe": "aif_phone14_identity_recipe.json",
+  "capability_contracts": {
+    "integrity": "../capability/integrity/provider.json",
+    "hal": "../capability/hal/provider.json",
+    "sensor": "../capability/sensor/provider.json",
+    "camera": "../capability/camera/provider.json",
+    "identity": "../capability/identity/provider.json",
+    "app_identity": "../capability/app_identity/provider.json",
+    "telephony": "../capability/telephony/provider.json",
+    "graphics": "../capability/graphics/provider.json",
+    "audio": "../capability/audio/provider.json",
+    "gnss_network_power": "../capability/gnss_network_power/provider.json",
+    "storage": "../capability/storage/provider.json",
+    "security": "../capability/security/provider.json"
+  },
+  "validation_gates": [
+    "G7",
+    "G8",
+    "G9",
+    "G10",
+    "G11",
+    "G12",
+    "G13",
+    "G14",
+    "G15",
+    "M5",
+    "M6",
+    "X1",
+    "X2"
+  ],
+  "reference_devices": [
+    {
+      "dataset": "../real_device_dataset/redmi13r5g",
+      "role": "android14_primary"
+    },
+    {
+      "dataset": "../real_device_dataset/zflip4",
+      "role": "cross_vendor_control"
+    }
+  ],
+  "application_policy": {
+    "business_apps_bundled": false,
+    "xiaohongshu_bundled": false,
+    "business_userdata_allowed": false
+  },
+  "assertion": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "forbidden_claims": [
+      "physical phone equivalent before all gates pass",
+      "Xiaomi or Samsung OEM identity",
+      "Google or OEM hardware attestation",
+      "carrier registration from generated identity",
+      "Xiaohongshu compatibility before X1 and X2 evidence"
+    ]
+  }
+}

@@ -13,8 +13,8 @@ The purpose of this lane is narrower:
   Telephony rather than through properties;
 - rename the container backhaul once to `rmnet_data0` inside the image and
   refuse startup if the address/default-route contract is incomplete;
-- compile the four-sensor AIDL provider while explicitly withdrawing Camera
-  feature claims until a real frame backend exists;
+- compile the four-sensor AIDL provider and the FRONT/BACK Camera AIDL
+  provider backed by a changing CPU-generated virtual scene;
 - validate lifecycle and provider binding on the existing ARM64
   MagicCloud/ReDroid runtime without requiring KVM.
 
@@ -52,7 +52,7 @@ external SMS service.
 
 The CNB artifact is a diagnostics build (`userdebug`) and uses the official
 ReDroid development root staging tree. Build success cannot be reported as
-boot, G11, XHS SMS, G7 or production success. Runtime promotion requires a
+boot, G9 events, G10 frames, G11, XHS SMS, G7 or production success. Runtime promotion requires a
 digest-pinned artifact, fresh userdata, an explicitly empty slot and runtime
 capture from the standard Android Telephony APIs.
 
@@ -63,7 +63,8 @@ contract. Slot 1 absence and IMEI2 remain canonical Cuttlefish runtime checks.
 The build scope must be explicit:
 
 - `component` compiles and links `aif-carrier-setup`, `aif-modem-simulator`,
-  `aif-sensors-service` and `libcuttlefish-rild`, then stops without an OCI;
+  `aif-sensors-service`, `android.hardware.camera.provider.aif` and
+  `libcuttlefish-rild`, then stops without an OCI;
 - `smoke` continues through `systemimage vendorimage` and publishes the first
   bootable provider-smoke OCI for runtime tests;
 
@@ -144,4 +145,4 @@ fails closed if any source anchor drifts.
 Keep the Workspace WebIDE or SSH connection active while the build runs; CNB
 may reclaim an unattended Workspace. A successful Workspace build has the
 same validation boundary as the CI lane and does not prove runtime Sensor
-events, G11, G12, XHS SMS or G7.
+events, Camera frames, G11, G12, XHS SMS or G7.

@@ -1,0 +1,73 @@
+{
+  "schema_version": "aif.provider-contract/v1",
+  "provider_id": "app_identity.aif_scoped.v1",
+  "domain": "app_identity",
+  "classification": "android_common",
+  "requirement": "required",
+  "implementation": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "artifacts": [
+      {
+        "path": "profiles/generate_app_identity.py",
+        "role": "OAID/VAID/AAID scope and reset-state derivation",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "profiles/test_generate_app_identity.py",
+        "role": "application identity isolation and lifecycle tests",
+        "result": "Passed",
+        "status": "Confirmed"
+      }
+    ],
+    "note": "The state generator is implemented; the Android binder/provider surface is not built or runtime-validated."
+  },
+  "backend": {
+    "allowed": ["virtual"],
+    "selected": "virtual",
+    "status": "Confirmed"
+  },
+  "assurance": "declaration_only",
+  "android_contract": {
+    "provider_surface": "aif_app_identity_provider",
+    "android_id_owner": "android_framework_ssaid",
+    "gaid_requires_gms": true,
+    "synthetic_gaid_forbidden": true,
+    "msa_or_oem_certification_claimed": false
+  },
+  "domain_contract": {
+    "identifier_format": "32-lowercase-hex",
+    "oaid_scope": "device_provider_generation",
+    "vaid_scope": "device_provider_generation+android_user+signer",
+    "aaid_scope": "device_provider_generation+android_user+signer+package+app_generation",
+    "provider_reset_rotates": ["oaid", "vaid", "aaid"],
+    "app_reset_rotates": ["aaid"],
+    "android_user_change_rotates": ["vaid", "aaid"],
+    "permission_and_calling_package_checks_required": true,
+    "raw_value_in_shared_evidence_forbidden": true
+  },
+  "lifecycle": {
+    "cold_boot": true,
+    "provider_restart": true,
+    "snapshot_restore": true
+  },
+  "validation": {
+    "gate": "G11",
+    "probes": [
+      "provider_bind_and_permission_boundary",
+      "oaid_device_scope",
+      "vaid_signer_and_user_scope",
+      "aaid_package_and_app_reset_scope",
+      "provider_reset_rotation",
+      "framework_ssaid_ownership",
+      "synthetic_gaid_absent",
+      "restart_and_snapshot_stability"
+    ]
+  },
+  "limitations": [
+    "This is an AIF-owned CTF provider and does not claim MSA, OEM or Google certification.",
+    "Generator tests do not prove Android app visibility or permission enforcement.",
+    "AOSP builds without GMS do not expose a fabricated GAID."
+  ]
+}

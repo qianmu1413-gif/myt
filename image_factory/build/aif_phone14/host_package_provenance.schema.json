@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AIF Cuttlefish host-package same-build receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "result",
+    "status",
+    "source_kind",
+    "build_id",
+    "target_files_sha256",
+    "host_package_sha256",
+    "repo_manifest_sha256",
+    "architecture"
+  ],
+  "properties": {
+    "schema_version": {"const": "aif.host-package-provenance/v1"},
+    "result": {"const": "Passed"},
+    "status": {"const": "Confirmed"},
+    "source_kind": {"const": "same_source_build"},
+    "build_id": {"type": "string", "minLength": 1},
+    "target_files_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "host_package_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "repo_manifest_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "architecture": {"const": "arm64"}
+  }
+}
