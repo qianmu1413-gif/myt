@@ -189,6 +189,7 @@ class StrictPatchTests(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(project)], check=True)
             self.git(project, "config", "user.name", "AIF Test")
             self.git(project, "config", "user.email", "aif-test@invalid.example")
+            self.git(project, "config", "commit.gpgsign", "false")
             (project / "value.txt").write_text("before\n")
             self.git(project, "add", "value.txt")
             self.git(project, "commit", "-q", "-m", "base")
