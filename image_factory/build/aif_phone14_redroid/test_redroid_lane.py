@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parent
@@ -27,6 +28,7 @@ stage_module = load("aif_stage_redroid", "stage_product.py")
 patch_module = load("aif_patch_redroid", "patch_redroid_telephony.py")
 strict_module = load("aif_strict_redroid", "apply_strict_redroid_patches.py")
 audit_module = load("aif_audit_redroid", "audit_build_outputs.py")
+rootfs_module = load("aif_package_redroid", "package_rootfs.py")
 
 
 class ContractTests(unittest.TestCase):
@@ -53,13 +55,37 @@ class ContractTests(unittest.TestCase):
         self.assertIn("aif_modem_identity_file", text)
         self.assertIn("libcuttlefish-rild", text)
 
+    def test_modem_transport_binds_loopback_only(self):
+        source = (
+            ROOT
+            / "device_tree/device/aif/aif_phone14_redroid"
+            / "aif_modem_simulator_main.cpp"
+        ).read_text()
+        self.assertIn("INADDR_LOOPBACK", source)
+        self.assertNotIn("SocketLocalServer(port", source)
+
     def test_cnb_pipeline_keeps_build_and_runtime_assertions_separate(self):
         workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
         self.assertIn("android-14.0.0_r45", workflow)
         self.assertIn("CONFIRMED-AIF-PHONE14-REDROID-R45", workflow)
         self.assertIn("aif-phone14-redroid-a14-r45", workflow)
+        self.assertIn("package_rootfs.py", workflow)
+        self.assertIn('--rootfs "${work}/rootfs"', workflow)
+        self.assertIn('test "$(id -u)" -eq 0', workflow)
         self.assertIn('"runtime": {"result": "NotRun", "status": "Unknown"}', workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
+
+    def test_userdata_installer_is_fail_closed_and_preserves_radio_metadata(self):
+        installer = (
+            PROJECT / "image_factory/userdata/install_redroid_modem_inputs.sh"
+        )
+        subprocess.run(["bash", "-n", str(installer)], check=True)
+        text = installer.read_text()
+        self.assertIn('docker_bin" ps -a', text)
+        self.assertIn('test ! -e "$target"', text)
+        self.assertIn('chown 1001:1001 "$stage/$name"', text)
+        self.assertIn('chmod 0600 "$stage/$name"', text)
+        self.assertNotIn("docker volume create", text)
 
 
 class StageTests(unittest.TestCase):
@@ -168,6 +194,10 @@ class OutputAuditTests(unittest.TestCase):
             report = audit_module.audit(product, ROOT / "build_contract.json")
             self.assertEqual(report["overall"]["result"], "Passed")
             self.assertEqual(report["runtime"]["result"], "NotRun")
+            self.assertEqual(
+                report["rootfs"]["kind"],
+                "composite_system_vendor_ext4_extraction",
+            )
 
     def test_property_identity_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -178,6 +208,35 @@ class OutputAuditTests(unittest.TestCase):
             report = audit_module.audit(product, ROOT / "build_contract.json")
             self.assertEqual(report["overall"]["result"], "Failed")
             self.assertTrue(report["forbidden_identity_properties"])
+
+
+class RootfsPackagingTests(unittest.TestCase):
+    def test_packaging_refuses_non_root_metadata_extraction(self):
+        with mock.patch.object(rootfs_module.os, "geteuid", return_value=1000):
+            with self.assertRaisesRegex(PermissionError, "numeric ext4 ownership"):
+                rootfs_module.package(Path("product"), Path("work"), Path("rootfs.tar"))
+
+    def test_composition_replaces_vendor_mountpoint_with_extracted_partition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            system = base / "system"
+            vendor = base / "vendor-partition"
+            rootfs = base / "rootfs"
+            (system / "system/bin").mkdir(parents=True)
+            (system / "init").write_text("init\n")
+            (system / "system/bin/app_process64").write_text("app_process\n")
+            (system / "vendor").symlink_to("/system/vendor")
+            (vendor / "bin/hw").mkdir(parents=True)
+            (vendor / "bin/hw/libcuttlefish-rild").write_text("rild\n")
+            (vendor / "bin/hw/aif-modem-simulator").write_text("modem\n")
+
+            rootfs_module.compose_extracted_trees(system, vendor, rootfs)
+
+            self.assertFalse(system.exists())
+            self.assertFalse(vendor.exists())
+            self.assertTrue((rootfs / "system/bin/app_process64").is_file())
+            self.assertTrue((rootfs / "vendor/bin/hw/libcuttlefish-rild").is_file())
+            self.assertFalse((rootfs / "vendor").is_symlink())
 
 
 if __name__ == "__main__":

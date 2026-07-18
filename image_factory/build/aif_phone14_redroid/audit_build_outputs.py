@@ -25,10 +25,12 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def audit(product_out: Path, contract_path: Path) -> dict[str, object]:
+def audit(
+    product_out: Path, contract_path: Path, rootfs: Path | None = None
+) -> dict[str, object]:
     product_out = product_out.resolve()
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
-    root = product_out / "root"
+    root = (rootfs or product_out / "root").resolve()
     required_rootfs = [
         "init",
         "system/bin/app_process64",
@@ -76,7 +78,7 @@ def audit(product_out: Path, contract_path: Path) -> dict[str, object]:
         "target": contract["target"],
         "outputs": output_files,
         "rootfs": {
-            "kind": "official_redroid_development_root_staging_tree",
+            "kind": "composite_system_vendor_ext4_extraction",
             "required_paths": required_rootfs,
             "missing_paths": missing_rootfs,
             "production_metadata_restore_claimed": False,
@@ -102,9 +104,10 @@ def main() -> int:
     parser.add_argument(
         "--contract", type=Path, default=Path(__file__).with_name("build_contract.json")
     )
+    parser.add_argument("--rootfs", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = audit(args.product_out, args.contract)
+    report = audit(args.product_out, args.contract, args.rootfs)
     rendered = json.dumps(report, indent=2) + "\n"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as handle:

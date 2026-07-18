@@ -9,6 +9,7 @@ RUN apt-get update \
         build-essential \
         ca-certificates \
         curl \
+        e2fsprogs \
         file \
         flex \
         fontconfig \

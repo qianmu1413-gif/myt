@@ -23,6 +23,7 @@
             test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
             test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
             test "$(uname -m)" = "x86_64"
+            test "$(id -u)" -eq 0
             test "$(nproc)" -ge 24
             contract="image_factory/build/aif_phone14_redroid/build_contract.json"
             python3 -m json.tool "${contract}" >/dev/null
@@ -156,12 +157,18 @@
             set -eu
             evidence="/aif/evidence/${CNB_BUILD_ID}"
             release="/aif/release/${CNB_BUILD_ID}"
+            work="/aif/package/${CNB_BUILD_ID}"
             product_out="$(cat "${evidence}/product_out.txt")"
             mkdir -p "${release}"
+            python3 image_factory/build/aif_phone14_redroid/package_rootfs.py \
+              --product-out "${product_out}" \
+              --work-dir "${work}" \
+              --output "${release}/rootfs.tar" \
+              --report "${evidence}/rootfs_package.json"
             python3 image_factory/build/aif_phone14_redroid/audit_build_outputs.py \
               --product-out "${product_out}" \
+              --rootfs "${work}/rootfs" \
               --output "${evidence}/AIF_REDROID_BUILD_MANIFEST.json"
-            tar --xattrs --numeric-owner -C "${product_out}/root" -cf "${release}/rootfs.tar" .
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/libcuttlefish-rild'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/aif-modem-simulator'
             sha256sum "${release}/rootfs.tar" > "${evidence}/rootfs.sha256"

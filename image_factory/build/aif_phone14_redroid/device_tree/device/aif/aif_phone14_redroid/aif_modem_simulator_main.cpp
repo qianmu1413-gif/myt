@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -68,6 +69,31 @@ int ParsePort(int argc, char** argv) {
   return port;
 }
 
+cuttlefish::SharedFD CreateLoopbackServer(int port) {
+  auto server = cuttlefish::SharedFD::Socket(AF_INET, SOCK_STREAM, 0);
+  if (!server->IsOpen()) {
+    return server;
+  }
+
+  int reuse_address = 1;
+  if (server->SetSockOpt(SOL_SOCKET, SO_REUSEADDR, &reuse_address,
+                         sizeof(reuse_address)) < 0) {
+    return cuttlefish::SharedFD::ErrorFD(server->GetErrno());
+  }
+
+  sockaddr_in address {};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(port);
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (server->Bind(reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0) {
+    return cuttlefish::SharedFD::ErrorFD(server->GetErrno());
+  }
+  if (server->Listen(4) < 0) {
+    return cuttlefish::SharedFD::ErrorFD(server->GetErrno());
+  }
+  return server;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -80,7 +106,7 @@ int main(int argc, char** argv) {
   }
 
   const int port = ParsePort(argc, argv);
-  auto server = cuttlefish::SharedFD::SocketLocalServer(port, SOCK_STREAM);
+  auto server = CreateLoopbackServer(port);
   if (!server->IsOpen()) {
     LOG(ERROR) << "Unable to bind AIF modem loopback transport: "
                << server->StrError();

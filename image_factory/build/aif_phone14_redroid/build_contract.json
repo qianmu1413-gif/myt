@@ -58,7 +58,7 @@
   },
   "outputs": {
     "required_build_outputs": ["system.img", "vendor.img"],
-    "validation_rootfs": "official ReDroid root staging tree",
+    "validation_rootfs": "composite extracted from the built raw ext4 system.img and vendor.img",
     "oci_repository": "docker.cnb.cool/myt.vbb/xiaohongshu/aif-phone14-redroid-a14-r45",
     "canonical_identity": "repository@sha256:digest",
     "mutable_tag_is_identity": false
