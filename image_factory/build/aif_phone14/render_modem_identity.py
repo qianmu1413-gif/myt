@@ -50,6 +50,30 @@ def _msisdn_record(national: str) -> str:
     return alpha_identifier + footer
 
 
+def _set_mnc_length(simio_response: str | None, mnc_length: int) -> str:
+    if mnc_length not in (2, 3):
+        raise ValueError("SIM MNC length must be 2 or 3 digits")
+    if not isinstance(simio_response, str):
+        raise ValueError("EF_AD SIMIO response is missing")
+    parts = simio_response.split(",")
+    if len(parts) != 3 or parts[:2] != ["144", "0"]:
+        raise ValueError("EF_AD SIMIO response has an unexpected status")
+    payload = parts[2]
+    if len(payload) != 8 or any(character not in "0123456789abcdefABCDEF" for character in payload):
+        raise ValueError("EF_AD SIMIO payload must contain exactly four bytes")
+    return f"144,0,{payload[:-2]}{mnc_length:02X}"
+
+
+def _spn_record(spn: str) -> str:
+    try:
+        encoded = spn.encode("ascii")
+    except UnicodeEncodeError as exc:
+        raise ValueError("SIM SPN must use the bounded ASCII profile") from exc
+    if not encoded or len(encoded) > 16:
+        raise ValueError("SIM SPN must contain 1 to 16 bytes")
+    return "00" + encoded.hex().upper() + "FF" * (16 - len(encoded))
+
+
 def render(deployment: dict[str, Any], template: Path, output_dir: Path) -> dict[str, Any]:
     identity = validate_deployment_identity(deployment)
     imeis = identity["imeis"]
@@ -70,6 +94,36 @@ def render(deployment: dict[str, Any], template: Path, output_dir: Path) -> dict
 
     imsi_ef = _find_unique(root, ".//EF[@id='6F07']")
     _find_unique(imsi_ef, "./CIMI").text = imsi
+    mnc = identity["operator"]["mnc"]
+    ef_ad = _find_unique(root, ".//EF[@id='6FAD']")
+    ef_ad_read = _find_unique(ef_ad, "./SIMIO[@cmd='B0']")
+    ef_ad_read.text = _set_mnc_length(ef_ad_read.text, len(mnc))
+    spn = identity["operator"]["spn_short"]
+    usim = _find_unique(root, ".//ADF[@name='USIM']")
+    existing_spn = usim.findall("./EF[@id='6F46']")
+    if len(existing_spn) > 1:
+        raise ValueError("SIM template contains duplicate EF_SPN files")
+    if existing_spn:
+        spn_ef = existing_spn[0]
+        spn_read = _find_unique(spn_ef, "./SIMIO[@cmd='B0']")
+    else:
+        spn_ef = ET.SubElement(
+            usim,
+            "EF",
+            {"name": "EF_SPN", "id": "6F46", "structure": "transparent"},
+        )
+        spn_fcp = ET.SubElement(
+            spn_ef,
+            "SIMIO",
+            {"cmd": "C0", "p1": "0", "p2": "0", "p3": "F", "data": ""},
+        )
+        spn_fcp.text = "144,0,62178202412183026F468A01058B036F060180020011880118"
+        spn_read = ET.SubElement(
+            spn_ef,
+            "SIMIO",
+            {"cmd": "B0", "p1": "0", "p2": "0", "p3": "11", "data": ""},
+        )
+    spn_read.text = "144,0," + _spn_record(spn)
     msisdn_ef = _find_unique(root, ".//EF[@id='6F40']")
     msisdn_read = _find_unique(msisdn_ef, "./SIMIO[@cmd='B2']")
     msisdn_read.text = "144,0," + _msisdn_record(national)
@@ -91,6 +145,8 @@ def render(deployment: dict[str, Any], template: Path, output_dir: Path) -> dict
             "operator_alpha_long": identity["operator"]["spn"],
             "operator_alpha_short": identity["operator"]["spn_short"],
             "operator_alpha_localized_zh_cn": identity["operator"]["spn_localized_zh_cn"],
+            "mnc_length": len(mnc),
+            "sim_spn": spn,
             "default_apn": identity["operator"]["apn"],
         },
         "external_msisdn_use_allowed": False,

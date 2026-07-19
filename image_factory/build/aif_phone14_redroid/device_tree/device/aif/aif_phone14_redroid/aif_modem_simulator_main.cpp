@@ -29,7 +29,7 @@ constexpr gid_t kAndroidRadioGid = 1001;
 constexpr int kDefaultPort = 6520;
 constexpr char kCmccOperatorNumeric[] = "46000";
 constexpr char kCarrierInterface[] = "rmnet_data0";
-constexpr char kLegacyCarrierInterface[] = "eth0";
+constexpr char kManagementInterface[] = "eth0";
 
 // r45 NetworkService stores technologies as bit values. The restricted
 // userdata recipe must already use this exact LTE profile; mixed legacy state
@@ -92,8 +92,9 @@ bool ValidateCmccLteProfile() {
 }
 
 bool HasConvergedCarrierInterface() {
-  if (if_nametoindex(kCarrierInterface) == 0 ||
-      if_nametoindex(kLegacyCarrierInterface) != 0) {
+  const unsigned int management = if_nametoindex(kManagementInterface);
+  const unsigned int carrier = if_nametoindex(kCarrierInterface);
+  if (management == 0 || carrier == 0 || management == carrier) {
     return false;
   }
   return !cuttlefish::modem::DeviceConfig::ril_address_and_prefix().empty() &&

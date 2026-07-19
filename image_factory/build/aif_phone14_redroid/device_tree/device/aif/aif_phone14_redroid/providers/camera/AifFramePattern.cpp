@@ -30,6 +30,13 @@ uint8_t chromaAt(uint32_t x, uint32_t y, uint64_t frameSequence,
             ((x * 5u + y * 3u + frameSequence * salt + facingOffset) % 192u));
 }
 
+uint8_t colorAt(uint32_t x, uint32_t y, uint64_t frameSequence,
+                bool frontFacing, uint32_t salt) {
+    const uint32_t directionX = frontFacing ? x : (0xffffu - x);
+    return static_cast<uint8_t>(
+            (directionX * salt + y * (salt + 2u) + frameSequence * 11u) & 0xffu);
+}
+
 }  // namespace
 
 void fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
@@ -54,6 +61,24 @@ void fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
                     chromaAt(x, y, frameSequence, frontFacing, 3u);
             crRow[x * layout.chromaStep] =
                     chromaAt(x, y, frameSequence, frontFacing, 5u);
+        }
+    }
+}
+
+void fillRgba8888(uint32_t width, uint32_t height, uint64_t frameSequence,
+                  bool frontFacing, const Rgba8888Layout& layout) {
+    if (layout.data == nullptr || layout.rowStrideBytes < width * 4u) {
+        return;
+    }
+
+    for (uint32_t y = 0; y < height; ++y) {
+        uint8_t* row = layout.data + y * layout.rowStrideBytes;
+        for (uint32_t x = 0; x < width; ++x) {
+            uint8_t* pixel = row + x * 4u;
+            pixel[0] = colorAt(x, y, frameSequence, frontFacing, 3u);
+            pixel[1] = colorAt(x, y, frameSequence, frontFacing, 5u);
+            pixel[2] = colorAt(x, y, frameSequence, frontFacing, 7u);
+            pixel[3] = 0xffu;
         }
     }
 }
@@ -87,6 +112,27 @@ uint64_t sampledFrameSignature(uint32_t width, uint32_t height,
             hash *= kFnvPrime;
             hash ^= layout.cr[y * layout.cStride + x * layout.chromaStep];
             hash *= kFnvPrime;
+        }
+    }
+    return hash;
+}
+
+uint64_t sampledFrameSignature(uint32_t width, uint32_t height,
+                               const Rgba8888Layout& layout) {
+    constexpr uint64_t kFnvOffset = 1469598103934665603ULL;
+    constexpr uint64_t kFnvPrime = 1099511628211ULL;
+    uint64_t hash = kFnvOffset;
+
+    const uint32_t yStep = std::max(1u, height / 17u);
+    const uint32_t xStep = std::max(1u, width / 19u);
+    for (uint32_t y = 0; y < height; y += yStep) {
+        for (uint32_t x = 0; x < width; x += xStep) {
+            const uint8_t* pixel =
+                    layout.data + y * layout.rowStrideBytes + x * 4u;
+            for (uint32_t channel = 0; channel < 4u; ++channel) {
+                hash ^= pixel[channel];
+                hash *= kFnvPrime;
+            }
         }
     }
     return hash;

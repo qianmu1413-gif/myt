@@ -1,9 +1,13 @@
-# Per-instance modem state belongs to userdata and must exist before this
-# service starts. Missing or unsafe inputs make the executable fail closed.
-on post-fs-data
+# Prepare the dedicated data NIC before Connectivity scans interfaces. The
+# management NIC is never renamed, so a missing carrier backend cannot drop ADB.
+on early-init
+    exec_start aif-carrier-setup
+
+# Per-instance modem state belongs to userdata. Radio starts only when the
+# early carrier contract completed with a valid runtime-provided IPv4 DNS.
+on post-fs-data && property:vendor.aif.carrier.ready=1
     mkdir /data/vendor/aif 0770 radio radio
     mkdir /data/vendor/aif/modem 0770 radio radio
-    exec_start aif-carrier-setup
     start aif-modem-simulator
 
 service aif-carrier-setup /vendor/bin/aif-carrier-setup
@@ -18,7 +22,7 @@ service aif-modem-simulator /vendor/bin/hw/aif-modem-simulator --port 6520
     user radio
     group radio system inet net_raw net_admin
     disabled
-    restart_period 30
+    oneshot
     setenv AIF_MODEM_IDENTITY_FILE /data/vendor/aif/modem/aif_modem_identity.json
     setenv AIF_ICC_PROFILE_DIR /data/vendor/aif/modem
     setenv AIF_MODEM_NVRAM_FILE /data/vendor/aif/modem/modem_nvram.json

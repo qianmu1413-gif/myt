@@ -32,7 +32,13 @@ from patch_cuttlefish_modem import (
     patched_source,
 )
 from preflight import evaluate
-from render_modem_identity import _msisdn_record, _swap_bcd, render
+from render_modem_identity import (
+    _msisdn_record,
+    _set_mnc_length,
+    _spn_record,
+    _swap_bcd,
+    render,
+)
 from scan_target_files_keys import scan as scan_target_files_keys
 from seal_candidate import seal as seal_candidate
 from stage_device_tree import stage, tree_digest
@@ -424,6 +430,7 @@ class ModemIdentityTests(unittest.TestCase):
             """<IccProfile><MF path="3F00">
 <EF name="EF_ICCID" id="2FE2"><SIMIO cmd="B0">144,0,00</SIMIO><CCID>0</CCID></EF>
 <ADF name="USIM" path="7FFF"><EF name="EF_IMSI" id="6F07"><CIMI>0</CIMI></EF>
+<EF name="EF_AD" id="6FAD"><SIMIO cmd="B0">144,0,00000003</SIMIO></EF>
 <EF name="EF_MSISDN" id="6F40"><SIMIO cmd="B2">144,0,00</SIMIO></EF></ADF>
 </MF></IccProfile>""",
             encoding="utf-8",
@@ -432,6 +439,8 @@ class ModemIdentityTests(unittest.TestCase):
     def test_bcd_encoders_are_expected_shape(self):
         self.assertEqual(_swap_bcd("12345"), "2143F5")
         self.assertEqual(len(_msisdn_record("10000000000")), 56)
+        self.assertEqual(_set_mnc_length("144,0,00000003", 2), "144,0,00000002")
+        self.assertEqual(_spn_record("CMCC"), "00434D4343" + "FF" * 12)
 
     def test_rendered_sim_profile_contains_factory_identity(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -445,6 +454,17 @@ class ModemIdentityTests(unittest.TestCase):
             identity = deployment["instance"]["identity"]
             self.assertEqual(root.find(".//EF[@id='2FE2']/CCID").text, identity["iccid"])
             self.assertEqual(root.find(".//EF[@id='6F07']/CIMI").text, identity["imsi"])
+            self.assertEqual(
+                root.find(".//EF[@id='6FAD']/SIMIO[@cmd='B0']").text,
+                "144,0,00000002",
+            )
+            self.assertEqual(
+                root.find(".//EF[@id='6F46']/SIMIO[@cmd='B0']").text,
+                "144,0,00434D4343" + "FF" * 12,
+            )
+            modem_identity = json.loads((output / "aif_modem_identity.json").read_text())
+            self.assertEqual(modem_identity["sim"]["mnc_length"], 2)
+            self.assertEqual(modem_identity["sim"]["sim_spn"], "CMCC")
             self.assertEqual(report["runtime_integration"], {"result": "NotRun", "status": "Unknown"})
             self.assertEqual(os.stat(output).st_mode & 0o777, 0o700)
             for path in output.iterdir():

@@ -32,6 +32,17 @@ modem_patch = load(
 PatchFunction = Callable[[str], tuple[str, str]]
 
 
+def patch_misc_service(source: str) -> tuple[str, str]:
+    updated, timezone_action = redroid_patch.patch_modem_timezone(source)
+    updated, identity_action = modem_patch.patched_source(updated)
+    return (
+        updated,
+        "patched"
+        if "patched" in (timezone_action, identity_action)
+        else "already_patched",
+    )
+
+
 MANAGED_FILES: tuple[tuple[str, str, PatchFunction], ...] = (
     ("device/redroid", "redroid.prop", redroid_patch.patch_prop),
     ("device/redroid", "redroid.mk", redroid_patch.patch_product),
@@ -48,7 +59,7 @@ MANAGED_FILES: tuple[tuple[str, str, PatchFunction], ...] = (
     (
         "device/google/cuttlefish",
         "host/commands/modem_simulator/network_service.cpp",
-        redroid_patch.patch_network_physical_channel,
+        redroid_patch.patch_network_service,
     ),
     (
         "device/google/cuttlefish",
@@ -58,7 +69,7 @@ MANAGED_FILES: tuple[tuple[str, str, PatchFunction], ...] = (
     (
         "device/google/cuttlefish",
         "host/commands/modem_simulator/misc_service.cpp",
-        modem_patch.patched_source,
+        patch_misc_service,
     ),
     (
         "device/google/cuttlefish",
@@ -71,6 +82,20 @@ MANAGED_FILES: tuple[tuple[str, str, PatchFunction], ...] = (
         modem_patch.patched_nvram_source,
     ),
 )
+
+# The persistent CNB checkout can contain the byte-exact R46 managed output.
+# Accept only these two known predecessor transforms, restore HEAD, then let
+# the normal R47 patch stage generate and seal the new combined output.
+PREVIOUS_MANAGED_PATCHERS: dict[tuple[str, str], tuple[PatchFunction, ...]] = {
+    (
+        "device/google/cuttlefish",
+        "host/commands/modem_simulator/network_service.cpp",
+    ): (redroid_patch.patch_network_physical_channel,),
+    (
+        "device/google/cuttlefish",
+        "host/commands/modem_simulator/misc_service.cpp",
+    ): (modem_patch.patched_source,),
+}
 
 
 def git_head_file(repository: Path, relative: str) -> str:
@@ -99,11 +124,24 @@ def prepare(aosp_root: Path) -> dict[str, object]:
         expected, action = patcher(head)
         if action != "patched":
             raise ValueError(f"Git HEAD already contains a direct Factory patch: {path}")
+        previous_outputs: set[str] = set()
+        for previous_patcher in PREVIOUS_MANAGED_PATCHERS.get(
+            (project, relative), ()
+        ):
+            previous, previous_action = previous_patcher(head)
+            if previous_action != "patched" or previous in (head, expected):
+                raise ValueError(
+                    f"invalid previous managed patch contract for cached source: {path}"
+                )
+            previous_outputs.add(previous)
         current = path.read_text(encoding="utf-8")
         if current == head:
             result = "already_clean"
         elif current == expected:
             result = "restored_managed_patch"
+            prepared.append((path, current, head))
+        elif current in previous_outputs:
+            result = "restored_previous_managed_patch"
             prepared.append((path, current, head))
         else:
             raise ValueError(f"refusing to overwrite unknown cached source change: {path}")

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -42,6 +43,65 @@ class CameraProviderContractTest(unittest.TestCase):
         self.assertEqual(source.count("make_unique<AifVirtualCamera>"), 2)
         self.assertIn("AifVirtualCamera>(true)", source)
         self.assertIn("AifVirtualCamera>(false)", source)
+
+    def test_opaque_preview_uses_redroid_supported_rgba(self) -> None:
+        source = (HERE / "AifVirtualCamera.cpp").read_text(encoding="utf-8")
+        override = source[
+            source.index("AifVirtualCamera::overrideStreamParams") :
+            source.index("bool AifVirtualCamera::configure")
+        ]
+        advertised = source[
+            source.index("AifVirtualCamera::getSupportedPixelFormats") :
+            source.index("AifVirtualCamera::getSupportedResolutions")
+        ]
+        resolutions = source[
+            source.index("AifVirtualCamera::getSupportedResolutions") :
+            source.index("AifVirtualCamera::getMinFrameDurationNs")
+        ]
+        self.assertIn("case PixelFormat::IMPLEMENTATION_DEFINED", override)
+        self.assertIn("return {PixelFormat::RGBA_8888", override)
+        self.assertNotIn("case PixelFormat::YCBCR_420_888", override)
+        self.assertNotIn("PixelFormat::YCBCR_420_888", advertised)
+        self.assertIn("{1280, 720}", resolutions)
+        self.assertNotIn("{1920, 1080}", resolutions)
+        self.assertIn("captureFrameRgba", source)
+        self.assertNotIn("lockYCbCr", source)
+
+        lineage = json.loads((HERE / "UPSTREAM_SOURCE.json").read_text())
+        compatibility = lineage["runtime_compatibility"]
+        self.assertEqual(compatibility["guest_gralloc"], "gralloc.redroid")
+        self.assertEqual(
+            compatibility["implementation_defined_override"], "RGBA_8888"
+        )
+        self.assertEqual(compatibility["explicit_ycbcr_420_888"], "Unknown")
+
+    def test_media_profiles_cover_both_cameras_and_product_copy(self) -> None:
+        root = ET.parse(HERE / "media_profiles_V1_0.xml").getroot()
+        cameras = {
+            node.attrib["cameraId"]: node
+            for node in root.findall("CamcorderProfiles")
+        }
+        self.assertEqual(set(cameras), {"0", "1"})
+        for camera_id, camera in cameras.items():
+            profiles = camera.findall("EncoderProfile")
+            qualities = {profile.attrib["quality"] for profile in profiles}
+            self.assertTrue({"low", "high", "480p", "720p"} <= qualities)
+            for profile in profiles:
+                video = profile.find("Video")
+                audio = profile.find("Audio")
+                self.assertIsNotNone(video, camera_id)
+                self.assertIsNotNone(audio, camera_id)
+                self.assertEqual(video.attrib["codec"], "h264")
+                self.assertLessEqual(int(video.attrib["width"]), 1280)
+                self.assertLessEqual(int(video.attrib["height"]), 720)
+                self.assertEqual(audio.attrib["codec"], "aac")
+
+        product = (HERE.parents[1] / "aif_phone14_redroid.mk").read_text()
+        self.assertIn(
+            "providers/camera/media_profiles_V1_0.xml:"
+            "$(TARGET_COPY_OUT_VENDOR)/etc/media_profiles_V1_0.xml",
+            product,
+        )
 
     def test_runtime_sources_have_no_external_camera_transport(self) -> None:
         forbidden = (

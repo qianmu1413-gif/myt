@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- eth0 remains the runtime's physical carrier, but Android connectivity
-         is owned by Telephony's cellular NetworkAgent for this validation
-         product. Ethernet is intentionally not advertised as a capability. -->
+    <!-- eth0 is an out-of-band management/ADB interface. Android connectivity
+         is owned by Telephony on the dedicated rmnet_data0 interface. -->
+    <string name="config_ethernet_iface_regex" translatable="false">^$</string>
     <string-array name="networkAttributes" translatable="false">
         <item>"mobile,0,0,0,-1,true"</item>
         <item>"wifi,1,1,1,-1,true"</item>

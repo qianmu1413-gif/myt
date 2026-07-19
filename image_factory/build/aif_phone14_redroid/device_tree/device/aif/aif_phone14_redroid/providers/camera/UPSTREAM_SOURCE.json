@@ -6,5 +6,12 @@
   "source_commit": "d09e531bdaf8ad76016d2c3dc03306995173428f",
   "license": "Apache-2.0",
   "reused_scope": "AIDL provider, device/session, metadata, JPEG and buffer plumbing",
-  "aif_replacement": "CPU-generated FRONT/BACK moving YUV scene with no qemu pipe, vsock, V4L2 or host camera dependency"
+  "aif_replacement": "CPU-generated FRONT/BACK moving RGBA preview and YUV-backed JPEG scene with no qemu pipe, vsock, V4L2 or host camera dependency",
+  "runtime_compatibility": {
+    "project": "vendor/redroid",
+    "commit": "1686c1825c146891d06004e35e7c362b58d3f1bc",
+    "guest_gralloc": "gralloc.redroid",
+    "implementation_defined_override": "RGBA_8888",
+    "explicit_ycbcr_420_888": "Unknown"
+  }
 }

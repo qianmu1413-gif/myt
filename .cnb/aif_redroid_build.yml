@@ -69,6 +69,8 @@
               -s image_factory/build/aif_phone14 -p 'test_*.py'
             python3 -m unittest discover -v \
               -s image_factory/profiles -p 'test_*.py'
+            python3 -m unittest discover -v \
+              -s image_factory/runtime -p 'test_*.py'
             python3 \
               image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/test_camera_provider.py
             python3 image_factory/build/aif_phone14_redroid/g7_g12_gate.py \
@@ -99,6 +101,8 @@
               image_factory/build/aif_phone14 \
               image_factory/profiles \
               image_factory/capability \
+              image_factory/runtime \
+              image_factory/userdata/install_redroid_modem_inputs.sh \
               image_factory/real_device_dataset/redmi13r5g/device.json \
               image_factory/real_device_dataset/zflip4/device.json \
               -type f ! -path '*/__pycache__/*' -print0 | \
@@ -239,6 +243,8 @@
                 e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234 \
               --allow-replace-sha256 \
                 6bfbedfe6744b6608afb9828b42112fd54c4aaef2ac771a24052fe451385dc02 \
+              --allow-replace-sha256 \
+                c01d0a8a1f215b85939b608bc34158c10fc55c91bf2f90c99f93ee95d1e762ee \
               --stage \
               --output "${evidence}/aif_redroid_product_stage.json"
             python3 image_factory/build/aif_phone14_redroid/patch_redroid_telephony.py \
@@ -472,7 +478,9 @@
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/aif-sensors-service.xml'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/android.hardware.camera.provider.aif.xml'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/permissions/aif-camera-feature-permission.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/media_profiles_V1_0.xml'
             tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/permissions/aif-unavailable-features.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './system/etc/apns-conf.xml'
             sha256sum "${release}/rootfs.tar" > "${evidence}/rootfs.sha256"
 
         - name: Push digest-addressed ReDroid validation artifact

@@ -73,15 +73,14 @@ AifVirtualCamera::~AifVirtualCamera() {
 std::tuple<PixelFormat, BufferUsage, Dataspace, int32_t>
 AifVirtualCamera::overrideStreamParams(PixelFormat format, BufferUsage usage,
                                        Dataspace dataspace) const {
-    const BufferUsage yuvUsage = usageOr(
+    const BufferUsage rgbaUsage = usageOr(
             usage, usageOr(BufferUsage::CAMERA_OUTPUT, BufferUsage::CPU_WRITE_OFTEN));
     const BufferUsage blobUsage = usageOr(
             usage, usageOr(BufferUsage::CAMERA_OUTPUT, BufferUsage::CPU_WRITE_OFTEN));
 
     switch (format) {
         case PixelFormat::IMPLEMENTATION_DEFINED:
-        case PixelFormat::YCBCR_420_888:
-            return {PixelFormat::YCBCR_420_888, yuvUsage, Dataspace::JFIF, 8};
+            return {PixelFormat::RGBA_8888, rgbaUsage, dataspace, 8};
         case PixelFormat::BLOB:
             if (dataspace != Dataspace::JFIF) {
                 return {format, usage, dataspace, kErrorBadDataspace};
@@ -185,9 +184,9 @@ void AifVirtualCamera::captureFrame(
         CachedStreamBuffer* buffer, std::vector<StreamBuffer>* outputBuffers,
         std::vector<DelayedStreamBuffer>* delayedOutputBuffers) const {
     switch (info.pixelFormat) {
-        case PixelFormat::YCBCR_420_888:
+        case PixelFormat::RGBA_8888:
             outputBuffers->push_back(
-                    buffer->finish(captureFrameYuv(info, frameSequence, buffer)));
+                    buffer->finish(captureFrameRgba(info, frameSequence, buffer)));
             break;
         case PixelFormat::BLOB:
             delayedOutputBuffers->push_back(
@@ -201,34 +200,27 @@ void AifVirtualCamera::captureFrame(
     }
 }
 
-bool AifVirtualCamera::captureFrameYuv(const StreamInfo& info,
-                                       uint64_t frameSequence,
-                                       CachedStreamBuffer* buffer) const {
+bool AifVirtualCamera::captureFrameRgba(const StreamInfo& info,
+                                        uint64_t frameSequence,
+                                        CachedStreamBuffer* buffer) const {
     const unsigned timeoutMs = static_cast<unsigned>(
             std::max<int64_t>(1, mFrameDurationNs / 1000000LL));
     if (!buffer->waitAcquireFence(timeoutMs)) {
         return FAILURE(false);
     }
 
-    android_ycbcr image{};
     GraphicBufferMapper& mapper = GraphicBufferMapper::get();
-    if (mapper.lockYCbCr(
-                buffer->getBuffer(),
-                static_cast<uint32_t>(BufferUsage::CPU_WRITE_OFTEN),
-                {info.size.width, info.size.height}, &image) != NO_ERROR) {
+    void* data = nullptr;
+    if (mapper.lock(buffer->getBuffer(),
+                    static_cast<uint32_t>(BufferUsage::CPU_WRITE_OFTEN),
+                    {info.size.width, info.size.height}, &data) != NO_ERROR) {
         return FAILURE(false);
     }
 
-    const aif::camera::Yuv420Layout layout{
-            static_cast<uint8_t*>(image.y),
-            static_cast<uint8_t*>(image.cb),
-            static_cast<uint8_t*>(image.cr),
-            image.ystride,
-            image.cstride,
-            image.chroma_step,
-    };
-    aif::camera::fillYuv420(info.size.width, info.size.height, frameSequence,
-                            !mIsBackFacing, layout);
+    const aif::camera::Rgba8888Layout layout{
+            static_cast<uint8_t*>(data), info.size.width * 4u};
+    aif::camera::fillRgba8888(info.size.width, info.size.height, frameSequence,
+                              !mIsBackFacing, layout);
     const status_t unlockStatus = mapper.unlock(buffer->getBuffer());
     if (unlockStatus != NO_ERROR) {
         return FAILURE(false);
@@ -383,14 +375,13 @@ AifVirtualCamera::getMaxNumOutputStreams() const {
 
 Span<const PixelFormat> AifVirtualCamera::getSupportedPixelFormats() const {
     static const PixelFormat formats[] = {PixelFormat::IMPLEMENTATION_DEFINED,
-                                          PixelFormat::YCBCR_420_888,
                                           PixelFormat::BLOB};
     return formats;
 }
 
 Span<const Rect<uint16_t>> AifVirtualCamera::getSupportedResolutions() const {
     static const Rect<uint16_t> resolutions[] = {
-            {320, 240}, {640, 480}, {1280, 720}, {1920, 1080}};
+            {320, 240}, {640, 480}, {1280, 720}};
     return resolutions;
 }
 

@@ -62,7 +62,7 @@ private:
                       CachedStreamBuffer* buffer,
                       std::vector<StreamBuffer>* outputBuffers,
                       std::vector<DelayedStreamBuffer>* delayedOutputBuffers) const;
-    bool captureFrameYuv(const StreamInfo&, uint64_t, CachedStreamBuffer*) const;
+    bool captureFrameRgba(const StreamInfo&, uint64_t, CachedStreamBuffer*) const;
     DelayedStreamBuffer captureFrameJpeg(const StreamInfo&, uint64_t,
                                          CachedStreamBuffer*) const;
     std::vector<uint8_t> makePlanarYuv(const StreamInfo&, uint64_t) const;

@@ -231,8 +231,9 @@ class IdentityValidationTests(unittest.TestCase):
         value["instance"]["identity"]["serial"] = "AIF14BAD000000000"
         template_text = """<IccProfile><MF>
 <EF id="2FE2"><CCID>0</CCID><SIMIO cmd="B0">144,0,00</SIMIO></EF>
-<EF id="6F07"><CIMI>0</CIMI></EF>
-<EF id="6F40"><SIMIO cmd="B2">144,0,00</SIMIO></EF>
+<ADF name="USIM"><EF id="6F07"><CIMI>0</CIMI></EF>
+<EF id="6FAD"><SIMIO cmd="B0">144,0,00000003</SIMIO></EF>
+<EF id="6F40"><SIMIO cmd="B2">144,0,00</SIMIO></EF></ADF>
 </MF></IccProfile>"""
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
@@ -247,8 +248,9 @@ class IdentityValidationTests(unittest.TestCase):
         value = deployment(15)
         template_text = """<IccProfile><MF>
 <EF id="2FE2"><CCID>0</CCID><SIMIO cmd="B0">144,0,00</SIMIO></EF>
-<EF id="6F07"><CIMI>0</CIMI></EF>
-<EF id="6F40"><SIMIO cmd="B2">144,0,00</SIMIO></EF>
+<ADF name="USIM"><EF id="6F07"><CIMI>0</CIMI></EF>
+<EF id="6FAD"><SIMIO cmd="B0">144,0,00000003</SIMIO></EF>
+<EF id="6F40"><SIMIO cmd="B2">144,0,00</SIMIO></EF></ADF>
 </MF></IccProfile>"""
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

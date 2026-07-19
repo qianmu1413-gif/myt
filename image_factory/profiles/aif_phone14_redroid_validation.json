@@ -1,7 +1,7 @@
 {
   "schema_version": "aif.runtime-validation-profile/v1",
   "profile_id": "aif_phone14",
-  "profile_version": "r46.2",
+  "profile_version": "r47.0",
   "role": "lifecycle_and_provider_validation_only",
   "canonical_profile": {
     "path": "aif_phone14.json",

@@ -36,6 +36,19 @@ uint64_t renderSignature(uint64_t sequence, bool frontFacing) {
     return aif::camera::sampledFrameSignature(kWidth, kHeight, layout);
 }
 
+uint64_t renderRgbaSignature(uint64_t sequence, bool frontFacing) {
+    constexpr uint32_t kWidth = 640;
+    constexpr uint32_t kHeight = 480;
+    constexpr size_t kStride = kWidth * 4u + 32u;
+    std::vector<uint8_t> rgba(kStride * kHeight, 0xa5);
+
+    const aif::camera::Rgba8888Layout layout{rgba.data(), kStride};
+    aif::camera::fillRgba8888(kWidth, kHeight, sequence, frontFacing, layout);
+
+    assert(rgba[kWidth * 4u] == 0xa5);
+    return aif::camera::sampledFrameSignature(kWidth, kHeight, layout);
+}
+
 }  // namespace
 
 int main() {
@@ -45,6 +58,13 @@ int main() {
 
     assert(back1 != back2);
     assert(back1 != front1);
+
+    const uint64_t rgbaBack1 = renderRgbaSignature(1, false);
+    const uint64_t rgbaBack2 = renderRgbaSignature(2, false);
+    const uint64_t rgbaFront1 = renderRgbaSignature(1, true);
+    assert(rgbaBack1 != rgbaBack2);
+    assert(rgbaBack1 != rgbaFront1);
+
     assert(aif::camera::nextMonotonicTimestamp(100, 99) == 100);
     assert(aif::camera::nextMonotonicTimestamp(100, 100) == 101);
     assert(aif::camera::nextMonotonicTimestamp(90, 100) == 101);

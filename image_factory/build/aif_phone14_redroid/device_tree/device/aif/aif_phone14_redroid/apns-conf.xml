@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<apns version="8">
+    <apn carrier="CMCC"
+         mcc="460"
+         mnc="00"
+         apn="cmnet"
+         type="default,supl"
+         protocol="IP"
+         roaming_protocol="IP"
+         carrier_enabled="true" />
+</apns>

@@ -9,8 +9,6 @@
 #include <net/if.h>
 
 #include <fstream>
-#include <iomanip>
-#include <sstream>
 #include <string>
 
 namespace cuttlefish {
@@ -19,6 +17,8 @@ namespace {
 
 constexpr char kDataDirectory[] = "/data/vendor/aif/modem/";
 constexpr char kCarrierInterface[] = "rmnet_data0";
+constexpr char kCarrierGatewayProperty[] = "ro.boot.aif_carrier_gateway";
+constexpr char kCarrierDnsProperty[] = "ro.boot.aif_carrier_dns";
 
 int PrefixLength(const sockaddr_in* netmask) {
   uint32_t bits = ntohl(netmask->sin_addr.s_addr);
@@ -55,29 +55,11 @@ std::string CarrierAddress() {
 }
 
 std::string CarrierGateway() {
-  std::ifstream routes("/proc/net/route");
-  std::string line;
-  std::getline(routes, line);
-  while (std::getline(routes, line)) {
-    std::istringstream fields(line);
-    std::string interface;
-    std::string destination;
-    std::string gateway;
-    unsigned int flags = 0;
-    if (!(fields >> interface >> destination >> gateway >> std::hex >> flags)) {
-      continue;
-    }
-    if (interface != kCarrierInterface || destination != "00000000" ||
-        (flags & 0x2U) == 0U) {
-      continue;
-    }
-    unsigned long raw = std::stoul(gateway, nullptr, 16);
-    in_addr address {};
-    address.s_addr = static_cast<uint32_t>(raw);
-    char rendered[INET_ADDRSTRLEN] = {};
-    if (inet_ntop(AF_INET, &address, rendered, sizeof(rendered)) != nullptr) {
-      return rendered;
-    }
+  char value[PROPERTY_VALUE_MAX] = {};
+  in_addr address {};
+  if (property_get(kCarrierGatewayProperty, value, "") > 0 &&
+      inet_pton(AF_INET, value, &address) == 1) {
+    return value;
   }
   return {};
 }
@@ -100,10 +82,12 @@ std::string DeviceConfig::ril_gateway() { return CarrierGateway(); }
 
 std::string DeviceConfig::ril_dns() {
   char value[PROPERTY_VALUE_MAX] = {};
-  if (property_get("net.dns1", value, "") > 0) {
+  in_addr address {};
+  if (property_get(kCarrierDnsProperty, value, "") > 0 &&
+      inet_pton(AF_INET, value, &address) == 1) {
     return value;
   }
-  return "223.5.5.5";
+  return {};
 }
 
 std::ifstream DeviceConfig::open_ifstream_crossplat(const char* filename) {

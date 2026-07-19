@@ -24,14 +24,25 @@ struct Yuv420Layout {
     size_t chromaStep;
 };
 
+struct Rgba8888Layout {
+    uint8_t* data;
+    size_t rowStrideBytes;
+};
+
 // Produces a deterministic moving scene. All planes change with frameSequence,
 // while every output stream in one capture request uses the same sequence.
 void fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
                 bool frontFacing, const Yuv420Layout& layout);
 
+void fillRgba8888(uint32_t width, uint32_t height, uint64_t frameSequence,
+                  bool frontFacing, const Rgba8888Layout& layout);
+
 int64_t nextMonotonicTimestamp(int64_t observedNowNs, int64_t previousNs);
 
 uint64_t sampledFrameSignature(uint32_t width, uint32_t height,
                                const Yuv420Layout& layout);
+
+uint64_t sampledFrameSignature(uint32_t width, uint32_t height,
+                               const Rgba8888Layout& layout);
 
 }  // namespace aif::camera

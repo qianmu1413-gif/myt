@@ -55,6 +55,7 @@ def audit(
     required_rootfs = [
         "init",
         "system/bin/app_process64",
+        "system/etc/apns-conf.xml",
         "vendor/bin/aif-carrier-setup",
         "vendor/bin/hw/libcuttlefish-rild",
         "vendor/bin/hw/aif-modem-simulator",
@@ -65,6 +66,7 @@ def audit(
         "vendor/etc/vintf/manifest/aif-sensors-service.xml",
         "vendor/etc/vintf/manifest/android.hardware.camera.provider.aif.xml",
         "vendor/etc/permissions/aif-camera-feature-permission.xml",
+        "vendor/etc/media_profiles_V1_0.xml",
         "vendor/etc/permissions/aif-unavailable-features.xml",
     ]
     missing_rootfs = sorted(

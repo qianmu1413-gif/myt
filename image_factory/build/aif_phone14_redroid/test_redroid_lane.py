@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
@@ -122,7 +123,9 @@ class ContractTests(unittest.TestCase):
         )
         self.assertIn("android.hardware.camera.provider.aif", product)
         self.assertIn("fillYuv420", camera_sources)
+        self.assertIn("fillRgba8888", camera_sources)
         self.assertIn("nextMonotonicTimestamp", camera_sources)
+        self.assertIn("media_profiles_V1_0.xml", product)
         self.assertNotIn('unavailable-feature name="android.hardware.camera"', unavailable)
         self.assertIn(
             'unavailable-feature name="android.hardware.camera.flash"', unavailable
@@ -158,42 +161,105 @@ class ContractTests(unittest.TestCase):
         carrier = product / "aif_carrier_setup.sh"
         subprocess.run(["bash", "-n", str(carrier)], check=True)
         carrier_text = carrier.read_text()
-        self.assertIn("source_interface=eth0", carrier_text)
+        self.assertIn("management_interface=eth0", carrier_text)
+        self.assertIn("ro.boot.aif_carrier_source", carrier_text)
+        self.assertIn("ro.boot.aif_carrier_gateway", carrier_text)
+        self.assertIn("ro.boot.aif_carrier_dns", carrier_text)
         self.assertIn("carrier_interface=rmnet_data0", carrier_text)
+        self.assertIn("is_ipv4", carrier_text)
+        self.assertIn("vendor.aif.carrier.ready 0", carrier_text)
+        self.assertIn("vendor.aif.carrier.ready 1", carrier_text)
+        self.assertLess(
+            carrier_text.index('is_ipv4 "$carrier_dns"'),
+            carrier_text.index('link set dev "$source_interface" down'),
+        )
         self.assertIn('link set dev "$source_interface" name "$carrier_interface"', carrier_text)
         self.assertIn("both interfaces exist", carrier_text)
-        self.assertIn('route show default dev "$carrier_interface"', carrier_text)
+        self.assertIn('addr show dev "$management_interface"', carrier_text)
+        self.assertNotIn('link set dev "$management_interface" down', carrier_text)
         self.assertNotIn("while ", carrier_text)
         self.assertNotIn("sleep ", carrier_text)
         self.assertNotIn("route replace", carrier_text)
         self.assertNotIn("ip rule", carrier_text)
 
         init_rc = (product / "aif_modem_simulator.rc").read_text()
+        self.assertIn("on early-init", init_rc)
         self.assertLess(
             init_rc.index("exec_start aif-carrier-setup"),
             init_rc.index("start aif-modem-simulator"),
         )
+        self.assertIn(
+            "on post-fs-data && property:vendor.aif.carrier.ready=1",
+            init_rc,
+        )
         self.assertIn("oneshot", init_rc)
-        modem_service = init_rc.split(
-            "service aif-modem-simulator", 1
-        )[1]
-        self.assertNotIn("\n    oneshot", modem_service)
-        self.assertIn("\n    restart_period 30", modem_service)
 
         device_config = (product / "aif_modem_device_config.cpp").read_text()
         modem_main = (product / "aif_modem_simulator_main.cpp").read_text()
         self.assertIn('kCarrierInterface[] = "rmnet_data0"', device_config)
+        self.assertIn(
+            'kCarrierGatewayProperty[] = "ro.boot.aif_carrier_gateway"',
+            device_config,
+        )
+        self.assertIn(
+            'kCarrierDnsProperty[] = "ro.boot.aif_carrier_dns"',
+            device_config,
+        )
+        self.assertNotIn('property_get("net.dns1"', device_config)
+        self.assertNotIn('return "223.5.5.5"', device_config)
+        self.assertNotIn("/proc/net/route", device_config)
         self.assertNotIn('return "10.0.2.15/24"', device_config)
         self.assertNotIn('return "10.0.2.2"', device_config)
         self.assertIn("HasConvergedCarrierInterface()", modem_main)
         self.assertIn("ValidateCmccLteProfile()", modem_main)
         self.assertNotIn("set_modem_technoloy", modem_main)
-        self.assertIn("if_nametoindex(kLegacyCarrierInterface) != 0", modem_main)
+        self.assertIn('kManagementInterface[] = "eth0"', modem_main)
+        self.assertIn(
+            "management == 0 || carrier == 0 || management == carrier",
+            modem_main,
+        )
+
+        overlay = (
+            product
+            / "overlay/frameworks/base/core/res/res/values/config.xml"
+        ).read_text()
+        self.assertIn('name="config_ethernet_iface_regex"', overlay)
+        self.assertIn(">^$</string>", overlay)
 
         blueprint = (product / "Android.bp").read_text()
         makefile = (product / "aif_phone14_redroid.mk").read_text()
         self.assertIn('name: "aif-carrier-setup"', blueprint)
         self.assertIn("aif-carrier-setup", makefile)
+
+    def test_g11_carrier_dns_accepts_only_unicast_ipv4(self):
+        carrier = (
+            ROOT
+            / "device_tree/device/aif/aif_phone14_redroid/aif_carrier_setup.sh"
+        ).read_text()
+        start = carrier.index("is_ipv4() {")
+        end = carrier.index("\n}\n", start) + len("\n}\n")
+        function = carrier[start:end]
+        for value in ("127.0.0.11", "223.5.5.5", "10.20.0.2"):
+            result = subprocess.run(
+                ["bash", "-c", function + f'\nis_ipv4 "{value}"'],
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, value)
+        for value in (
+            "",
+            "dns.example",
+            "1.2.3",
+            "1.2.3.4.5",
+            "1..3.4",
+            "256.1.1.1",
+            "0.0.0.0",
+            "224.0.0.1",
+        ):
+            result = subprocess.run(
+                ["bash", "-c", function + f'\nis_ipv4 "{value}"'],
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0, value)
 
     def test_restricted_re_droid_instance_input_is_reproducible(self):
         profile = PROJECT / "image_factory/profiles/aif_phone14_redroid_validation.json"
@@ -355,6 +421,8 @@ class ContractTests(unittest.TestCase):
         self.assertIn(
             "android.hardware.camera.provider.aif libcuttlefish-rild \\", workflow
         )
+        self.assertIn("./vendor/etc/media_profiles_V1_0.xml", workflow)
+        self.assertIn("./system/etc/apns-conf.xml", workflow)
         self.assertIn("vendor_sepolicy.cil vendor_file_contexts", workflow)
         self.assertIn("hal_camera_default_exec:s0", workflow)
         self.assertIn("selinux_component_outputs.sha256", workflow)
@@ -480,8 +548,25 @@ class ContractTests(unittest.TestCase):
         self.assertIn('chmod 0600 "$stage/$name"', text)
         self.assertNotIn("docker volume create", text)
 
+    def test_local_launcher_uses_digest_fresh_userdata_and_two_planes(self):
+        launcher = PROJECT / "image_factory/runtime/run_aif_phone14_redroid.sh"
+        subprocess.run(["bash", "-n", str(launcher)], check=True)
+        text = launcher.read_text()
+        self.assertIn("@sha256:[0-9a-f]{64}", text)
+        self.assertIn("Refusing to reuse existing userdata volume", text)
+        self.assertIn("--network bridge", text)
+        self.assertIn('network connect "$carrier_network" "$instance"', text)
+        self.assertIn("androidboot.aif_carrier_source=eth1", text)
+        self.assertIn("androidboot.aif_carrier_gateway=", text)
+        self.assertIn("androidboot.aif_carrier_dns=127.0.0.11", text)
+        self.assertIn("AIF_LOCAL_DEGRADED", text)
+        self.assertIn("local_degraded_not_g12", text)
+
     def test_cached_source_recovery_covers_every_g11_upstream_patch(self):
-        managed = {(project, relative) for project, relative, _ in cache_module.MANAGED_FILES}
+        managed = {
+            (project, relative): patcher
+            for project, relative, patcher in cache_module.MANAGED_FILES
+        }
         for expected in (
             (
                 "device/google/cuttlefish",
@@ -493,10 +578,58 @@ class ContractTests(unittest.TestCase):
             ),
             (
                 "device/google/cuttlefish",
+                "host/commands/modem_simulator/misc_service.cpp",
+            ),
+            (
+                "device/google/cuttlefish",
                 "guest/hals/ril/reference-ril/reference-ril.c",
             ),
         ):
             self.assertIn(expected, managed)
+        self.assertEqual(
+            managed[
+                (
+                    "device/google/cuttlefish",
+                    "host/commands/modem_simulator/network_service.cpp",
+                )
+            ].__name__,
+            "patch_network_service",
+        )
+        self.assertEqual(
+            {
+                key: tuple(patcher.__name__ for patcher in patchers)
+                for key, patchers in cache_module.PREVIOUS_MANAGED_PATCHERS.items()
+            },
+            {
+                (
+                    "device/google/cuttlefish",
+                    "host/commands/modem_simulator/network_service.cpp",
+                ): ("patch_network_physical_channel",),
+                (
+                    "device/google/cuttlefish",
+                    "host/commands/modem_simulator/misc_service.cpp",
+                ): ("patched_source",),
+            },
+        )
+
+    def test_cached_misc_recovery_composes_timezone_and_identity_patches(self):
+        source = (
+            cache_module.modem_patch.OLD_INCLUDE
+            + "namespace cuttlefish {\n"
+            + patch_module.MISC_TIMEZONE_ANCHOR
+            + patch_module.MISC_NITZ_ANCHOR
+            + "void MiscService::IdentityAnchor() {\n"
+            + '  const std::string identityGsmImei = "867400022047199";\n'
+            + "}\n"
+        )
+        updated, action = cache_module.patch_misc_service(source)
+        self.assertEqual(action, "patched")
+        self.assertIn(cache_module.modem_patch.MARKER, updated)
+        self.assertIn(patch_module.MISC_TIMEZONE_MARKER, updated)
+        self.assertIn(patch_module.MISC_NITZ_MARKER, updated)
+        converged, second_action = cache_module.patch_misc_service(updated)
+        self.assertEqual(second_action, "already_patched")
+        self.assertEqual(converged, updated)
 
 
 class StageTests(unittest.TestCase):
@@ -700,8 +833,15 @@ class SourcePatchTests(unittest.TestCase):
             'cc_defaults {\n    name: "modem_simulator_base",\n}\n'
         )
         (modem / "data_service.cpp").write_text(patch_module.DATA_SERVICE_ANCHOR)
+        (modem / "misc_service.cpp").write_text(
+            patch_module.MISC_TIMEZONE_ANCHOR
+            + "\n"
+            + patch_module.MISC_NITZ_ANCHOR
+        )
         (modem / "network_service.cpp").write_text(
-            patch_module.NETWORK_PHYSICAL_ANCHOR
+            patch_module.NETWORK_OPERATOR_ANCHOR
+            + "\n"
+            + patch_module.NETWORK_PHYSICAL_ANCHOR
         )
         reference_ril = (
             root
@@ -742,6 +882,10 @@ class SourcePatchTests(unittest.TestCase):
                 root
                 / "device/google/cuttlefish/host/commands/modem_simulator/network_service.cpp"
             ).read_text()
+            misc_service = (
+                root
+                / "device/google/cuttlefish/host/commands/modem_simulator/misc_service.cpp"
+            ).read_text()
             self.assertIn(patch_module.RIL_G11_MARKER, reference_ril)
             self.assertIn('PPP_TTY_PATH_ETH0 "rmnet_data0"', reference_ril)
             self.assertNotIn("buried_eth0", reference_ril)
@@ -762,6 +906,14 @@ class SourcePatchTests(unittest.TestCase):
             self.assertIn(patch_module.NETWORK_PHYSICAL_MARKER, network_service)
             self.assertIn("cellBandwidthDownlink = 20000", network_service)
             self.assertIn("freq = MID", network_service)
+            self.assertIn(patch_module.NETWORK_OPERATOR_MARKER, network_service)
+            self.assertIn('"46000", "China Mobile", "CMCC"', network_service)
+            self.assertNotIn("311740", network_service)
+            self.assertIn(patch_module.MISC_TIMEZONE_MARKER, misc_service)
+            self.assertIn('timezone_ = "Asia!Shanghai"', misc_service)
+            self.assertIn(patch_module.MISC_NITZ_MARKER, misc_service)
+            self.assertIn("kChinaStandardTimeOffsetQuarterHours = 32", misc_service)
+            self.assertNotIn('TIMEZONE_FILENAME[] = "/etc/timezone"', misc_service)
             second = patch_module.apply(root, True)
             self.assertTrue(all(item["action"] == "already_patched" for item in second["files"]))
 
@@ -817,6 +969,51 @@ class SourcePatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "physical-channel anchor"):
             patch_module.patch_network_physical_channel(drifted)
 
+    def test_g11_operator_and_timezone_source_drift_fail_closed(self):
+        operator = patch_module.NETWORK_OPERATOR_ANCHOR.replace(
+            "Android Virtual Operator", "Unreviewed Operator"
+        )
+        with self.assertRaisesRegex(ValueError, "CMCC operator anchor"):
+            patch_module.patch_network_operator(operator)
+
+        timezone = patch_module.MISC_TIMEZONE_ANCHOR.replace(
+            'constexpr char TIMEZONE_FILENAME[] = "/etc/timezone";',
+            'constexpr char TIMEZONE_FILENAME[] = "/tmp/timezone";',
+        ) + patch_module.MISC_NITZ_ANCHOR
+        with self.assertRaisesRegex(ValueError, "China timezone anchor"):
+            patch_module.patch_modem_timezone(timezone)
+
+    def test_g11_cmcc_apn_locale_and_timezone_are_consistent(self):
+        product = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+        root = ET.parse(product / "apns-conf.xml").getroot()
+        self.assertEqual(root.tag, "apns")
+        self.assertEqual(root.attrib["version"], "8")
+        apns = list(root.findall("apn"))
+        self.assertEqual(len(apns), 1)
+        self.assertEqual(
+            apns[0].attrib,
+            {
+                "carrier": "CMCC",
+                "mcc": "460",
+                "mnc": "00",
+                "apn": "cmnet",
+                "type": "default,supl",
+                "protocol": "IP",
+                "roaming_protocol": "IP",
+                "carrier_enabled": "true",
+            },
+        )
+
+        makefile = (product / "aif_phone14_redroid.mk").read_text()
+        self.assertIn("PRODUCT_LOCALES := zh_CN en_US", makefile)
+        self.assertIn("persist.sys.timezone=Asia/Shanghai", makefile)
+        self.assertIn(
+            "apns-conf.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/apns-conf.xml",
+            makefile,
+        )
+        self.assertIn("vendor.rild.libargs=-p6520", makefile)
+        self.assertNotIn("460009", makefile + ET.tostring(root, encoding="unicode"))
+
 
 class CachedSourceTests(unittest.TestCase):
     def git(self, repository: Path, *args: str) -> bytes:
@@ -854,6 +1051,70 @@ class CachedSourceTests(unittest.TestCase):
             self.assertRegex(report["files"][0]["head_commit"], r"^[0-9a-f]{40}$")
             self.assertRegex(report["files"][0]["observed_sha256"], r"^[0-9a-f]{64}$")
             self.assertEqual(path.read_text(), "ro.radio.noril=yes\n")
+
+    def test_previous_network_patch_is_migrated_without_accepting_unknown_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = (
+                patch_module.NETWORK_OPERATOR_ANCHOR
+                + "\n"
+                + patch_module.NETWORK_PHYSICAL_ANCHOR
+            )
+            repository = self.create_repository(
+                root, "network_service.cpp", source
+            )
+            path = repository / "network_service.cpp"
+            previous, _ = patch_module.patch_network_physical_channel(source)
+            path.write_text(previous)
+            key = ("repo", "network_service.cpp")
+            with mock.patch.object(
+                cache_module,
+                "MANAGED_FILES",
+                ((key[0], key[1], patch_module.patch_network_service),),
+            ), mock.patch.object(
+                cache_module,
+                "PREVIOUS_MANAGED_PATCHERS",
+                {key: (patch_module.patch_network_physical_channel,)},
+            ):
+                report = cache_module.prepare(root)
+            self.assertEqual(
+                report["files"][0]["action"],
+                "restored_previous_managed_patch",
+            )
+            self.assertEqual(path.read_text(), source)
+
+    def test_previous_misc_identity_patch_is_migrated_to_combined_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = (
+                cache_module.modem_patch.OLD_INCLUDE
+                + "namespace cuttlefish {\n"
+                + patch_module.MISC_TIMEZONE_ANCHOR
+                + patch_module.MISC_NITZ_ANCHOR
+                + "void MiscService::IdentityAnchor() {\n"
+                + '  const std::string identityGsmImei = "867400022047199";\n'
+                + "}\n"
+            )
+            repository = self.create_repository(root, "misc_service.cpp", source)
+            path = repository / "misc_service.cpp"
+            previous, _ = cache_module.modem_patch.patched_source(source)
+            path.write_text(previous)
+            key = ("repo", "misc_service.cpp")
+            with mock.patch.object(
+                cache_module,
+                "MANAGED_FILES",
+                ((key[0], key[1], cache_module.patch_misc_service),),
+            ), mock.patch.object(
+                cache_module,
+                "PREVIOUS_MANAGED_PATCHERS",
+                {key: (cache_module.modem_patch.patched_source,)},
+            ):
+                report = cache_module.prepare(root)
+            self.assertEqual(
+                report["files"][0]["action"],
+                "restored_previous_managed_patch",
+            )
+            self.assertEqual(path.read_text(), source)
 
     def test_unknown_cached_change_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1045,6 +1306,7 @@ class OutputAuditTests(unittest.TestCase):
         for relative in (
             "root/init",
             "root/system/bin/app_process64",
+            "root/system/etc/apns-conf.xml",
             "root/vendor/bin/aif-carrier-setup",
             "root/vendor/bin/hw/libcuttlefish-rild",
             "root/vendor/bin/hw/aif-modem-simulator",
@@ -1055,6 +1317,7 @@ class OutputAuditTests(unittest.TestCase):
             "root/vendor/etc/vintf/manifest/aif-sensors-service.xml",
             "root/vendor/etc/vintf/manifest/android.hardware.camera.provider.aif.xml",
             "root/vendor/etc/permissions/aif-camera-feature-permission.xml",
+            "root/vendor/etc/media_profiles_V1_0.xml",
             "root/vendor/etc/permissions/aif-unavailable-features.xml",
         ):
             path = product / relative

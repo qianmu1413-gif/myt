@@ -381,6 +381,95 @@ NETWORK_PHYSICAL_REPLACEMENT = """  // AIF_G11_LTE_PHYSICAL_CHANNEL_V1
     cellBandwidthDownlink = 50000;
   }
 """
+NETWORK_OPERATOR_MARKER = "// AIF_G11_CMCC_OPERATOR_V1"
+NETWORK_OPERATOR_ANCHOR = """void NetworkService::InitializeNetworkOperator() {
+  operator_list_.push_back(
+      {"311740", "Android Virtual Operator", "Android", NetworkOperator::OPER_STATE_AVAILABLE});
+  operator_list_.push_back(
+      {"310300", "Alternative Operator", "Alternative", NetworkOperator::OPER_STATE_AVAILABLE});
+  operator_list_.push_back(
+      {"310400", "Hermetic Network Operator", "Hermetic", NetworkOperator::OPER_STATE_FORBIDDEN});
+
+  if (oper_selection_mode_ == OperatorSelectionMode::OPER_SELECTION_AUTOMATIC) {
+"""
+NETWORK_OPERATOR_REPLACEMENT = """void NetworkService::InitializeNetworkOperator() {
+  // AIF_G11_CMCC_OPERATOR_V1
+  operator_list_.push_back(
+      {"46000", "China Mobile", "CMCC",
+       NetworkOperator::OPER_STATE_AVAILABLE});
+
+  if (oper_selection_mode_ == OperatorSelectionMode::OPER_SELECTION_AUTOMATIC) {
+"""
+MISC_TIMEZONE_MARKER = "// AIF_G11_CHINA_TIMEZONE_V1"
+MISC_TIMEZONE_ANCHOR = """void MiscService::ParseTimeZone() {
+#if defined(__linux__)
+  constexpr char TIMEZONE_FILENAME[] = "/etc/timezone";
+  std::ifstream ifs = modem::DeviceConfig::open_ifstream_crossplat(TIMEZONE_FILENAME);
+  if (ifs.is_open()) {
+    std::string line;
+    if (std::getline(ifs, line)) {
+      FixTimeZone(line);
+      timezone_ = line;
+    }
+  }
+#endif
+}
+"""
+MISC_TIMEZONE_REPLACEMENT = """void MiscService::ParseTimeZone() {
+  // AIF_G11_CHINA_TIMEZONE_V1
+  timezone_ = "Asia!Shanghai";
+}
+"""
+MISC_NITZ_MARKER = "// AIF_G11_CST_NITZ_V1"
+MISC_NITZ_ANCHOR = """void MiscService::TimeUpdate() {
+  auto now = std::time(0);
+
+  auto local_time = *std::localtime(&now);
+  auto gm_time = *std::gmtime(&now);
+
+  // Timezone offset is in number of quarter-hours
+  auto tzdiff = TimeZoneOffset(&now) / (15 * 60);
+
+  std::stringstream ss;
+  ss << "%CTZV: " << std::setfill('0') << std::setw(2)
+     << gm_time.tm_year % 100 << "/" << std::setfill('0') << std::setw(2)
+     << gm_time.tm_mon + 1 << "/" << std::setfill('0') << std::setw(2)
+     << gm_time.tm_mday << ":" << std::setfill('0') << std::setw(2)
+     << gm_time.tm_hour << ":" << std::setfill('0') << std::setw(2)
+     << gm_time.tm_min << ":" << std::setfill('0') << std::setw(2)
+     << gm_time.tm_sec << (tzdiff >= 0 ? '+' : '-')
+     << (tzdiff >= 0 ? tzdiff : -tzdiff) << ":" << local_time.tm_isdst;
+  if (!timezone_.empty()) {
+    ss << ":" << timezone_;
+  }
+
+  SendUnsolicitedCommand(ss.str());
+}
+"""
+MISC_NITZ_REPLACEMENT = """void MiscService::TimeUpdate() {
+  // AIF_G11_CST_NITZ_V1
+  constexpr time_t kChinaStandardTimeOffsetSeconds = 8 * 60 * 60;
+  constexpr int kChinaStandardTimeOffsetQuarterHours = 32;
+  auto now = std::time(0);
+  auto china_time_epoch = now + kChinaStandardTimeOffsetSeconds;
+  auto china_time = *std::gmtime(&china_time_epoch);
+
+  std::stringstream ss;
+  ss << "%CTZV: " << std::setfill('0') << std::setw(2)
+     << china_time.tm_year % 100 << "/" << std::setfill('0') << std::setw(2)
+     << china_time.tm_mon + 1 << "/" << std::setfill('0') << std::setw(2)
+     << china_time.tm_mday << ":" << std::setfill('0') << std::setw(2)
+     << china_time.tm_hour << ":" << std::setfill('0') << std::setw(2)
+     << china_time.tm_min << ":" << std::setfill('0') << std::setw(2)
+     << china_time.tm_sec << "+" << kChinaStandardTimeOffsetQuarterHours
+     << ":0";
+  if (!timezone_.empty()) {
+    ss << ":" << timezone_;
+  }
+
+  SendUnsolicitedCommand(ss.str());
+}
+"""
 
 
 def sha256(data: str) -> str:
@@ -521,6 +610,69 @@ def patch_network_physical_channel(source: str) -> tuple[str, str]:
     return source.replace(NETWORK_PHYSICAL_ANCHOR, NETWORK_PHYSICAL_REPLACEMENT, 1), "patched"
 
 
+def patch_network_operator(source: str) -> tuple[str, str]:
+    if NETWORK_OPERATOR_MARKER in source:
+        if (
+            source.count(NETWORK_OPERATOR_MARKER) != 1
+            or source.count(NETWORK_OPERATOR_REPLACEMENT) != 1
+            or NETWORK_OPERATOR_ANCHOR in source
+            or "311740" in source
+        ):
+            raise ValueError("AIF CMCC operator marker exists without the complete patch")
+        return source, "already_patched"
+    if source.count(NETWORK_OPERATOR_ANCHOR) != 1:
+        raise ValueError("pinned CMCC operator anchor is missing or ambiguous")
+    updated = source.replace(
+        NETWORK_OPERATOR_ANCHOR, NETWORK_OPERATOR_REPLACEMENT, 1
+    )
+    if "311740" in updated:
+        raise ValueError("legacy Android Virtual Operator remains after CMCC patch")
+    return updated, "patched"
+
+
+def patch_network_service(source: str) -> tuple[str, str]:
+    updated, operator_action = patch_network_operator(source)
+    updated, physical_action = patch_network_physical_channel(updated)
+    return (
+        updated,
+        "patched"
+        if "patched" in (operator_action, physical_action)
+        else "already_patched",
+    )
+
+
+def patch_modem_timezone(source: str) -> tuple[str, str]:
+    transformations = (
+        (
+            MISC_TIMEZONE_MARKER,
+            MISC_TIMEZONE_ANCHOR,
+            MISC_TIMEZONE_REPLACEMENT,
+            "China timezone",
+        ),
+        (MISC_NITZ_MARKER, MISC_NITZ_ANCHOR, MISC_NITZ_REPLACEMENT, "CST NITZ"),
+    )
+    updated = source
+    changed = False
+    for marker, anchor, replacement, description in transformations:
+        if marker in updated:
+            if (
+                updated.count(marker) != 1
+                or updated.count(replacement) != 1
+                or anchor in updated
+            ):
+                raise ValueError(
+                    f"AIF {description} marker exists without the complete patch"
+                )
+            continue
+        if updated.count(anchor) != 1:
+            raise ValueError(
+                f"pinned modem {description} anchor is missing or ambiguous"
+            )
+        updated = updated.replace(anchor, replacement, 1)
+        changed = True
+    return updated, "patched" if changed else "already_patched"
+
+
 def apply(aosp_root: Path, execute: bool) -> dict[str, object]:
     root = aosp_root.resolve()
     targets = {
@@ -528,7 +680,8 @@ def apply(aosp_root: Path, execute: bool) -> dict[str, object]:
         "device/redroid/redroid.mk": patch_product,
         "device/google/cuttlefish/host/commands/modem_simulator/Android.bp": patch_android_bp,
         "device/google/cuttlefish/host/commands/modem_simulator/data_service.cpp": patch_modem_data_service,
-        "device/google/cuttlefish/host/commands/modem_simulator/network_service.cpp": patch_network_physical_channel,
+        "device/google/cuttlefish/host/commands/modem_simulator/misc_service.cpp": patch_modem_timezone,
+        "device/google/cuttlefish/host/commands/modem_simulator/network_service.cpp": patch_network_service,
         "device/google/cuttlefish/guest/hals/ril/reference-ril/reference-ril.c": patch_reference_ril,
     }
     prepared: list[tuple[Path, str, str, str]] = []

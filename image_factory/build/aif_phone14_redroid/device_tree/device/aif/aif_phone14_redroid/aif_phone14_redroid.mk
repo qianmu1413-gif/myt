@@ -4,6 +4,13 @@ LOCAL_PATH := device/aif/aif_phone14_redroid
 
 $(call inherit-product, device/redroid/redroid_arm64_only.mk)
 
+# Keep the fresh-userdata defaults aligned with the mainland-China CMCC
+# reference profile. Runtime validation must still verify the persisted values.
+PRODUCT_LOCALES := zh_CN en_US
+
+PRODUCT_SYSTEM_PROPERTIES += \
+    persist.sys.timezone=Asia/Shanghai
+
 # Pull in the Android telephony framework packages, then bind the stable AIDL
 # Radio reference implementation explicitly. Satellite and IMS feature XMLs
 # are not advertised because this validation backend does not implement their
@@ -30,9 +37,11 @@ PRODUCT_PACKAGES -= \
     com.android.hardware.sensors
 
 PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/apns-conf.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/apns-conf.xml \
     frameworks/native/data/etc/android.hardware.telephony.gsm.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.gsm.xml \
     frameworks/native/data/etc/android.hardware.sensor.light.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.light.xml \
     frameworks/native/data/etc/android.hardware.sensor.proximity.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.proximity.xml \
+    $(LOCAL_PATH)/providers/camera/media_profiles_V1_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_profiles_V1_0.xml \
     $(LOCAL_PATH)/providers/permissions/aif-unavailable-features.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/aif-unavailable-features.xml
 
 PRODUCT_VENDOR_PROPERTIES += \
