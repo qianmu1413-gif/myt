@@ -22,16 +22,20 @@ NAME_WORKSPACE = (
 )
 SERVICES_BUILD = "      services:\n        - docker\n"
 SERVICES_WORKSPACE = "      services:\n        - vscode\n        - docker\n"
-ROOT_GATE = '            test "$(id -u)" -eq 0\n'
-WORKSPACE_GATE = ROOT_GATE + """            test "${AIF_EXECUTION_SURFACE:-}" = "CNB_WORKSPACE"
-            test -n "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256:-}"
+ROOT_GATE = '            stage0_gate root_identity test "$(id -u)" -eq 0\n'
+WORKSPACE_GATE = ROOT_GATE + """            stage0_gate execution_surface test \\
+              "${AIF_EXECUTION_SURFACE:-}" = "CNB_WORKSPACE"
+            stage0_gate workspace_config_sha_present test -n \\
+              "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256:-}"
             workspace_config="$(mktemp)"
             python3 image_factory/build/aif_phone14_redroid/render_workspace_config.py \\
               --source .cnb/aif_redroid_build.yml \\
               --output "${workspace_config}" > "${workspace_config}.sha256"
-            test "$(cat "${workspace_config}.sha256")" = \\
+            stage0_gate workspace_config_reported_sha test \\
+              "$(cat "${workspace_config}.sha256")" = \\
               "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256}"
-            test "$(sha256sum "${workspace_config}" | cut -d ' ' -f 1)" = \\
+            stage0_gate workspace_config_bytes_sha test \\
+              "$(sha256sum "${workspace_config}" | cut -d ' ' -f 1)" = \\
               "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256}"
             rm -f "${workspace_config}" "${workspace_config}.sha256"
 """

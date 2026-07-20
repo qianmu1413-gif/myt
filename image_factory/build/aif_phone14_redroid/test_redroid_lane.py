@@ -110,7 +110,15 @@ class ContractTests(unittest.TestCase):
         fresh = contract["builder"]["fresh_volume_initialization"]
         self.assertEqual(fresh["mode"], "empty_volume_fresh")
         self.assertEqual(
-            fresh["volume_group"], "aif-phone14-redroid-r48-fresh-v1"
+            fresh["volume_group"], "aif-phone14-redroid-r48-fresh-v2"
+        )
+        self.assertEqual(
+            fresh["retired_volume_groups"],
+            ["aif-phone14-redroid-r48-fresh-v1"],
+        )
+        self.assertEqual(
+            fresh["volume_generation_reason"],
+            "cnb-r88-1jtva96e9_failed_before_claim_without_node_local_volume_evidence",
         )
         self.assertEqual(fresh["minimum_free_gib"], 400)
         self.assertEqual(fresh["required_scope"], "smoke")
@@ -127,6 +135,15 @@ class ContractTests(unittest.TestCase):
         )
         self.assertFalse(fresh["predecessor_artifact_restore_available"])
         self.assertFalse(fresh["runtime_evidence_inheritance_allowed"])
+        self.assertEqual(
+            fresh["stage0_evidence"]["format"],
+            "prefixed_jsonl_in_cnb_stage_log",
+        )
+        self.assertEqual(
+            fresh["stage0_evidence"]["control_plane_capture_required"],
+            ["build_status_json", "stage0_log_json", "runner_log"],
+        )
+        self.assertTrue(fresh["stage0_evidence"]["capture_before_retry"])
         validator = PROJECT / fresh["validator"]["path"]
         self.assertTrue(validator.is_file())
         validator_source = validator.read_text(encoding="utf-8")
@@ -654,9 +671,18 @@ class ContractTests(unittest.TestCase):
         self.assertIn("predecessor_upgrade", workflow)
         self.assertIn("empty_volume_fresh", workflow)
         self.assertIn("AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION", workflow)
-        self.assertIn("CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME", workflow)
+        self.assertIn("CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2", workflow)
         self.assertIn("${AIF_BUILD_VOLUME_GROUP}:/aif:read-write", workflow)
-        self.assertIn("aif-phone14-redroid-r48-fresh-v1", workflow)
+        self.assertIn("aif-phone14-redroid-r48-fresh-v2", workflow)
+        self.assertNotIn("aif-phone14-redroid-r48-fresh-v1", workflow)
+        self.assertNotRegex(
+            workflow,
+            r'"CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME"',
+        )
+        self.assertIn('AIF_STAGE0_GATE {"gate":"%s"', workflow)
+        self.assertIn("minimum_volume_free_400g", workflow)
+        self.assertIn('"gate":"fresh_empty_volume"', workflow)
+        self.assertIn("AIF_STAGE0_OBSERVATION", workflow)
         self.assertIn("validate_empty_build_volume.py", workflow)
         self.assertIn("test_validate_empty_build_volume", workflow)
         self.assertNotIn("fresh_volume_initialization.json", workflow)

@@ -19,31 +19,68 @@
           timeout: 10m
           script: |
             set -eu
-            test "${AIF_BUILD_AUTHORIZATION:-}" = "CONFIRMED-AIF-PHONE14-REDROID-R45"
+            stage0_gate() {
+              gate_name="$1"
+              shift
+              if "$@"; then
+                printf 'AIF_STAGE0_GATE {"gate":"%s","result":"Passed","status":"Confirmed"}\n' \
+                  "${gate_name}"
+              else
+                printf 'AIF_STAGE0_GATE {"gate":"%s","result":"Failed","status":"Confirmed"}\n' \
+                  "${gate_name}" >&2
+                return 1
+              fi
+            }
+            stage0_gate build_authorization test \
+              "${AIF_BUILD_AUTHORIZATION:-}" = \
+              "CONFIRMED-AIF-PHONE14-REDROID-R45"
             case "${AIF_BUILD_SCOPE:-}" in
-              component|smoke) ;;
+              component|smoke)
+                printf 'AIF_STAGE0_GATE {"gate":"build_scope","result":"Passed","status":"Confirmed"}\n'
+                ;;
               *)
+                printf 'AIF_STAGE0_GATE {"gate":"build_scope","result":"Failed","status":"Confirmed"}\n' >&2
                 echo "AIF_BUILD_SCOPE must be component or smoke" >&2
                 exit 1
                 ;;
             esac
-            test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
-            test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
-            test "$(uname -m)" = "x86_64"
-            test "$(id -u)" -eq 0
-            test "$(nproc)" -ge 24
-            test "$(awk '/MemTotal:/ {print $2}' /proc/meminfo)" -ge \
-              $((60 * 1024 * 1024))
-            test "$(df -Pk /aif | awk 'NR == 2 {print $4}')" -ge \
-              $((150 * 1024 * 1024))
-            docker import --help | grep -q -- '--platform'
+            stage0_gate expected_pipeline_commit_present test -n \
+              "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            stage0_gate pipeline_commit_match test "${CNB_COMMIT}" = \
+              "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            stage0_gate builder_architecture test "$(uname -m)" = "x86_64"
+            stage0_gate root_identity test "$(id -u)" -eq 0
+            observed_cpus="$(nproc)"
+            observed_mem_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
+            observed_volume_free_kib="$(df -Pk /aif | awk 'NR == 2 {print $4}')"
+            required_cpus=24
+            required_mem_kib=$((60 * 1024 * 1024))
+            required_volume_free_150g_kib=$((150 * 1024 * 1024))
+            required_volume_free_400g_kib=$((400 * 1024 * 1024))
+            printf 'AIF_STAGE0_OBSERVATION {"cpus":%s,"mem_kib":%s,"volume_free_kib":%s,"required_cpus":%s,"required_mem_kib":%s,"required_volume_free_150g_kib":%s,"required_volume_free_400g_kib":%s}\n' \
+              "${observed_cpus}" "${observed_mem_kib}" \
+              "${observed_volume_free_kib}" "${required_cpus}" \
+              "${required_mem_kib}" "${required_volume_free_150g_kib}" \
+              "${required_volume_free_400g_kib}"
+            stage0_gate minimum_cpu test "${observed_cpus}" -ge \
+              "${required_cpus}"
+            stage0_gate minimum_memory test "${observed_mem_kib}" -ge \
+              "${required_mem_kib}"
+            stage0_gate minimum_volume_free_150g test \
+              "${observed_volume_free_kib}" -ge \
+              "${required_volume_free_150g_kib}"
+            stage0_gate docker_import_platform sh -c \
+              'docker import --help | grep -q -- "--platform"'
             initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"
             fresh_empty_report=""
             case "${initialization_mode}" in
               predecessor_upgrade)
-                test "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Passed","status":"Confirmed"}\n'
+                stage0_gate predecessor_volume_group test \
+                  "${AIF_BUILD_VOLUME_GROUP:-}" = \
                   "aif-phone14-redroid-r45"
-                test -z "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}"
+                stage0_gate predecessor_empty_authorization_absent test -z \
+                  "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}"
                 provenance="image_factory/build/aif_phone14_redroid/provenance"
                 out_predecessor_receipt="${provenance}/cnb-1go-1jtsv8n9q-terminal-receipt.json"
                 out_predecessor_status="${provenance}/cnb-1go-1jtsv8n9q-build-status.json"
@@ -99,22 +136,36 @@
                   "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
                 ;;
               empty_volume_fresh)
-                test "${AIF_BUILD_SCOPE}" = "smoke"
-                test "$(df -Pk /aif | awk 'NR == 2 {print $4}')" -ge \
-                  $((400 * 1024 * 1024))
-                test "${AIF_BUILD_VOLUME_GROUP:-}" = \
-                  "aif-phone14-redroid-r48-fresh-v1"
-                test "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}" = \
-                  "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME"
-                test -z "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}"
-                test -z "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}"
-                fresh_empty_report="$(python3 \
+                printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Passed","status":"Confirmed"}\n'
+                stage0_gate fresh_scope test "${AIF_BUILD_SCOPE}" = "smoke"
+                stage0_gate minimum_volume_free_400g test \
+                  "${observed_volume_free_kib}" -ge \
+                  "${required_volume_free_400g_kib}"
+                stage0_gate fresh_volume_group test \
+                  "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                  "aif-phone14-redroid-r48-fresh-v2"
+                stage0_gate fresh_volume_authorization test \
+                  "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}" = \
+                  "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2"
+                stage0_gate predecessor_build_id_absent test -z \
+                  "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}"
+                stage0_gate predecessor_status_evidence_absent test -z \
+                  "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}"
+                if fresh_empty_report="$(python3 \
                   image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py \
-                  --root /aif)"
-                test "$(printf '%s\n' "${fresh_empty_report}" | jq -r .result)" = \
+                  --root /aif 2>&1)"; then
+                  printf '%s\n' "${fresh_empty_report}"
+                else
+                  printf 'AIF_STAGE0_GATE {"gate":"fresh_empty_volume","result":"Failed","status":"Confirmed"}\n' >&2
+                  printf '%s\n' "${fresh_empty_report}" >&2
+                  exit 1
+                fi
+                stage0_gate fresh_empty_volume test \
+                  "$(printf '%s\n' "${fresh_empty_report}" | jq -r .result)" = \
                   "Passed"
                 ;;
               *)
+                printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Failed","status":"Confirmed"}\n' >&2
                 echo "AIF_OUT_INITIALIZATION_MODE must be predecessor_upgrade or empty_volume_fresh" >&2
                 exit 1
                 ;;
@@ -446,9 +497,9 @@
                 ;;
               empty_volume_fresh)
                 test "${AIF_BUILD_VOLUME_GROUP:-}" = \
-                  "aif-phone14-redroid-r48-fresh-v1"
+                  "aif-phone14-redroid-r48-fresh-v2"
                 test "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}" = \
-                  "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME"
+                  "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2"
                 test "$(jq -r .schema_version "${evidence}/fresh_volume_claim.json")" = \
                   "aif.redroid-fresh-volume-claim/v1"
                 test "$(jq -r .result "${evidence}/fresh_volume_claim.json")" = \

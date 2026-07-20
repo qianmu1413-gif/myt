@@ -76,10 +76,14 @@
     },
     "fresh_volume_initialization": {
       "mode": "empty_volume_fresh",
-      "volume_group": "aif-phone14-redroid-r48-fresh-v1",
+      "volume_group": "aif-phone14-redroid-r48-fresh-v2",
+      "retired_volume_groups": [
+        "aif-phone14-redroid-r48-fresh-v1"
+      ],
+      "volume_generation_reason": "cnb-r88-1jtva96e9_failed_before_claim_without_node_local_volume_evidence",
       "minimum_free_gib": 400,
       "required_scope": "smoke",
-      "authorization": "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME",
+      "authorization": "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2",
       "validator": {
         "path": "image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py",
         "empty_schema_version": "aif.redroid-empty-build-volume/v1",
@@ -94,7 +98,20 @@
       "out_publication": "atomic_noreplace_directory_rename_after_source_seal",
       "post_publish_durability_failure": "blocked_confirmed_manual_audit_required",
       "predecessor_artifact_restore_available": false,
-      "runtime_evidence_inheritance_allowed": false
+      "runtime_evidence_inheritance_allowed": false,
+      "stage0_evidence": {
+        "format": "prefixed_jsonl_in_cnb_stage_log",
+        "prefixes": [
+          "AIF_STAGE0_GATE ",
+          "AIF_STAGE0_OBSERVATION "
+        ],
+        "control_plane_capture_required": [
+          "build_status_json",
+          "stage0_log_json",
+          "runner_log"
+        ],
+        "capture_before_retry": true
+      }
     }
   },
   "staging": {

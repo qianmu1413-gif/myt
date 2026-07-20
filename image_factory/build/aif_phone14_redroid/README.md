@@ -112,7 +112,7 @@ The pipeline therefore has two explicit and mutually exclusive modes:
 - `predecessor_upgrade` accepts only group `aif-phone14-redroid-r45` and the
   frozen R47 receipt, source seal and upgrade evidence;
 - `empty_volume_fresh` accepts only group
-  `aif-phone14-redroid-r48-fresh-v1`, `smoke` scope, at least 400 GiB free and
+  `aif-phone14-redroid-r48-fresh-v2`, `smoke` scope, at least 400 GiB free and
   the reviewed empty-volume authorization. R47 upgrade variables must be
   absent.
 
@@ -125,6 +125,19 @@ or seal. If the rename succeeds but a durability `fsync` fails, evidence is
 reported as `Blocked / Confirmed` with an uncertain-commit marker. An
 interrupted run leaves its owner lock in place and must be recovered by a
 separately reviewed receipt; do not blindly rerun against residue.
+
+Group `aif-phone14-redroid-r48-fresh-v1` is retired. Build
+`cnb-r88-1jtva96e9` failed before the empty-volume helper or local tests emitted
+evidence, and its Runner-local volume state cannot be reconstructed after the
+Workspace closed. Read-only audit `cnb-vro-1jtvb4nm8` observed an empty volume
+on a different Runner and therefore cannot clear the original node-local
+state. Fresh runs must use `fresh-v2`; do not fall back to `fresh-v1`.
+
+Every attempt must preserve the CNB build-status response, Stage 0 response and
+runner log before a retry decision. Stage 0 emits `AIF_STAGE0_GATE` and
+`AIF_STAGE0_OBSERVATION` JSONL without printing authorization values. These
+three control-plane records and their SHA-256 values are the failure evidence
+when the pipeline exits before `/aif` is claimed.
 
 The one reviewed cold seed is expected to take about 2.5-4.5 hours
 (`Probable`): historical cold source sync was about 59 minutes and smoke image
@@ -140,11 +153,14 @@ AIF_BUILD_AUTHORIZATION=CONFIRMED-AIF-PHONE14-REDROID-R45
 AIF_BUILD_SCOPE=smoke
 AIF_EXPECTED_PIPELINE_COMMIT=<reviewed commit>
 AIF_OUT_INITIALIZATION_MODE=empty_volume_fresh
-AIF_BUILD_VOLUME_GROUP=aif-phone14-redroid-r48-fresh-v1
-AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION=CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME
-AIF_EXECUTION_SURFACE=CNB_WORKSPACE
-AIF_EXPECTED_WORKSPACE_CONFIG_SHA256=<rendered config sha256>
+AIF_BUILD_VOLUME_GROUP=aif-phone14-redroid-r48-fresh-v2
+AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION=CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2
 ```
+
+Only a Workspace fallback additionally sets
+`AIF_EXECUTION_SURFACE=CNB_WORKSPACE` and
+`AIF_EXPECTED_WORKSPACE_CONFIG_SHA256=<rendered config sha256>`. Do not pass
+those Workspace-only variables to the normal CI event.
 
 Do not set `AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID` or
 `AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256` in fresh mode.
@@ -206,6 +222,11 @@ dirty state fails closed. This path never uses `git clean` or repairs another
 project.
 
 ## CNB Workspace execution
+
+The reviewed cold seed should use the normal
+`api_trigger_aif_redroid_phone14_build` event and the CI config while build
+quota is available. It requires no WebIDE heartbeat and a failed Stage 0 does
+not retain a ten-minute Workspace.
 
 When the CNB CI core-time quota is unavailable, the same pinned build may run
 against the independent CNB Workspace quota. Do not maintain a second pipeline

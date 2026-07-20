@@ -1,0 +1,61 @@
+{
+  "schema_version": "aif.cnb-preclaim-failure-receipt/v1",
+  "build_id": "cnb-r88-1jtva96e9",
+  "pipeline_id": "cnb-r88-1jtva96e9-001",
+  "pipeline_commit": "7568a7085c6b6aa6d04157456e7b7713f5ef1458",
+  "branch": "codex/aif-phone14-r48-capability",
+  "event": "api_trigger_aif_redroid_phone14_workspace",
+  "runner": "10.235.16.9",
+  "result": "Failed",
+  "status": "Confirmed",
+  "failure_boundary": {
+    "prepare_status": "success",
+    "prepare_duration_ms": 10715,
+    "stage0_status": "error",
+    "stage0_duration_ms": 198,
+    "local_contract_tests_started": false,
+    "volume_claim_started": false,
+    "source_sync_status": "skipped",
+    "source_patch_status": "skipped",
+    "image_build_status": "skipped",
+    "artifact_push_status": "skipped"
+  },
+  "sources": {
+    "build_status": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/status/cnb-r88-1jtva96e9",
+      "raw_response_sha256": "d446251432be1ee704f4bc16c2b5746858ecfb3d74041d4cf019b75c30b90206"
+    },
+    "stage0": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs/stage/cnb-r88-1jtva96e9/cnb-r88-1jtva96e9-001/stage-0",
+      "raw_response_sha256": "aff6e5b2acb5a7bbe576b9e48305037c954a69faa8990f775d8291133864ca88"
+    },
+    "runner_log": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/runner/download/log/cnb-r88-1jtva96e9-001",
+      "raw_response_sha256": "f7120bcf4d083bb72841152d158a4619fd04a14247e1aa106a68c2f6f2d894bc"
+    }
+  },
+  "supporting_readonly_audit": {
+    "build_id": "cnb-vro-1jtvb4nm8",
+    "pipeline_id": "cnb-vro-1jtvb4nm8-001",
+    "runner": "10.235.0.4",
+    "result": "Observed",
+    "status": "Confirmed",
+    "entry_count": 0,
+    "free_bytes": 549755813888,
+    "mount_entry_count": 1,
+    "statvfs_read_only": true,
+    "build_status_response_sha256": "378a5640da35dd3b56244219b4c6083bef4316031460ad8c2a1307113d5e8c4e",
+    "stage0_response_sha256": "b87b2a5b7065102d986369957cbbe34517122c1c0e65fe291af4c9c393f2d4d7",
+    "inheritance_allowed": false,
+    "assertion_boundary": "This read-only observation applies only to Runner 10.235.0.4 and cannot prove the node-local volume state of cnb-r88-1jtva96e9 on Runner 10.235.16.9."
+  },
+  "decision": {
+    "retire_volume_group": "aif-phone14-redroid-r48-fresh-v1",
+    "next_volume_group": "aif-phone14-redroid-r48-fresh-v2",
+    "minimum_free_gib_unchanged": 400,
+    "next_trigger_surface": "CNB_BUILD",
+    "retry_without_new_review_allowed": false
+  },
+  "observed_at": "2026-07-20T16:45:00+08:00",
+  "assertion_boundary": "This receipt proves only that R88 failed before tests, volume claim, source sync and compilation. It does not identify the exact silent preclaim gate, prove an artifact, or provide runtime capability evidence."
+}
