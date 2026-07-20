@@ -1,0 +1,28 @@
+{
+  "attempt": 2,
+  "branch": "codex/aif-phone14-r48-capability",
+  "build_contract_sha256": "afa88199af4fa7ad0428f2586b9a8ed0c0978a4e24c6aa0338978ce8d45264d7",
+  "consumed_attempt_build_ids": [
+    "cnb-pug-1jtvipioo"
+  ],
+  "decision": "attempt_2_predecessor_runner_acquisition_only",
+  "empty_volume_authorization_present": false,
+  "event": "api_trigger_aif_redroid_phone14_workspace",
+  "expected_runner": "10.235.16.13",
+  "max_total_attempts": 3,
+  "observed_at": "2026-07-20T22:40:11+0800",
+  "pipeline_commit": "5794783a3748d455d2acc24d7aa9c874d300f721",
+  "preconditions": {
+    "dev_remaining_sec": 4304433,
+    "dev_total_sec": 5760000,
+    "dev_used_sec": 1455567,
+    "pending_builds": 0,
+    "running_workspaces": 0,
+    "same_commit_builds": 0
+  },
+  "request_sha256": "4bc719b4211b536c60057604d6c56f0951bbb04fc699eb9a77a9923c048d3143",
+  "request_without_trailing_lf_sha256": "f1c5b535ace7d2c969c30f848cc7f8fadbcd8ac4238559846767fac79815d5cf",
+  "schema_version": "aif.cnb-bounded-runner-acquisition-pretrigger/v1",
+  "workspace_config_bytes": 59810,
+  "workspace_config_sha256": "3a4912b7a78cd78a16e6d7a9bb72aaaf42ad949f97eef316c7a22bbbe91be315"
+}

@@ -57,7 +57,7 @@
               stage0_gate predecessor_runner_expectation_frozen test \
                 "${AIF_EXPECTED_PREDECESSOR_RUNNER}" = "10.235.16.13"
               case "${AIF_RUNNER_ACQUISITION_ATTEMPT:-}" in
-                2|3)
+                3)
                   printf 'AIF_STAGE0_GATE {"gate":"runner_acquisition_attempt","result":"Passed","status":"Confirmed"}\n'
                   ;;
                 *)

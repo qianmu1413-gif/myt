@@ -1,0 +1,998 @@
+"**":
+  api_trigger_aif_redroid_phone14_workspace:
+    - name: AIF Phone 14 - Android 14 ReDroid provider validation Workspace
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      services:
+        - vscode
+        - docker
+      docker:
+        build:
+          dockerfile: image_factory/build/aif_phone14_redroid/cnb_builder.Dockerfile
+          versionBy:
+            - image_factory/build/aif_phone14_redroid/cnb_builder.Dockerfile
+          sync: "true"
+        volumes:
+          - ${AIF_BUILD_VOLUME_GROUP}:/aif:read-write
+      stages:
+        - name: Authorize and verify immutable build inputs
+          timeout: 10m
+          script: |
+            set -eu
+            stage0_gate() {
+              gate_name="$1"
+              shift
+              if "$@"; then
+                printf 'AIF_STAGE0_GATE {"gate":"%s","result":"Passed","status":"Confirmed"}\n' \
+                  "${gate_name}"
+              else
+                printf 'AIF_STAGE0_GATE {"gate":"%s","result":"Failed","status":"Confirmed"}\n' \
+                  "${gate_name}" >&2
+                return 1
+              fi
+            }
+            stage0_gate build_authorization test \
+              "${AIF_BUILD_AUTHORIZATION:-}" = \
+              "CONFIRMED-AIF-PHONE14-REDROID-R45"
+            case "${AIF_BUILD_SCOPE:-}" in
+              component|smoke)
+                printf 'AIF_STAGE0_GATE {"gate":"build_scope","result":"Passed","status":"Confirmed"}\n'
+                ;;
+              *)
+                printf 'AIF_STAGE0_GATE {"gate":"build_scope","result":"Failed","status":"Confirmed"}\n' >&2
+                echo "AIF_BUILD_SCOPE must be component or smoke" >&2
+                exit 1
+                ;;
+            esac
+            stage0_gate expected_pipeline_commit_present test -n \
+              "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            stage0_gate pipeline_commit_match test "${CNB_COMMIT}" = \
+              "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            stage0_gate builder_architecture test "$(uname -m)" = "x86_64"
+            stage0_gate root_identity test "$(id -u)" -eq 0
+            stage0_gate execution_surface test \
+              "${AIF_EXECUTION_SURFACE:-}" = "CNB_WORKSPACE"
+            stage0_gate workspace_config_sha_present test -n \
+              "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256:-}"
+            workspace_config="$(mktemp)"
+            python3 image_factory/build/aif_phone14_redroid/render_workspace_config.py \
+              --source .cnb/aif_redroid_build.yml \
+              --output "${workspace_config}" > "${workspace_config}.sha256"
+            stage0_gate workspace_config_reported_sha test \
+              "$(cat "${workspace_config}.sha256")" = \
+              "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256}"
+            stage0_gate workspace_config_bytes_sha test \
+              "$(sha256sum "${workspace_config}" | cut -d ' ' -f 1)" = \
+              "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256}"
+            rm -f "${workspace_config}" "${workspace_config}.sha256"
+            initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"
+            if [ "${initialization_mode}" = predecessor_upgrade ]; then
+              stage0_gate predecessor_runner_expectation_present test -n \
+                "${AIF_EXPECTED_PREDECESSOR_RUNNER:-}"
+              stage0_gate predecessor_runner_expectation_frozen test \
+                "${AIF_EXPECTED_PREDECESSOR_RUNNER}" = "10.235.16.13"
+              case "${AIF_RUNNER_ACQUISITION_ATTEMPT:-}" in
+                2|3)
+                  printf 'AIF_STAGE0_GATE {"gate":"runner_acquisition_attempt","result":"Passed","status":"Confirmed"}\n'
+                  ;;
+                *)
+                  printf 'AIF_STAGE0_GATE {"gate":"runner_acquisition_attempt","result":"Failed","status":"Confirmed"}\n' >&2
+                  exit 1
+                  ;;
+              esac
+              stage0_gate runner_acquisition_max_attempts test \
+                "${AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS:-}" = "3"
+              stage0_gate predecessor_runner_match test \
+                "${CNB_RUNNER_IP:-}" = "${AIF_EXPECTED_PREDECESSOR_RUNNER}"
+            fi
+            observed_cpus="$(nproc)"
+            observed_mem_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
+            observed_volume_free_kib="$(df -Pk /aif | awk 'NR == 2 {print $4}')"
+            required_cpus=24
+            required_mem_kib=$((60 * 1024 * 1024))
+            required_volume_free_150g_kib=$((150 * 1024 * 1024))
+            required_volume_free_400g_kib=$((400 * 1024 * 1024))
+            printf 'AIF_STAGE0_OBSERVATION {"cpus":%s,"mem_kib":%s,"volume_free_kib":%s,"required_cpus":%s,"required_mem_kib":%s,"required_volume_free_150g_kib":%s,"required_volume_free_400g_kib":%s}\n' \
+              "${observed_cpus}" "${observed_mem_kib}" \
+              "${observed_volume_free_kib}" "${required_cpus}" \
+              "${required_mem_kib}" "${required_volume_free_150g_kib}" \
+              "${required_volume_free_400g_kib}"
+            stage0_gate minimum_cpu test "${observed_cpus}" -ge \
+              "${required_cpus}"
+            stage0_gate minimum_memory test "${observed_mem_kib}" -ge \
+              "${required_mem_kib}"
+            stage0_gate minimum_volume_free_150g test \
+              "${observed_volume_free_kib}" -ge \
+              "${required_volume_free_150g_kib}"
+            stage0_gate docker_import_platform sh -c \
+              'docker import --help | grep -q -- "--platform"'
+            fresh_empty_report=""
+            case "${initialization_mode}" in
+              predecessor_upgrade)
+                printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Passed","status":"Confirmed"}\n'
+                stage0_gate predecessor_volume_group test \
+                  "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                  "aif-phone14-redroid-r45"
+                stage0_gate predecessor_empty_authorization_absent test -z \
+                  "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}"
+                provenance="image_factory/build/aif_phone14_redroid/provenance"
+                out_predecessor_receipt="${provenance}/cnb-1go-1jtsv8n9q-terminal-receipt.json"
+                out_predecessor_status="${provenance}/cnb-1go-1jtsv8n9q-build-status.json"
+                out_predecessor_workspaces="${provenance}/cnb-running-workspaces-20260720T124511+0800.json"
+                stage0_gate predecessor_receipt_file_sha test \
+                  "$(sha256sum "${out_predecessor_receipt}" | awk '{print $1}')" = \
+                  "a9c7eaf35af3b2b710455a9edcc817032329c1246f2a0f080c224906ad98db51"
+                stage0_gate predecessor_status_file_sha test \
+                  "$(sha256sum "${out_predecessor_status}" | awk '{print $1}')" = \
+                  "b2107b90c0a878b6212c84eed21b396d734ea0e5af8e0d5ffe8fdd201517df69"
+                stage0_gate predecessor_workspaces_file_sha test \
+                  "$(sha256sum "${out_predecessor_workspaces}" | awk '{print $1}')" = \
+                  "c8e3d26d9f9a3fd18d56b343a9c7f9acfd4120d02b4f6d3a212c00d775a908b4"
+                stage0_gate predecessor_status_raw_sha test \
+                  "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_status}")" = \
+                  "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
+                stage0_gate predecessor_workspaces_raw_sha test \
+                  "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_workspaces}")" = \
+                  "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
+                stage0_gate predecessor_receipt_schema test \
+                  "$(jq -r .schema_version "${out_predecessor_receipt}")" = \
+                  "aif.cnb-successful-workspace-receipt/v1"
+                stage0_gate predecessor_receipt_build_id test \
+                  "$(jq -r .build_id "${out_predecessor_receipt}")" = \
+                  "cnb-1go-1jtsv8n9q"
+                stage0_gate predecessor_receipt_commit test \
+                  "$(jq -r .pipeline_commit "${out_predecessor_receipt}")" = \
+                  "b80c7db19635774b99fec38efe3e6a769759429d"
+                stage0_gate predecessor_terminal_status test \
+                  "$(jq -r .previous_build.terminal_status "${out_predecessor_receipt}")" = \
+                  "success"
+                stage0_gate predecessor_artifact_push_status test \
+                  "$(jq -r .previous_build.artifact_push_status "${out_predecessor_receipt}")" = \
+                  "success"
+                stage0_gate predecessor_workspace_inactive test \
+                  "$(jq -r .workspace_active "${out_predecessor_receipt}")" = "false"
+                stage0_gate predecessor_upgrade_precondition test \
+                  "$(jq -r .out_seal_upgrade_precondition.result "${out_predecessor_receipt}")" = \
+                  "Passed"
+                stage0_gate predecessor_receipt_status_source test \
+                  "$(jq -r .sources.build_status.raw_response_sha256 "${out_predecessor_receipt}")" = \
+                  "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
+                stage0_gate predecessor_receipt_workspaces_source test \
+                  "$(jq -r .sources.running_workspaces.raw_response_sha256 "${out_predecessor_receipt}")" = \
+                  "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
+                stage0_gate predecessor_status_success test \
+                  "$(jq -r .status "${out_predecessor_status}")" = "success"
+                stage0_gate predecessor_push_stage_success test \
+                  "$(jq -r '.pipelinesStatus["cnb-1go-1jtsv8n9q-001"].stages[5].status' "${out_predecessor_status}")" = \
+                  "success"
+                stage0_gate predecessor_running_workspaces_total test \
+                  "$(jq -r .total "${out_predecessor_workspaces}")" = "0"
+                stage0_gate predecessor_running_workspaces_list test \
+                  "$(jq -r '.list | length' "${out_predecessor_workspaces}")" = "0"
+                predecessor_out="/aif/out/android-14.0.0_r45-redroid-r47-dev-b386"
+                predecessor_seal="$(jq -r .source_seal_sha256 "${out_predecessor_receipt}")"
+                stage0_gate predecessor_source_seal_frozen test \
+                  "${predecessor_seal}" = \
+                  "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a"
+                stage0_gate predecessor_out_directory test -d "${predecessor_out}"
+                stage0_gate predecessor_out_not_symlink test ! -L "${predecessor_out}"
+                stage0_gate predecessor_out_seal_file test -f \
+                  "${predecessor_out}/.aif_source_seal"
+                stage0_gate predecessor_out_seal_not_symlink test ! -L \
+                  "${predecessor_out}/.aif_source_seal"
+                stage0_gate predecessor_out_seal_match test \
+                  "$(cat "${predecessor_out}/.aif_source_seal")" = \
+                  "${predecessor_seal}"
+                stage0_gate predecessor_source_out_symlink test -L \
+                  /aif/aosp/android-14.0.0_r45-redroid/out
+                stage0_gate predecessor_source_out_target test \
+                  "$(readlink /aif/aosp/android-14.0.0_r45-redroid/out)" = \
+                  "${predecessor_out}"
+                stage0_gate predecessor_upgrade_build_id test \
+                  "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}" = \
+                  "cnb-1go-1jtsv8n9q"
+                stage0_gate predecessor_upgrade_status_sha test \
+                  "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}" = \
+                  "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
+                ;;
+              empty_volume_fresh)
+                printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Passed","status":"Confirmed"}\n'
+                stage0_gate fresh_scope test "${AIF_BUILD_SCOPE}" = "smoke"
+                stage0_gate minimum_volume_free_400g test \
+                  "${observed_volume_free_kib}" -ge \
+                  "${required_volume_free_400g_kib}"
+                stage0_gate fresh_volume_group test \
+                  "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                  "aif-phone14-redroid-r48-fresh-v2"
+                stage0_gate fresh_volume_authorization test \
+                  "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}" = \
+                  "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2"
+                stage0_gate predecessor_build_id_absent test -z \
+                  "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}"
+                stage0_gate predecessor_status_evidence_absent test -z \
+                  "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}"
+                if fresh_empty_report="$(python3 \
+                  image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py \
+                  --root /aif 2>&1)"; then
+                  printf '%s\n' "${fresh_empty_report}"
+                else
+                  printf 'AIF_STAGE0_GATE {"gate":"fresh_empty_volume","result":"Failed","status":"Confirmed"}\n' >&2
+                  printf '%s\n' "${fresh_empty_report}" >&2
+                  exit 1
+                fi
+                stage0_gate fresh_empty_volume test \
+                  "$(printf '%s\n' "${fresh_empty_report}" | jq -r .result)" = \
+                  "Passed"
+                ;;
+              *)
+                printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Failed","status":"Confirmed"}\n' >&2
+                echo "AIF_OUT_INITIALIZATION_MODE must be predecessor_upgrade or empty_volume_fresh" >&2
+                exit 1
+                ;;
+            esac
+            contract="image_factory/build/aif_phone14_redroid/build_contract.json"
+            python3 -m json.tool "${contract}" >/dev/null
+            python3 -m unittest -v image_factory.build.aif_phone14_redroid.test_redroid_lane
+            python3 -m unittest -v \
+              image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out
+            python3 -m unittest -v \
+              image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr
+            python3 -m unittest -v \
+              image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume
+            python3 -m unittest -v image_factory.build.aif_phone14_redroid.g7_g12_test
+            python3 -m unittest discover -v \
+              -s image_factory/build/aif_phone14 -p 'test_*.py'
+            python3 -m unittest discover -v \
+              -s image_factory/profiles -p 'test_*.py'
+            python3 -m unittest discover -v \
+              -s image_factory/runtime -p 'test_*.py'
+            python3 \
+              image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/test_camera_provider.py
+            python3 \
+              image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/gnss/tests/test_contract.py
+            python3 \
+              image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/power_thermal/tests/test_contract.py
+            python3 \
+              image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/power/tests/test_contract.py
+            python3 \
+              image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/probes/r48_capability/test_probe_contract.py
+            lock="/aif/locks/aif-phone14-redroid-r45"
+            if [ "${initialization_mode}" = empty_volume_fresh ]; then
+              fresh_claim_report="$(python3 \
+                image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py \
+                --root /aif \
+                --claim-build-id "${CNB_BUILD_ID}" \
+                --claim-commit "${CNB_COMMIT}")"
+              test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
+              test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+            else
+              mkdir -p "$(dirname "${lock}")"
+              if mkdir "${lock}" 2>/dev/null; then
+                printf '%s\n' "${CNB_BUILD_ID}" > "${lock}/build_id"
+                printf '%s\n' "${CNB_COMMIT}" > "${lock}/commit"
+              else
+                lock_build_id="$(cat "${lock}/build_id")"
+                lock_commit="$(cat "${lock}/commit")"
+                if [ "${lock_build_id}" != "${CNB_BUILD_ID}" ] || \
+                   [ "${lock_commit}" != "${CNB_COMMIT}" ]; then
+                  printf 'AIF_REDROID_BUILD_LOCKED owner_build=%s owner_commit=%s\n' \
+                    "${lock_build_id}" "${lock_commit}" >&2
+                  exit 1
+                fi
+              fi
+            fi
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            mkdir -p "${evidence}"
+            printf '%s\n' "${initialization_mode}" > \
+              "${evidence}/out_initialization_mode.txt"
+            if [ "${initialization_mode}" = empty_volume_fresh ]; then
+              printf '%s\n' "${fresh_claim_report}" > \
+                "${evidence}/fresh_volume_claim.json"
+              test "$(jq -r .result "${evidence}/fresh_volume_claim.json")" = \
+                "Passed"
+            fi
+            python3 image_factory/build/aif_phone14_redroid/g7_g12_gate.py \
+              --mode contract \
+              --contract "${contract}" \
+              --output "${evidence}/G7_G12_CONTRACT_GATE.json"
+            test "$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["source"]["revision"])')" = "android-14.0.0_r45"
+            printf '%s\n' "${AIF_BUILD_SCOPE}" > "${evidence}/build_scope.txt"
+            find \
+              image_factory/build/aif_phone14 \
+              image_factory/profiles \
+              image_factory/capability \
+              image_factory/runtime \
+              image_factory/userdata/install_redroid_modem_inputs.sh \
+              image_factory/real_device_dataset/redmi13r5g/device.json \
+              image_factory/real_device_dataset/zflip4/device.json \
+              -type f ! -path '*/__pycache__/*' -print0 | \
+              sort -z | xargs -0 sha256sum > \
+              "${evidence}/factory_inputs.sha256"
+            find image_factory/build/aif_phone14_redroid \
+              -type f ! -path '*/__pycache__/*' -print0 | \
+              sort -z | xargs -0 sha256sum >> \
+              "${evidence}/factory_inputs.sha256"
+
+        - name: Sync pinned AOSP and ReDroid source
+          timeout: 5h
+          script: |
+            set -eu
+            root="/aif/aosp/android-14.0.0_r45-redroid"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            workspace="$(pwd)"
+            lock="/aif/locks/aif-phone14-redroid-r45"
+            test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
+            test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+            mkdir -p "${root}/.repo/local_manifests" "${evidence}"
+            export GIT_TERMINAL_PROMPT=0
+            git config --global user.name "AIF CNB Builder"
+            git config --global user.email "aif-builder@invalid.example"
+            git config --global color.ui false
+            git lfs install
+            if [ -f "${root}/build/envsetup.sh" ]; then
+              python3 \
+                "${workspace}/image_factory/build/aif_phone14_redroid/prepare_cached_source.py" \
+                --aosp-root "${root}" \
+                --output "${evidence}/cached_source_prepare.json"
+            fi
+            cd "${root}"
+            repo init \
+              --partial-clone \
+              --clone-filter=blob:limit=10M \
+              --no-use-superproject \
+              -u https://android.googlesource.com/platform/manifest \
+              -b android-14.0.0_r45 </dev/null
+            test "$(git -C .repo/manifests rev-parse HEAD)" = \
+              "cdd65f69a8434b04def0262e13b55af8da8527cd"
+            cp "${workspace}/image_factory/build/aif_phone14_redroid/pinned_local_manifest.xml" \
+              .repo/local_manifests/aif_phone14_redroid.xml
+            contract="${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json"
+            for checkout_project in \
+              prebuilts/clang/host/linux-x86 \
+              prebuilts/misc \
+              prebuilts/remoteexecution-client \
+              prebuilts/rust
+            do
+              checkout_path="${root}/${checkout_project}"
+              expected_head="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"]["projects"][sys.argv[2]])' "${contract}" "${checkout_project}")"
+              checkout_slug="$(printf '%s' "${checkout_project}" | tr '/' '_')"
+              recovery_report="${evidence}/checkout_recovery_${checkout_slug}.json"
+              python3 \
+                "${workspace}/image_factory/build/aif_phone14_redroid/prepare_clang_checkout.py" \
+                --project "${checkout_project}" \
+                --checkout "${checkout_path}" \
+                --expected-head "${expected_head}" \
+                --interrupted-head "${expected_head}" \
+                --deletion-list-output \
+                  "${evidence}/checkout_deleted_entries_${checkout_slug}.porcelain-z" \
+                --output "${recovery_report}"
+              recovery_action="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["action"])' "${recovery_report}")"
+              if [ "${recovery_action}" != "already_healthy" ]; then
+                repo sync -c -d -j1 --fail-fast --force-sync \
+                  --no-clone-bundle --no-tags "${checkout_project}" </dev/null
+              fi
+              test -d "${checkout_path}"
+              test "$(git -C "${checkout_path}" rev-parse HEAD)" = "${expected_head}"
+              test -z "$(git -C "${checkout_path}" status --porcelain)"
+              index_lock="$(git -C "${checkout_path}" rev-parse --absolute-git-dir)/index.lock"
+              test ! -e "${index_lock}"
+              test ! -L "${index_lock}"
+            done
+            repo sync -c -d -j16 --fail-fast --no-clone-bundle --no-tags </dev/null &
+            sync_pid=$!
+            while kill -0 "${sync_pid}" 2>/dev/null; do
+              sleep 30
+              if kill -0 "${sync_pid}" 2>/dev/null; then
+                echo "AIF_REDROID_SYNC_HEARTBEAT $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                df -Pk /aif | tail -1
+              fi
+            done
+            wait "${sync_pid}"
+            python3 \
+              "${workspace}/image_factory/build/aif_phone14_redroid/materialize_lfs_prebuilt.py" \
+              --aosp-root "${root}" \
+              --contract \
+                "${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json" \
+              --materialize \
+              --output "${evidence}/webview_prebuilt_materialization.json"
+            repo forall -c \
+              'status="$(git status --porcelain)"; test -z "${status}" || { echo "${REPO_PATH}: ${status}" >&2; exit 1; }'
+            repo manifest -r -o "${evidence}/repo_manifest.xml"
+            python3 - "${root}" "${workspace}/image_factory/build/aif_phone14_redroid/build_contract.json" <<'PY'
+            import json, pathlib, subprocess, sys
+            root = pathlib.Path(sys.argv[1])
+            contract = json.load(open(sys.argv[2], encoding="utf-8"))
+            for path, expected in contract["source"]["projects"].items():
+                observed = subprocess.check_output(
+                    ["git", "-C", str(root / path), "rev-parse", "HEAD"], text=True
+                ).strip()
+                if observed != expected:
+                    raise SystemExit(f"PIN_MISMATCH {path} {observed} {expected}")
+            PY
+
+        - name: Apply strict upstream patches and stage AIF Radio product
+          timeout: 30m
+          script: |
+            set -eu
+            root="/aif/aosp/android-14.0.0_r45-redroid"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            workspace="$(pwd)"
+            lock="/aif/locks/aif-phone14-redroid-r45"
+            test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
+            test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+            patches="/aif/tools/redroid-patches-a5c70c0"
+            if [ ! -d "${patches}/.git" ]; then
+              git clone https://github.com/remote-android/redroid-patches.git "${patches}"
+            fi
+            git -C "${patches}" fetch --all --tags --prune
+            git -C "${patches}" checkout --detach a5c70c0dd89c12b5027c902ab4182f31d38f3bb7
+            test "$(git -C "${patches}" rev-parse HEAD)" = \
+              "a5c70c0dd89c12b5027c902ab4182f31d38f3bb7"
+            python3 image_factory/build/aif_phone14_redroid/apply_strict_redroid_patches.py \
+              --aosp-root "${root}" \
+              --patch-root "${patches}" \
+              --apply \
+              --output "${evidence}/redroid_upstream_patches.json"
+            python3 image_factory/build/aif_phone14_redroid/stage_product.py \
+              --aosp-root "${root}" \
+              --allow-replace-sha256 \
+                3867f0d6f520cd26ff2e691fbc888c20d4bd71035706f825e85642047d24b6ec \
+              --allow-replace-sha256 \
+                ae17baa76b99299508e97b64086628885aa6b88fefb73b5b6e208e1a8dd5e0a3 \
+              --allow-replace-sha256 \
+                aef2f753ea5075f976d7c2220f0dac8e8c85dfcae7f521fb1e509aa53059b677 \
+              --allow-replace-sha256 \
+                e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234 \
+              --allow-replace-sha256 \
+                6bfbedfe6744b6608afb9828b42112fd54c4aaef2ac771a24052fe451385dc02 \
+              --allow-replace-sha256 \
+                c01d0a8a1f215b85939b608bc34158c10fc55c91bf2f90c99f93ee95d1e762ee \
+              --stage \
+              --output "${evidence}/aif_redroid_product_stage.json"
+            python3 image_factory/build/aif_phone14_redroid/patch_redroid_telephony.py \
+              --aosp-root "${root}" \
+              --apply \
+              --output "${evidence}/redroid_telephony_patch.json"
+            python3 image_factory/build/aif_phone14/patch_cuttlefish_modem.py \
+              --aosp-root "${root}" \
+              --apply \
+              --output "${evidence}/modem_identity_patch.json"
+            python3 image_factory/build/aif_phone14_redroid/patch_redroid_gralloc_ycbcr.py \
+              --aosp-root "${root}" \
+              --apply \
+              --output "${evidence}/redroid_gralloc_ycbcr_patch.json"
+            python3 \
+              image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/gnss/patch_upstream_example.py \
+              --aosp-root "${root}" \
+              --apply \
+              --output "${evidence}/gnss_route_source_patch.json"
+            cd "${root}"
+            repo manifest -r -o "${evidence}/repo_manifest_after_patches.xml"
+            {
+              find device/aif/aif_phone14_redroid -type f -print0
+              printf '%s\0' \
+                device/redroid/redroid.prop \
+                device/redroid/redroid.mk \
+                device/google/cuttlefish/host/commands/modem_simulator/Android.bp \
+                device/google/cuttlefish/host/commands/modem_simulator/data_service.cpp \
+                device/google/cuttlefish/host/commands/modem_simulator/misc_service.cpp \
+                device/google/cuttlefish/host/commands/modem_simulator/network_service.cpp \
+                device/google/cuttlefish/host/commands/modem_simulator/sim_service.cpp \
+                device/google/cuttlefish/host/commands/modem_simulator/nvram_config.cpp \
+                device/google/cuttlefish/guest/hals/ril/reference-ril/reference-ril.c \
+                device/google/cuttlefish/guest/hals/ril/reference-libril/RefRadioModem.cpp \
+                device/google/cuttlefish/guest/hals/ril/reference-libril/Android.bp \
+                hardware/interfaces/gnss/aidl/default/Gnss.cpp \
+                hardware/interfaces/gnss/aidl/default/Gnss.h \
+                hardware/interfaces/gnss/aidl/default/Android.bp \
+                vendor/redroid/gralloc/gralloc.cpp \
+                vendor/redroid/gralloc/mapper.cpp \
+                vendor/redroid/gralloc/gralloc_priv.h
+            } | sort -z | xargs -0 sha256sum > "${evidence}/managed_source_seal.sha256"
+            python3 "${workspace}/image_factory/build/aif_phone14_redroid/stage_product.py" \
+              --aosp-root "${root}" | \
+              python3 -c 'import json,sys; print(json.load(sys.stdin)["tree_sha256"])' > \
+              "${evidence}/device_tree.digest"
+            cd "${evidence}"
+            sha256sum \
+              repo_manifest_after_patches.xml \
+              managed_source_seal.sha256 \
+              device_tree.digest \
+              > source_seal_inputs.sha256
+            cd "${workspace}"
+            python3 - \
+              "${evidence}/SOURCE_SEAL.json" \
+              "${evidence}/repo_manifest_after_patches.xml" \
+              "${evidence}/managed_source_seal.sha256" \
+              "${evidence}/device_tree.digest" \
+              image_factory/build/aif_phone14_redroid/build_contract.json \
+              image_factory/build/aif_phone14_redroid/pinned_local_manifest.xml \
+              "${CNB_COMMIT}" <<'PY'
+            import hashlib, json, pathlib, sys
+            output, repo_manifest, managed, device_tree, contract, local_manifest, commit = sys.argv[1:]
+            def digest(path):
+                return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+            inputs = {
+                "pipeline_commit": commit,
+                "repo_manifest_sha256": digest(repo_manifest),
+                "managed_source_manifest_sha256": digest(managed),
+                "device_tree_sha256": pathlib.Path(device_tree).read_text().strip(),
+                "build_contract_sha256": digest(contract),
+                "local_manifest_sha256": digest(local_manifest),
+            }
+            seal = hashlib.sha256(json.dumps(
+                inputs, sort_keys=True, separators=(",", ":")
+            ).encode()).hexdigest()
+            pathlib.Path(output).write_text(json.dumps({
+                "schema_version": "aif.redroid-source-seal/v1",
+                "inputs": inputs,
+                "source_seal_sha256": seal,
+            }, indent=2) + "\n", encoding="utf-8")
+            PY
+            python3 -c \
+              'import json,sys; print(json.load(open(sys.argv[1]))["source_seal_sha256"])' \
+              "${evidence}/SOURCE_SEAL.json" > "${evidence}/source_seal.digest"
+
+        - name: Build ARM64 ReDroid validation image
+          timeout: 8h
+          script: |
+            bash <<'AIF_BUILD'
+            set -eo pipefail
+            root="/aif/aosp/android-14.0.0_r45-redroid"
+            workspace="$(pwd)"
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            lock="/aif/locks/aif-phone14-redroid-r45"
+            test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
+            test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+            initialization_mode="$(cat "${evidence}/out_initialization_mode.txt")"
+            case "${initialization_mode}" in
+              predecessor_upgrade)
+                test "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                  "aif-phone14-redroid-r45"
+                out_cache="/aif/out/android-14.0.0_r45-redroid-r47-dev-b386"
+                test -d "${out_cache}"
+                test ! -L "${out_cache}"
+                test -L "${root}/out"
+                test "$(readlink "${root}/out")" = "${out_cache}"
+                ;;
+              empty_volume_fresh)
+                test "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                  "aif-phone14-redroid-r48-fresh-v2"
+                test "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}" = \
+                  "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2"
+                test "$(jq -r .schema_version "${evidence}/fresh_volume_claim.json")" = \
+                  "aif.redroid-fresh-volume-claim/v1"
+                test "$(jq -r .result "${evidence}/fresh_volume_claim.json")" = \
+                  "Passed"
+                test "$(jq -r .claim_validation.build_id "${evidence}/fresh_volume_claim.json")" = \
+                  "${CNB_BUILD_ID}"
+                test "$(jq -r .claim_validation.pipeline_commit "${evidence}/fresh_volume_claim.json")" = \
+                  "${CNB_COMMIT}"
+                short_commit="$(printf '%s' "${CNB_COMMIT}" | cut -c1-12)"
+                out_cache="/aif/out/android-14.0.0_r45-redroid-r48-fresh-${short_commit}"
+                test ! -e "${out_cache}"
+                test ! -L "${out_cache}"
+                test ! -e "${root}/out"
+                test ! -L "${root}/out"
+                ;;
+              *)
+                echo "AIF_REDROID_UNKNOWN_OUT_INITIALIZATION_MODE ${initialization_mode}" >&2
+                exit 1
+                ;;
+            esac
+            export OUT_DIR=out
+            export DIST_DIR="/aif/dist/${CNB_BUILD_ID}"
+            export BUILD_NUMBER="AIF14R45RD1"
+            export BUILD_USERNAME="aif"
+            export BUILD_HOSTNAME="aif-cnb-builder"
+            export BUILD_DATETIME="1784246400"
+            test -d "${evidence}"
+            cd "${root}"
+            (cd "${evidence}" && sha256sum -c source_seal_inputs.sha256)
+            sha256sum -c "${evidence}/managed_source_seal.sha256"
+            source_seal="$(cat "${evidence}/source_seal.digest")"
+            out_seal="${out_cache}/.aif_source_seal"
+            case "${initialization_mode}" in
+              predecessor_upgrade)
+                test -f "${out_seal}"
+                test ! -L "${out_seal}"
+                observed_out_seal="$(cat "${out_seal}")"
+                if [ "${observed_out_seal}" != "${source_seal}" ]; then
+                  previous_build="${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}"
+                  out_predecessor_receipt="${workspace}/image_factory/build/aif_phone14_redroid/provenance/cnb-1go-1jtsv8n9q-terminal-receipt.json"
+                  test "${previous_build}" = \
+                    "$(jq -r .build_id "${out_predecessor_receipt}")"
+                  previous_evidence="/aif/evidence/${previous_build}"
+                  test -f "${previous_evidence}/source_seal.digest"
+                  test "$(cat "${previous_evidence}/source_seal.digest")" = \
+                    "${observed_out_seal}"
+                  test "${observed_out_seal}" = \
+                    "$(jq -r .source_seal_sha256 "${out_predecessor_receipt}")"
+                  test "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}" = \
+                    "$(jq -r .sources.build_status.raw_response_sha256 "${out_predecessor_receipt}")"
+                  jq -n \
+                    --arg previous_build "${previous_build}" \
+                    --arg previous_seal "${observed_out_seal}" \
+                    --arg current_seal "${source_seal}" \
+                    --arg status_sha "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256}" \
+                    '{schema_version:"aif.redroid-out-seal-upgrade/v1",previous_build_id:$previous_build,previous_source_seal_sha256:$previous_seal,current_source_seal_sha256:$current_seal,external_status_evidence_sha256:$status_sha,result:"Passed",status:"Confirmed"}' > \
+                    "${evidence}/out_seal_upgrade.json"
+                  test ! -e "${out_seal}.new"
+                  test ! -L "${out_seal}.new"
+                  printf '%s\n' "${source_seal}" > "${out_seal}.new"
+                  test -f "${out_seal}.new"
+                  test ! -L "${out_seal}.new"
+                  mv "${out_seal}.new" "${out_seal}"
+                fi
+                ;;
+              empty_volume_fresh)
+                fresh_out_report="$(python3 \
+                  "${workspace}/image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py" \
+                  --root /aif \
+                  --initialize-out-cache "${out_cache}" \
+                  --source-seal "${source_seal}" \
+                  --owner-build-id "${CNB_BUILD_ID}" \
+                  --owner-commit "${CNB_COMMIT}")"
+                printf '%s\n' "${fresh_out_report}" > \
+                  "${evidence}/fresh_out_initialization.json"
+                test "$(jq -r .schema_version "${evidence}/fresh_out_initialization.json")" = \
+                  "aif.redroid-fresh-out-initialization/v1"
+                test "$(jq -r .build_id "${evidence}/fresh_out_initialization.json")" = \
+                  "${CNB_BUILD_ID}"
+                test "$(jq -r .pipeline_commit "${evidence}/fresh_out_initialization.json")" = \
+                  "${CNB_COMMIT}"
+                test "$(jq -r .source_seal_sha256 "${evidence}/fresh_out_initialization.json")" = \
+                  "${source_seal}"
+                test "$(jq -r .out_cache "${evidence}/fresh_out_initialization.json")" = \
+                  "${out_cache}"
+                test "$(jq -r .result "${evidence}/fresh_out_initialization.json")" = \
+                  "Passed"
+                test ! -e "${root}/out"
+                test ! -L "${root}/out"
+                ln -s "${out_cache}" "${root}/out"
+                ;;
+            esac
+            test -d "${out_cache}"
+            test ! -L "${out_cache}"
+            test -f "${out_seal}"
+            test ! -L "${out_seal}"
+            test "$(cat "${out_seal}")" = "${source_seal}"
+            test -L "${root}/out"
+            test "$(readlink "${root}/out")" = "${out_cache}"
+            mkdir -p "${DIST_DIR}"
+            source build/envsetup.sh
+            lunch aif_phone14_redroid-userdebug
+            product_out="$(get_build_var PRODUCT_OUT)"
+            case "${product_out}" in
+              /*) ;;
+              *) product_out="${root}/${product_out}" ;;
+            esac
+            printf '%s\n' "${product_out}" > "${evidence}/product_out.txt"
+            if [ "${initialization_mode}" = empty_volume_fresh ]; then
+              mkdir -p "${product_out}"
+            fi
+            python3 \
+              "${workspace}/image_factory/build/aif_phone14_redroid/clean_stale_power_product_out.py" \
+              --product-out "${product_out}" \
+              --output "${evidence}/stale_power_product_out_cleanup.json"
+            m -j24 aif-carrier-setup aif-modem-simulator \
+              aif-modem-identity-reader-test aif-sensors-service \
+              android.hardware.camera.provider.aif gralloc.redroid \
+              libril-modem-lib libcuttlefish-rild \
+              AifR48CapabilityProbe \
+              com.android.hardware.gnss aif-gnss-route-config \
+              aif-environment-service aif-power-service aif-power-thermal-config \
+              vendor_sepolicy.cil vendor_file_contexts vendor_property_contexts
+            carrier_binary="${product_out}/vendor/bin/aif-carrier-setup"
+            modem_binary="${product_out}/vendor/bin/hw/aif-modem-simulator"
+            sensor_binary="${product_out}/vendor/bin/hw/android.hardware.sensors-service"
+            camera_binary="${product_out}/vendor/bin/hw/android.hardware.camera.provider.aif"
+            gralloc_binary="${product_out}/vendor/lib64/hw/gralloc.redroid.so"
+            rild_binary="${product_out}/vendor/bin/hw/libcuttlefish-rild"
+            radio_modem_library="${product_out}/vendor/lib64/libril-modem-lib.so"
+            environment_binary="${product_out}/vendor/bin/hw/android.hardware.environment-service.aif"
+            power_binary="${product_out}/vendor/bin/hw/android.hardware.power-service.aif"
+            gnss_apex="${product_out}/vendor/apex/com.android.hardware.gnss.apex"
+            capability_probe_apk="$(find \
+              "${product_out}/testcases/AifR48CapabilityProbe" \
+              -type f -name 'AifR48CapabilityProbe.apk' -print -quit)"
+            for binary in "${modem_binary}" "${sensor_binary}" "${camera_binary}" "${rild_binary}" "${environment_binary}" "${power_binary}"; do
+              test -x "${binary}"
+              file "${binary}" | grep -q 'ELF 64-bit.*ARM aarch64'
+              readelf -h "${binary}" | grep -q 'Machine:.*AArch64'
+            done
+            test -s "${gnss_apex}"
+            test -f "${gralloc_binary}"
+            file "${gralloc_binary}" | grep -q 'ELF 64-bit.*ARM aarch64'
+            readelf -h "${gralloc_binary}" | grep -q 'Machine:.*AArch64'
+            nm -D -C "${gralloc_binary}" | grep -Fq 'gralloc_lock_ycbcr'
+            test -n "${capability_probe_apk}"
+            test -s "${capability_probe_apk}"
+            python3 - \
+              "${capability_probe_apk}" \
+              "${evidence}/AifR48CapabilityProbe.apk" \
+              "${evidence}/aif_r48_capability_probe_apk.sha256" <<'PY'
+            import hashlib, pathlib, shutil, sys, zipfile
+            source, destination, receipt = map(pathlib.Path, sys.argv[1:])
+            with zipfile.ZipFile(source) as archive:
+                if archive.testzip() is not None:
+                    raise SystemExit("AIF R48 probe APK has an invalid ZIP member")
+                names = set(archive.namelist())
+                if "AndroidManifest.xml" not in names or "classes.dex" not in names:
+                    raise SystemExit("AIF R48 probe APK is missing manifest or bytecode")
+            shutil.copyfile(source, destination)
+            digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+            receipt.write_text(f"{digest}  {destination.name}\n", encoding="ascii")
+            PY
+            test -s "${product_out}/vendor/etc/aif/gnss_route.csv"
+            test -s "${product_out}/vendor/etc/aif/power_thermal.conf"
+            test -f "${radio_modem_library}"
+            file "${radio_modem_library}" | grep -q 'ELF 64-bit.*ARM aarch64'
+            readelf -h "${radio_modem_library}" | grep -q 'Machine:.*AArch64'
+            grep -aFq '/data/vendor/aif/modem/aif_modem_identity.json' "${radio_modem_library}"
+            if grep -aFq '867400022047199' "${radio_modem_library}"; then
+              echo AIF_REDROID_RADIO_MODEM_LIBRARY_LITERAL_IMEI_REJECTED >&2
+              exit 1
+            fi
+            test -x "${carrier_binary}"
+            head -1 "${carrier_binary}" | grep -qx '#!/system/bin/sh'
+            vendor_sepolicy="${product_out}/vendor/etc/selinux/vendor_sepolicy.cil"
+            vendor_file_contexts="${product_out}/vendor/etc/selinux/vendor_file_contexts"
+            vendor_property_contexts="${product_out}/vendor/etc/selinux/vendor_property_contexts"
+            test -s "${vendor_sepolicy}"
+            test -s "${vendor_file_contexts}"
+            test -s "${vendor_property_contexts}"
+            grep -F '/vendor/bin/hw/android\.hardware\.camera\.provider\.aif' \
+              "${vendor_file_contexts}" | \
+              grep -Fq 'u:object_r:hal_camera_default_exec:s0'
+            grep -F '/vendor/bin/hw/android\.hardware\.environment-service\.aif' \
+              "${vendor_file_contexts}" | \
+              grep -Fq 'u:object_r:hal_aif_environment_exec:s0'
+            grep -F '/vendor/bin/hw/android\.hardware\.power-service\.aif' \
+              "${vendor_file_contexts}" | \
+              grep -Fq 'u:object_r:hal_aif_power_exec:s0'
+            grep -F '/vendor/etc/aif ' "${vendor_file_contexts}" | \
+              grep -Fq 'u:object_r:vendor_aif_config_dir:s0'
+            grep -F '/vendor/etc/aif/gnss_route\.csv' "${vendor_file_contexts}" | \
+              grep -Fq 'u:object_r:vendor_aif_gnss_config_file:s0'
+            grep -F '/vendor/etc/aif/power_thermal\.conf' "${vendor_file_contexts}" | \
+              grep -Fq 'u:object_r:vendor_aif_config_file:s0'
+            grep -F 'persist.vendor.aif.power.scenario' "${vendor_property_contexts}" | \
+              grep -Fq 'u:object_r:vendor_aif_power_prop:s0 exact string'
+            sha256sum "${carrier_binary}" "${modem_binary}" "${sensor_binary}" "${camera_binary}" "${gralloc_binary}" "${rild_binary}" "${radio_modem_library}" "${environment_binary}" "${power_binary}" "${gnss_apex}" > \
+              "${evidence}/radio_component_binaries.sha256"
+            sha256sum "${vendor_sepolicy}" "${vendor_file_contexts}" "${vendor_property_contexts}" > \
+              "${evidence}/selinux_component_outputs.sha256"
+            scope="$(cat "${evidence}/build_scope.txt")"
+            if [ "${scope}" = component ]; then
+              echo AIF_REDROID_COMPONENT_GATE_PASSED
+              exit 0
+            fi
+            m -j24 systemimage vendorimage
+            AIF_BUILD
+
+        - name: Audit and package provider-validation rootfs
+          timeout: 1h
+          script: |
+            set -eu
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            lock="/aif/locks/aif-phone14-redroid-r45"
+            test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
+            test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+            scope="$(cat "${evidence}/build_scope.txt")"
+            if [ "${scope}" = component ]; then
+              echo AIF_REDROID_COMPONENT_SCOPE_NO_ROOTFS
+              exit 0
+            fi
+            release="/aif/release/${CNB_BUILD_ID}"
+            work="/aif/package/${CNB_BUILD_ID}"
+            product_out="$(cat "${evidence}/product_out.txt")"
+            mkdir -p "${release}"
+            python3 image_factory/build/aif_phone14_redroid/package_rootfs.py \
+              --product-out "${product_out}" \
+              --work-dir "${work}" \
+              --output "${release}/rootfs.tar" \
+              --report "${evidence}/rootfs_package.json"
+            python3 image_factory/build/aif_phone14_redroid/audit_build_outputs.py \
+              --product-out "${product_out}" \
+              --rootfs "${work}/rootfs" \
+              --output "${evidence}/AIF_REDROID_BUILD_MANIFEST.json"
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/libcuttlefish-rild'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/lib64/libril-modem-lib.so'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/aif-modem-simulator'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/aif-carrier-setup'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/android.hardware.sensors-service'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/android.hardware.camera.provider.aif'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/lib64/hw/gralloc.redroid.so'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/apex/com.android.hardware.gnss.apex'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/aif/gnss_route.csv'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/android.hardware.environment-service.aif'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/init/aif-environment-service.rc'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/aif-environment-service.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/bin/hw/android.hardware.power-service.aif'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/init/aif-power-service.rc'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/aif-power-service.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/aif/power_thermal.conf'
+            for forbidden in \
+              './vendor/bin/hw/android.hardware.health-service.example' \
+              './vendor/bin/hw/android.hardware.power-service.example' \
+              './vendor/bin/hw/android.hardware.thermal@2.0-service.mock' \
+              './vendor/etc/init/android.hardware.health-service.example.rc' \
+              './vendor/etc/init/android.hardware.power-service.example.rc' \
+              './vendor/etc/init/power-default.rc' \
+              './vendor/etc/init/android.hardware.thermal@2.0-service.rc' \
+              './vendor/etc/vintf/manifest/android.hardware.health-service.example.xml' \
+              './vendor/etc/vintf/manifest/android.hardware.power.xml' \
+              './vendor/etc/vintf/manifest/power-default.xml' \
+              './vendor/etc/vintf/manifest/android.hardware.thermal@2.0-service.xml'; do
+              if tar -tf "${release}/rootfs.tar" | grep -Fxq "${forbidden}"; then
+                echo "AIF_LEGACY_ENVIRONMENT_ARTIFACT_REJECTED ${forbidden}" >&2
+                exit 1
+              fi
+            done
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/init/aif-sensors-service.rc'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/aif-sensors-service.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/vintf/manifest/android.hardware.camera.provider.aif.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/permissions/aif-camera-feature-permission.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/media_profiles_V1_0.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './vendor/etc/permissions/aif-unavailable-features.xml'
+            tar -tf "${release}/rootfs.tar" | grep -qx './system/etc/apns-conf.xml'
+            sha256sum "${release}/rootfs.tar" > "${evidence}/rootfs.sha256"
+
+        - name: Push digest-addressed ReDroid validation artifact
+          timeout: 2h
+          script: |
+            bash <<'AIF_PUSH'
+            set -euo pipefail
+            evidence="/aif/evidence/${CNB_BUILD_ID}"
+            lock="/aif/locks/aif-phone14-redroid-r45"
+            test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
+            test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+            scope="$(cat "${evidence}/build_scope.txt")"
+            if [ "${scope}" = component ]; then
+              echo AIF_REDROID_COMPONENT_SCOPE_NO_OCI
+              rm "${lock}/build_id" "${lock}/commit"
+              rmdir "${lock}"
+              exit 0
+            fi
+            release="/aif/release/${CNB_BUILD_ID}"
+            repository="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/aif-phone14-redroid-a14-r45"
+            image_ref="${repository}:validation-${CNB_BUILD_ID}"
+            source_seal="$(cat "${evidence}/source_seal.digest")"
+            factory_release="$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["factory_release_id"])')"
+            build_contract_sha256="$(sha256sum image_factory/build/aif_phone14_redroid/build_contract.json | awk '{print $1}')"
+            docker import \
+              --platform linux/arm64 \
+              --change 'ENTRYPOINT ["/init"]' \
+              --change 'CMD ["androidboot.hardware=redroid", "androidboot.modem_simulator_ports=6520", "ro.setupwizard.mode=DISABLED"]' \
+              --change "LABEL org.opencontainers.image.revision=${CNB_COMMIT}" \
+              --change 'LABEL com.imagefactory.runtime-role=provider-validation-only' \
+              --change 'LABEL com.imagefactory.g7-inheritance=none' \
+              --change 'LABEL com.imagefactory.g7-result=NotApplicable' \
+              --change 'LABEL com.imagefactory.g12-runtime-result=NotRun' \
+              --change 'LABEL com.imagefactory.g10-runtime-result=NotRun' \
+              --change 'LABEL com.imagefactory.g14-runtime-result=NotRun' \
+              --change 'LABEL com.imagefactory.business-apps=excluded' \
+              --change "LABEL com.imagefactory.build-scope=${scope}" \
+              --change "LABEL com.imagefactory.source-seal=${source_seal}" \
+              --change "LABEL com.imagefactory.factory-release=${factory_release}" \
+              --change "LABEL com.imagefactory.build-contract-sha256=${build_contract_sha256}" \
+              "${release}/rootfs.tar" "${image_ref}"
+            test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "${image_ref}")" = \
+              "linux/arm64"
+            docker push "${image_ref}" 2>&1 | tee "${evidence}/registry_push.log"
+            digest="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' "${evidence}/registry_push.log" | tail -1)"
+            test -n "${digest}"
+            docker manifest inspect "${repository}@${digest}" >/dev/null
+            docker manifest inspect --verbose "${repository}@${digest}" > \
+              "${evidence}/remote_manifest_descriptor.json"
+            python3 image_factory/build/aif_phone14_redroid/validate_oci_descriptor.py \
+              --input "${evidence}/remote_manifest_descriptor.json" \
+              --expected-digest "${digest}"
+            descriptor_sha256="$(sha256sum "${evidence}/remote_manifest_descriptor.json" | awk '{print $1}')"
+            probe_repository="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/aif-phone14-r48-capability-probe"
+            probe_ref="${probe_repository}:validation-${CNB_BUILD_ID}"
+            probe_dir="/aif/probe/${CNB_BUILD_ID}"
+            probe_tar="${release}/r48-capability-probe.tar"
+            test ! -e "${probe_dir}"
+            mkdir -p "${probe_dir}"
+            cp "${evidence}/AifR48CapabilityProbe.apk" \
+              "${probe_dir}/AifR48CapabilityProbe.apk"
+            chmod 0444 "${probe_dir}/AifR48CapabilityProbe.apk"
+            probe_apk_sha256="$(sha256sum "${probe_dir}/AifR48CapabilityProbe.apk" | awk '{print $1}')"
+            python3 - \
+              "${probe_dir}/AIF_R48_PROBE_MANIFEST.json" \
+              "${repository}@${digest}" \
+              "${probe_apk_sha256}" \
+              "${CNB_COMMIT}" \
+              "${source_seal}" \
+              "${factory_release}" \
+              "${build_contract_sha256}" <<'PY'
+            import json, pathlib, sys
+            output, main_identity, apk_sha256, commit, source_seal, factory_release, contract_sha256 = sys.argv[1:]
+            pathlib.Path(output).write_text(json.dumps({
+                "schema_version": "aif.r48-capability-probe-manifest/v1",
+                "artifact_role": "install_on_demand_validation_only",
+                "main_artifact_identity": main_identity,
+                "apk_path": "/AifR48CapabilityProbe.apk",
+                "apk_sha256": apk_sha256,
+                "pipeline_commit": commit,
+                "source_seal_sha256": source_seal,
+                "factory_release_id": factory_release,
+                "build_contract_sha256": contract_sha256,
+                "business_app": False,
+                "runtime": {"result": "NotRun", "status": "Unknown"}
+            }, indent=2) + "\n", encoding="utf-8")
+            PY
+            probe_manifest_sha256="$(sha256sum "${probe_dir}/AIF_R48_PROBE_MANIFEST.json" | awk '{print $1}')"
+            tar --sort=name --mtime='@1784246400' --owner=0 --group=0 \
+              --numeric-owner -C "${probe_dir}" -cf "${probe_tar}" .
+            docker import \
+              --platform linux/arm64 \
+              --change "LABEL org.opencontainers.image.revision=${CNB_COMMIT}" \
+              --change 'LABEL com.imagefactory.artifact-role=r48-capability-probe' \
+              --change "LABEL com.imagefactory.bound-main-digest=${digest}" \
+              --change "LABEL com.imagefactory.factory-release=${factory_release}" \
+              --change "LABEL com.imagefactory.build-contract-sha256=${build_contract_sha256}" \
+              --change "LABEL com.imagefactory.probe-apk-sha256=${probe_apk_sha256}" \
+              "${probe_tar}" "${probe_ref}"
+            test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "${probe_ref}")" = \
+              "linux/arm64"
+            docker push "${probe_ref}" 2>&1 | tee "${evidence}/probe_registry_push.log"
+            probe_digest="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' "${evidence}/probe_registry_push.log" | tail -1)"
+            test -n "${probe_digest}"
+            docker manifest inspect "${probe_repository}@${probe_digest}" >/dev/null
+            docker manifest inspect --verbose "${probe_repository}@${probe_digest}" > \
+              "${evidence}/probe_remote_manifest_descriptor.json"
+            python3 image_factory/build/aif_phone14_redroid/validate_oci_descriptor.py \
+              --input "${evidence}/probe_remote_manifest_descriptor.json" \
+              --expected-digest "${probe_digest}"
+            probe_descriptor_sha256="$(sha256sum "${evidence}/probe_remote_manifest_descriptor.json" | awk '{print $1}')"
+            python3 - "${evidence}/registry_receipt.json" "${repository}" "${image_ref}" "${digest}" "${scope}" "${source_seal}" "${factory_release}" "${CNB_COMMIT}" "${build_contract_sha256}" "${descriptor_sha256}" "${probe_repository}" "${probe_ref}" "${probe_digest}" "${probe_apk_sha256}" "${probe_manifest_sha256}" "${probe_descriptor_sha256}" <<'PY'
+            import json, pathlib, sys
+            output, repository, tag, digest, scope, source_seal, factory_release, pipeline_commit, build_contract_sha256, descriptor_sha256, probe_repository, probe_tag, probe_digest, probe_apk_sha256, probe_manifest_sha256, probe_descriptor_sha256 = sys.argv[1:]
+            pathlib.Path(output).write_text(json.dumps({
+                "schema_version": "aif.redroid-registry-receipt/v2",
+                "repository": repository,
+                "tag_locator": tag,
+                "canonical_identity": f"{repository}@{digest}",
+                "digest": digest,
+                "build_scope": scope,
+                "source_seal_sha256": source_seal,
+                "factory_release_id": factory_release,
+                "pipeline_commit": pipeline_commit,
+                "build_contract_sha256": build_contract_sha256,
+                "remote_manifest_descriptor_sha256": descriptor_sha256,
+                "platform": {"os": "linux", "architecture": "arm64"},
+                "promotion_complete": False,
+                "build": {"result": "Passed", "status": "Confirmed"},
+                "runtime": {"result": "NotRun", "status": "Unknown"},
+                "g7": {"result": "NotApplicable", "status": "Confirmed", "inheritance_allowed": False, "canonical_runtime_result": "NotRun", "canonical_runtime_status": "Unknown"},
+                "g9": {"result": "NotRun", "status": "Unknown"},
+                "g10": {"result": "NotRun", "status": "Unknown", "hardware_backed": False},
+                "g11": {"result": "NotRun", "status": "Unknown"},
+                "g12": {"result": "NotRun", "status": "Unknown"},
+                "g14": {"result": "NotRun", "status": "Unknown"},
+                "xhs_sms": {"result": "NotRun", "status": "Unknown"},
+                "validation_probe": {
+                    "schema_version": "aif.r48-probe-binding/v1",
+                    "repository": probe_repository,
+                    "tag_locator": probe_tag,
+                    "canonical_identity": f"{probe_repository}@{probe_digest}",
+                    "digest": probe_digest,
+                    "main_artifact_digest": digest,
+                    "pipeline_commit": pipeline_commit,
+                    "build_contract_sha256": build_contract_sha256,
+                    "apk_sha256": probe_apk_sha256,
+                    "manifest_sha256": probe_manifest_sha256,
+                    "remote_manifest_descriptor_sha256": probe_descriptor_sha256,
+                    "runtime": {"result": "NotRun", "status": "Unknown"}
+                }
+            }, indent=2) + "\n", encoding="utf-8")
+            PY
+            printf 'AIF_REDROID_SMOKE_OCI=%s@%s\n' "${repository}" "${digest}"
+            printf 'AIF_R48_PROBE_OCI=%s@%s\n' "${probe_repository}" "${probe_digest}"
+            rm "${lock}/build_id" "${lock}/commit"
+            rmdir "${lock}"
+            AIF_PUSH

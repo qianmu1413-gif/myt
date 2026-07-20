@@ -149,16 +149,16 @@ in 395 ms; Stages 1-5 were skipped, the Workspace was explicitly stopped and
 the running Workspace count returned to zero. This consumed Attempt 1 without
 syncing source or compiling an image.
 
-Only Attempt 2 and Attempt 3 remain. Both require Runner `10.235.16.13`. A
-different assignment fails the named `predecessor_runner_match` Gate in Stage
-0. Before the next attempt, preserve the build-status response, Stage 0
-response and Runner log plus their SHA-256 values, explicitly stop the
-Workspace, and confirm later stages were skipped and no Workspace remains.
-After an Attempt 3 miss the acquisition is exhausted and becomes blocked;
-there is no automatic Attempt 4.
+Attempt 2, `cnb-hfg-1jtvvkbe4`, was also assigned to `10.235.16.9`. The named
+`predecessor_runner_match` Gate failed in 173 ms before the first `/aif`
+filesystem observation; Stages 1-5 were skipped, the Workspace was explicitly
+stopped and the running Workspace count returned to zero. Only Attempt 3
+remains, and the pipeline now rejects every other attempt number. It still
+requires Runner `10.235.16.13`. After an Attempt 3 miss the acquisition is
+exhausted and becomes blocked; there is no automatic Attempt 4.
 
-After the final commit and rendered Workspace SHA-256 are frozen, Attempt 2 or
-3 requires:
+After the final commit and rendered Workspace SHA-256 are frozen, Attempt 3
+requires:
 
 ```text
 AIF_BUILD_AUTHORIZATION=CONFIRMED-AIF-PHONE14-REDROID-R45
@@ -169,7 +169,7 @@ AIF_BUILD_VOLUME_GROUP=aif-phone14-redroid-r45
 AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID=cnb-1go-1jtsv8n9q
 AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256=857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca
 AIF_EXPECTED_PREDECESSOR_RUNNER=10.235.16.13
-AIF_RUNNER_ACQUISITION_ATTEMPT=<2-or-3>
+AIF_RUNNER_ACQUISITION_ATTEMPT=3
 AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS=3
 ```
 

@@ -117,8 +117,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(acquisition["expected_runner"], "10.235.16.13")
         self.assertFalse(acquisition["public_exact_runner_affinity_available"])
         self.assertEqual(acquisition["max_total_attempts"], 3)
-        self.assertEqual(acquisition["permitted_remaining_attempts"], [2, 3])
-        self.assertEqual(acquisition["allowed_attempt_variable_values"], ["2", "3"])
+        self.assertEqual(acquisition["permitted_remaining_attempts"], [3])
+        self.assertEqual(acquisition["allowed_attempt_variable_values"], ["3"])
         self.assertFalse(acquisition["automatic_attempt_4_allowed"])
         self.assertFalse(acquisition["adaptive_fresh_fallback_allowed"])
         self.assertEqual(
@@ -149,15 +149,20 @@ class ContractTests(unittest.TestCase):
             "Unknown",
         )
         consumed = acquisition["consumed_attempts"]
-        self.assertEqual(len(consumed), 1)
+        self.assertEqual(len(consumed), 2)
         self.assertEqual(consumed[0]["attempt"], 1)
         self.assertEqual(consumed[0]["build_id"], "cnb-pug-1jtvipioo")
         self.assertEqual(consumed[0]["assigned_runner"], "10.235.16.9")
-        attempt_receipt = PROJECT / consumed[0]["receipt"]["path"]
-        self.assertEqual(
-            hashlib.sha256(attempt_receipt.read_bytes()).hexdigest(),
-            consumed[0]["receipt"]["sha256"],
-        )
+        self.assertEqual(consumed[1]["attempt"], 2)
+        self.assertEqual(consumed[1]["build_id"], "cnb-hfg-1jtvvkbe4")
+        self.assertEqual(consumed[1]["assigned_runner"], "10.235.16.9")
+        self.assertFalse(consumed[1]["aif_filesystem_observation_started"])
+        for attempt in consumed:
+            attempt_receipt = PROJECT / attempt["receipt"]["path"]
+            self.assertEqual(
+                hashlib.sha256(attempt_receipt.read_bytes()).hexdigest(),
+                attempt["receipt"]["sha256"],
+            )
         fresh = contract["builder"]["fresh_volume_initialization"]
         self.assertEqual(fresh["mode"], "empty_volume_fresh")
         self.assertEqual(
@@ -916,7 +921,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(gate_offsets, sorted(gate_offsets))
         self.assertIn('"${AIF_EXPECTED_PREDECESSOR_RUNNER}" = "10.235.16.13"', stage0)
         self.assertIn('case "${AIF_RUNNER_ACQUISITION_ATTEMPT:-}" in', stage0)
-        self.assertIn("                2|3)", stage0)
+        self.assertIn("                3)", stage0)
+        self.assertNotIn("                2|3)", stage0)
         self.assertIn(
             '"${AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS:-}" = "3"',
             stage0,
@@ -947,6 +953,35 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(receipt["failure_boundary"]["assigned_runner"], "10.235.16.9")
         self.assertEqual(receipt["failure_boundary"]["predecessor_runner"], "10.235.16.13")
         self.assertFalse(receipt["failure_boundary"]["same_runner"])
+        self.assertFalse(receipt["failure_boundary"]["runner_local_tests_started"])
+        self.assertFalse(receipt["failure_boundary"]["volume_claimed"])
+        for stage_id in ("stage-1", "stage-2", "stage-3", "stage-4", "stage-5"):
+            self.assertEqual(stages[stage_id]["status"], "skipped", stage_id)
+        self.assertEqual(
+            receipt["terminal"]["workspace_stop"],
+            {"result": "Passed", "status": "Confirmed"},
+        )
+        self.assertEqual(receipt["terminal"]["running_workspaces_after_stop"], 0)
+
+    def test_second_runner_acquisition_attempt_failed_at_named_runner_gate(self):
+        contract = json.loads((ROOT / "build_contract.json").read_text())
+        attempt = contract["builder"]["runner_acquisition"]["consumed_attempts"][1]
+        receipt = json.loads((PROJECT / attempt["receipt"]["path"]).read_text())
+        status_path = PROJECT / receipt["sources"]["build_status"]["archived_path"]
+        status = json.loads(status_path.read_text())
+        pipeline = status["pipelinesStatus"][receipt["pipeline_id"]]
+        stages = {stage["id"]: stage for stage in pipeline["stages"]}
+        self.assertEqual(receipt["acquisition_attempt"], 2)
+        self.assertEqual(receipt["failure_boundary"]["stage0"]["duration_ms"], 173)
+        self.assertEqual(receipt["failure_boundary"]["assigned_runner"], "10.235.16.9")
+        self.assertEqual(receipt["failure_boundary"]["expected_runner"], "10.235.16.13")
+        self.assertEqual(
+            receipt["failure_boundary"]["exact_failed_gate"],
+            "predecessor_runner_match",
+        )
+        self.assertFalse(
+            receipt["failure_boundary"]["aif_filesystem_observation_started"]
+        )
         self.assertFalse(receipt["failure_boundary"]["runner_local_tests_started"])
         self.assertFalse(receipt["failure_boundary"]["volume_claimed"])
         for stage_id in ("stage-1", "stage-2", "stage-3", "stage-4", "stage-5"):

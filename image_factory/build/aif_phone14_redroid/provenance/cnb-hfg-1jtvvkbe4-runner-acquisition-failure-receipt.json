@@ -1,0 +1,114 @@
+{
+  "acquisition_attempt": 2,
+  "assertion_boundary": "This receipt proves that acquisition Attempt 2 was assigned to Runner 10.235.16.9 and failed at the named predecessor_runner_match Gate before any /aif filesystem observation, repository tests, source sync, compilation, packaging, or push. It does not prove an image or runtime capability result.",
+  "branch": "codex/aif-phone14-r48-capability",
+  "build_id": "cnb-hfg-1jtvvkbe4",
+  "decision": {
+    "adaptive_fresh_fallback_allowed": false,
+    "attempt_2_consumed": true,
+    "attempt_2_repeat_allowed": false,
+    "automatic_attempt_4_allowed": false,
+    "only_attempt_3_remains": true
+  },
+  "event": "api_trigger_aif_redroid_phone14_workspace",
+  "evidence_archive": {
+    "build_metadata_sha256": "63580a8fd8999a19c6676ab844a7818ff01d8e33ce9336d0bfbe7c0ecc7aee98",
+    "build_status_sha256": "15dd7d883fef91547e6e3a3835909bdef6e2219592903607cd7d4716ccaf7815",
+    "directory": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4",
+    "manifest_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4/evidence-manifest.sha256",
+    "manifest_sha256": "040146d2088c7e9fad9edab5b8d50cb81bafb529261880fe42486b8ed2d90e48",
+    "runner_log_sha256": "08d7b9c7746dd609a7c0f834d6c57c0e142aec08b0997ae5986759e2063e0f3f",
+    "running_workspaces_sha256": "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a",
+    "stage0_sha256": "cf66b24cd2bfba1a57195d1f91345894f966aab65dff71a6a58f76758b2950d5"
+  },
+  "failure_boundary": {
+    "aif_filesystem_observation_started": false,
+    "artifact_push_status": "skipped",
+    "assigned_runner": "10.235.16.9",
+    "exact_failed_gate": "predecessor_runner_match",
+    "expected_runner": "10.235.16.13",
+    "image_build_status": "skipped",
+    "last_confirmed_gate": "runner_acquisition_max_attempts",
+    "packaging_status": "skipped",
+    "prepare": {
+      "duration_ms": 10364,
+      "result": "Passed",
+      "status": "Confirmed"
+    },
+    "project_aif_writes_started": false,
+    "runner_local_tests_started": false,
+    "same_runner": false,
+    "source_patch_status": "skipped",
+    "source_sync_status": "skipped",
+    "stage0": {
+      "duration_ms": 173,
+      "result": "Failed",
+      "status": "Confirmed"
+    },
+    "volume_claimed": false
+  },
+  "max_total_attempts": 3,
+  "observed_at": "2026-07-20T22:49:41+0800",
+  "pipeline_commit": "5794783a3748d455d2acc24d7aa9c874d300f721",
+  "pipeline_id": "cnb-hfg-1jtvvkbe4-001",
+  "pretrigger": {
+    "duplicates": 0,
+    "local_tests": {
+      "count": 249,
+      "result": "Passed",
+      "status": "Confirmed"
+    },
+    "pending_builds": 0,
+    "running_workspaces": 0
+  },
+  "result": "Failed",
+  "schema_version": "aif.cnb-bounded-runner-acquisition-failure-receipt/v1",
+  "sources": {
+    "build_metadata": {
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4/final-build-metadata.json",
+      "raw_response_sha256": "63580a8fd8999a19c6676ab844a7818ff01d8e33ce9336d0bfbe7c0ecc7aee98",
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs?sn=cnb-hfg-1jtvvkbe4&page=1&page_size=10"
+    },
+    "build_status": {
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4/final-build-status.json",
+      "raw_response_sha256": "15dd7d883fef91547e6e3a3835909bdef6e2219592903607cd7d4716ccaf7815",
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/status/cnb-hfg-1jtvvkbe4"
+    },
+    "prepare": {
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4/prepare-stage.json",
+      "raw_response_sha256": "9085cdaea161737b8b60f994b51e726c03b7e1762e2f8f790479c6f6b7c8e598",
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs/stage/cnb-hfg-1jtvvkbe4/cnb-hfg-1jtvvkbe4-001/prepare"
+    },
+    "runner_log": {
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4/final-runner.log",
+      "raw_response_sha256": "08d7b9c7746dd609a7c0f834d6c57c0e142aec08b0997ae5986759e2063e0f3f",
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/runner/download/log/cnb-hfg-1jtvvkbe4-001"
+    },
+    "stage0": {
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4/stage0.json",
+      "raw_response_sha256": "cf66b24cd2bfba1a57195d1f91345894f966aab65dff71a6a58f76758b2950d5",
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs/stage/cnb-hfg-1jtvvkbe4/cnb-hfg-1jtvvkbe4-001/stage-0"
+    }
+  },
+  "status": "Confirmed",
+  "terminal": {
+    "build_status": "error",
+    "metric_core_hours": 1.01,
+    "running_workspaces_after_stop": 0,
+    "usage_delta_dev_cpu_seconds": 3616,
+    "workspace_stop": {
+      "result": "Passed",
+      "status": "Confirmed"
+    }
+  },
+  "title": "AIF Phone14 R48 predecessor acquisition attempt 2 5794783a3748",
+  "trigger": {
+    "accepted": true,
+    "empty_volume_authorization_present": false,
+    "http_code": 200,
+    "request_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4/request.canonical.json",
+    "request_sha256": "4bc719b4211b536c60057604d6c56f0951bbb04fc699eb9a77a9923c048d3143",
+    "request_without_trailing_lf_sha256": "f1c5b535ace7d2c969c30f848cc7f8fadbcd8ac4238559846767fac79815d5cf",
+    "workspace_config_sha256": "3a4912b7a78cd78a16e6d7a9bb72aaaf42ad949f97eef316c7a22bbbe91be315"
+  }
+}

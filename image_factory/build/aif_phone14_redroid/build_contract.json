@@ -97,10 +97,25 @@
             "path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo-predecessor-lineage-failure-receipt.json",
             "sha256": "8c32c7adea087ca3a9c8eefe3229bf15f528bec19948d8b28ef27cfefb3a2a9b"
           }
+        },
+        {
+          "attempt": 2,
+          "build_id": "cnb-hfg-1jtvvkbe4",
+          "assigned_runner": "10.235.16.9",
+          "result": "Failed",
+          "status": "Confirmed",
+          "stage0_duration_ms": 173,
+          "exact_failed_gate": "predecessor_runner_match",
+          "aif_filesystem_observation_started": false,
+          "later_stages": "skipped",
+          "workspace_stop": "Passed / Confirmed",
+          "receipt": {
+            "path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4-runner-acquisition-failure-receipt.json",
+            "sha256": "5da1e086c102f0df6ba992a167997d19e38e9468f4bf7b8869633223f16be0d4"
+          }
         }
       ],
       "permitted_remaining_attempts": [
-        2,
         3
       ],
       "required_request_variables": {
@@ -111,7 +126,6 @@
       },
       "attempt_variable": "AIF_RUNNER_ACQUISITION_ATTEMPT",
       "allowed_attempt_variable_values": [
-        "2",
         "3"
       ],
       "forbidden_request_variables": [
