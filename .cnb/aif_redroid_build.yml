@@ -52,23 +52,7 @@
             stage0_gate root_identity test "$(id -u)" -eq 0
             initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"
             if [ "${initialization_mode}" = predecessor_upgrade ]; then
-              stage0_gate predecessor_runner_expectation_present test -n \
-                "${AIF_EXPECTED_PREDECESSOR_RUNNER:-}"
-              stage0_gate predecessor_runner_expectation_frozen test \
-                "${AIF_EXPECTED_PREDECESSOR_RUNNER}" = "10.235.16.13"
-              case "${AIF_RUNNER_ACQUISITION_ATTEMPT:-}" in
-                3)
-                  printf 'AIF_STAGE0_GATE {"gate":"runner_acquisition_attempt","result":"Passed","status":"Confirmed"}\n'
-                  ;;
-                *)
-                  printf 'AIF_STAGE0_GATE {"gate":"runner_acquisition_attempt","result":"Failed","status":"Confirmed"}\n' >&2
-                  exit 1
-                  ;;
-              esac
-              stage0_gate runner_acquisition_max_attempts test \
-                "${AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS:-}" = "3"
-              stage0_gate predecessor_runner_match test \
-                "${CNB_RUNNER_IP:-}" = "${AIF_EXPECTED_PREDECESSOR_RUNNER}"
+              stage0_gate runner_acquisition_budget_open false
             fi
             observed_cpus="$(nproc)"
             observed_mem_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"

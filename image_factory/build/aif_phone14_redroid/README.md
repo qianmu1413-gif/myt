@@ -152,18 +152,32 @@ syncing source or compiling an image.
 Attempt 2, `cnb-hfg-1jtvvkbe4`, was also assigned to `10.235.16.9`. The named
 `predecessor_runner_match` Gate failed in 173 ms before the first `/aif`
 filesystem observation; Stages 1-5 were skipped, the Workspace was explicitly
-stopped and the running Workspace count returned to zero. Only Attempt 3
-remains, and the pipeline now rejects every other attempt number. It still
-requires Runner `10.235.16.13`. After an Attempt 3 miss the acquisition is
-exhausted and becomes blocked; there is no automatic Attempt 4.
+stopped and the running Workspace count returned to zero.
 
-After the final commit and rendered Workspace SHA-256 are frozen, Attempt 3
-requires:
+Final Attempt 3, `cnb-89g-1ju00tfcc`, reached `10.235.16.13` and passed every
+named Runner, R47 receipt, source seal, OUT and source/OUT symlink Gate. Stage
+0 then failed before the build lock because two temporary gralloc test fixture
+commits inherited CNB's global GPG-signing configuration. Nine tests in that
+suite passed and two fixture commits errored with `gpg failed to sign the
+data`; Stages 1-5 were skipped and no image compilation started.
+
+The fixtures now pass `commit.gpgsign=false` only to their temporary commit
+commands, and the exact suite passes even when the parent environment forces
+global signing. This fixes the deterministic test-harness defect; it is not a
+successful image build result.
+
+All three acquisition attempts are consumed. The current pipeline fails the
+named `runner_acquisition_budget_open` Gate before any `/aif` observation for
+every predecessor request. No Attempt 4, adaptive fresh fallback or build
+recovery is authorized. A recovery build requires a separately reviewed
+contract and explicit authorization.
+
+The historical Attempt 3 request was:
 
 ```text
 AIF_BUILD_AUTHORIZATION=CONFIRMED-AIF-PHONE14-REDROID-R45
 AIF_BUILD_SCOPE=smoke
-AIF_EXPECTED_PIPELINE_COMMIT=<reviewed commit>
+AIF_EXPECTED_PIPELINE_COMMIT=e4ee6841ac6fe9df5397f4372bfc6ac4ec398e26
 AIF_OUT_INITIALIZATION_MODE=predecessor_upgrade
 AIF_BUILD_VOLUME_GROUP=aif-phone14-redroid-r45
 AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID=cnb-1go-1jtsv8n9q
@@ -178,8 +192,9 @@ Only a Workspace fallback additionally sets
 `AIF_EXPECTED_WORKSPACE_CONFIG_SHA256=<rendered config sha256>`. Do not pass
 those Workspace-only variables to the normal CI event.
 
-`AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION` must be absent. Do not convert
-a wrong-Runner result into a fresh build request.
+This request is archived evidence, not a reusable authorization.
+`AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION` was absent. Do not convert the
+closed acquisition into a fresh build request.
 
 The persistent `/aif` source and OUT cache are protected by a build-ID and
 commit owner lock across every stage. A failed run intentionally leaves the

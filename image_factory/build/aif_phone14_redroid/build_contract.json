@@ -113,11 +113,27 @@
             "path": "image_factory/build/aif_phone14_redroid/provenance/cnb-hfg-1jtvvkbe4-runner-acquisition-failure-receipt.json",
             "sha256": "5da1e086c102f0df6ba992a167997d19e38e9468f4bf7b8869633223f16be0d4"
           }
+        },
+        {
+          "attempt": 3,
+          "build_id": "cnb-89g-1ju00tfcc",
+          "assigned_runner": "10.235.16.13",
+          "result": "Failed",
+          "status": "Confirmed",
+          "runner_acquisition_result": "Passed / Confirmed",
+          "stage0_duration_ms": 1339,
+          "predecessor_lineage_gates": "all_passed",
+          "failure_kind": "git_fixture_commit_inherited_global_gpg_signing",
+          "build_lock_started": false,
+          "later_stages": "skipped",
+          "workspace_stop": "Passed / Confirmed",
+          "receipt": {
+            "path": "image_factory/build/aif_phone14_redroid/provenance/cnb-89g-1ju00tfcc-target-runner-test-failure-receipt.json",
+            "sha256": "01eb21e7183ae1acb91831befb3abbd200e5da2dc7a0613c54fe7f85f3c19a28"
+          }
         }
       ],
-      "permitted_remaining_attempts": [
-        3
-      ],
+      "permitted_remaining_attempts": [],
       "required_request_variables": {
         "AIF_OUT_INITIALIZATION_MODE": "predecessor_upgrade",
         "AIF_BUILD_VOLUME_GROUP": "aif-phone14-redroid-r45",
@@ -125,13 +141,12 @@
         "AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS": "3"
       },
       "attempt_variable": "AIF_RUNNER_ACQUISITION_ATTEMPT",
-      "allowed_attempt_variable_values": [
-        "3"
-      ],
+      "allowed_attempt_variable_values": [],
       "forbidden_request_variables": [
         "AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION"
       ],
-      "stage0_runner_gate": "predecessor_runner_match",
+      "stage0_runner_gate": "runner_acquisition_budget_open",
+      "historical_stage0_runner_gate": "predecessor_runner_match",
       "runner_miss_policy": {
         "result": "Failed",
         "status": "Confirmed",
@@ -147,6 +162,13 @@
         "explicit_workspace_stop_required": true
       },
       "after_attempt_3_miss": "exhausted_blocked_no_automatic_retry",
+      "terminal_state": "target_runner_acquired_build_blocked_by_test_harness",
+      "build_recovery": {
+        "status": "Blocked / Confirmed",
+        "reason": "runner acquisition budget exhausted",
+        "separate_review_and_authorization_required": true,
+        "validated_remediation": "temporary fixture commits pass commit.gpgsign=false explicitly"
+      },
       "automatic_attempt_4_allowed": false,
       "adaptive_fresh_fallback_allowed": false,
       "storage_observation_policy": {

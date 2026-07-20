@@ -255,7 +255,17 @@ class GrallocPatchTests(unittest.TestCase):
                 path.write_text(source, encoding="utf-8")
             subprocess.run(["git", "-C", str(repository), "add", "gralloc"], check=True)
             subprocess.run(
-                ["git", "-C", str(repository), "commit", "-q", "-m", "fixture"],
+                [
+                    "git",
+                    "-C",
+                    str(repository),
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "-m",
+                    "fixture",
+                ],
                 check=True,
             )
             commit = subprocess.check_output(
@@ -310,7 +320,17 @@ class GrallocPatchTests(unittest.TestCase):
                 path.write_text(source, encoding="utf-8")
             subprocess.run(["git", "-C", str(repository), "add", "gralloc"], check=True)
             subprocess.run(
-                ["git", "-C", str(repository), "commit", "-q", "-m", "fixture"],
+                [
+                    "git",
+                    "-C",
+                    str(repository),
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "-m",
+                    "fixture",
+                ],
                 check=True,
             )
             for relative, source in sources.items():

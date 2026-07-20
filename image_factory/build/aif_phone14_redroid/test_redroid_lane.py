@@ -117,16 +117,25 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(acquisition["expected_runner"], "10.235.16.13")
         self.assertFalse(acquisition["public_exact_runner_affinity_available"])
         self.assertEqual(acquisition["max_total_attempts"], 3)
-        self.assertEqual(acquisition["permitted_remaining_attempts"], [3])
-        self.assertEqual(acquisition["allowed_attempt_variable_values"], ["3"])
+        self.assertEqual(acquisition["permitted_remaining_attempts"], [])
+        self.assertEqual(acquisition["allowed_attempt_variable_values"], [])
         self.assertFalse(acquisition["automatic_attempt_4_allowed"])
         self.assertFalse(acquisition["adaptive_fresh_fallback_allowed"])
         self.assertEqual(
             acquisition["forbidden_request_variables"],
             ["AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION"],
         )
+        self.assertEqual(acquisition["stage0_runner_gate"], "runner_acquisition_budget_open")
         self.assertEqual(
-            acquisition["stage0_runner_gate"], "predecessor_runner_match"
+            acquisition["historical_stage0_runner_gate"],
+            "predecessor_runner_match",
+        )
+        self.assertEqual(
+            acquisition["terminal_state"],
+            "target_runner_acquired_build_blocked_by_test_harness",
+        )
+        self.assertTrue(
+            acquisition["build_recovery"]["separate_review_and_authorization_required"]
         )
         self.assertTrue(
             acquisition["runner_miss_policy"]["explicit_workspace_stop_required"]
@@ -149,7 +158,7 @@ class ContractTests(unittest.TestCase):
             "Unknown",
         )
         consumed = acquisition["consumed_attempts"]
-        self.assertEqual(len(consumed), 2)
+        self.assertEqual(len(consumed), 3)
         self.assertEqual(consumed[0]["attempt"], 1)
         self.assertEqual(consumed[0]["build_id"], "cnb-pug-1jtvipioo")
         self.assertEqual(consumed[0]["assigned_runner"], "10.235.16.9")
@@ -157,6 +166,11 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(consumed[1]["build_id"], "cnb-hfg-1jtvvkbe4")
         self.assertEqual(consumed[1]["assigned_runner"], "10.235.16.9")
         self.assertFalse(consumed[1]["aif_filesystem_observation_started"])
+        self.assertEqual(consumed[2]["attempt"], 3)
+        self.assertEqual(consumed[2]["build_id"], "cnb-89g-1ju00tfcc")
+        self.assertEqual(consumed[2]["assigned_runner"], "10.235.16.13")
+        self.assertEqual(consumed[2]["runner_acquisition_result"], "Passed / Confirmed")
+        self.assertFalse(consumed[2]["build_lock_started"])
         for attempt in consumed:
             attempt_receipt = PROJECT / attempt["receipt"]["path"]
             self.assertEqual(
@@ -857,7 +871,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("linux/arm64", workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
 
-    def test_cnb_predecessor_runner_acquisition_is_bounded_and_ordered(self):
+    def test_cnb_predecessor_runner_acquisition_is_exhausted_and_ordered(self):
         workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
         stage0 = workflow[
             workflow.index('initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"') :
@@ -868,20 +882,10 @@ class ContractTests(unittest.TestCase):
                 "              empty_volume_fresh)"
             )
         ]
-        runner_gates = (
-            "predecessor_runner_expectation_present",
-            "predecessor_runner_expectation_frozen",
-            "runner_acquisition_attempt",
-            "runner_acquisition_max_attempts",
-            "predecessor_runner_match",
-        )
-        runner_gate_offsets = []
-        for gate in runner_gates:
-            marker = f'"gate":"{gate}"' if gate == "runner_acquisition_attempt" else gate
-            expected_count = 2 if gate == "runner_acquisition_attempt" else 1
-            self.assertEqual(stage0.count(marker), expected_count, gate)
-            runner_gate_offsets.append(stage0.index(marker))
-        self.assertEqual(runner_gate_offsets, sorted(runner_gate_offsets))
+        self.assertEqual(stage0.count("runner_acquisition_budget_open"), 1)
+        self.assertIn("stage0_gate runner_acquisition_budget_open false", stage0)
+        self.assertNotIn("AIF_RUNNER_ACQUISITION_ATTEMPT", stage0)
+        self.assertNotIn("predecessor_runner_match", stage0)
         predecessor_gates = (
             "predecessor_volume_group",
             "predecessor_empty_authorization_absent",
@@ -919,17 +923,8 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(predecessor.count(gate), 1, gate)
             gate_offsets.append(predecessor.index(gate))
         self.assertEqual(gate_offsets, sorted(gate_offsets))
-        self.assertIn('"${AIF_EXPECTED_PREDECESSOR_RUNNER}" = "10.235.16.13"', stage0)
-        self.assertIn('case "${AIF_RUNNER_ACQUISITION_ATTEMPT:-}" in', stage0)
-        self.assertIn("                3)", stage0)
-        self.assertNotIn("                2|3)", stage0)
-        self.assertIn(
-            '"${AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS:-}" = "3"',
-            stage0,
-        )
-        self.assertNotRegex(stage0, r"(?:^|[|])4(?:[|)])")
         self.assertLess(
-            workflow.index("predecessor_runner_match"),
+            workflow.index("runner_acquisition_budget_open"),
             workflow.index('observed_cpus="$(nproc)"'),
         )
         self.assertLess(
@@ -937,7 +932,7 @@ class ContractTests(unittest.TestCase):
             workflow.index('provenance="image_factory/build'),
         )
         self.assertLess(
-            workflow.index("predecessor_runner_match"),
+            workflow.index("runner_acquisition_budget_open"),
             workflow.index("python3 -m unittest -v image_factory.build"),
         )
 
@@ -961,6 +956,28 @@ class ContractTests(unittest.TestCase):
             receipt["terminal"]["workspace_stop"],
             {"result": "Passed", "status": "Confirmed"},
         )
+        self.assertEqual(receipt["terminal"]["running_workspaces_after_stop"], 0)
+
+    def test_final_runner_acquisition_hit_target_then_failed_only_in_test_harness(self):
+        contract = json.loads((ROOT / "build_contract.json").read_text())
+        attempt = contract["builder"]["runner_acquisition"]["consumed_attempts"][2]
+        receipt = json.loads((PROJECT / attempt["receipt"]["path"]).read_text())
+        status_path = PROJECT / receipt["sources"]["build_status"]["archived_path"]
+        status = json.loads(status_path.read_text())
+        pipeline = status["pipelinesStatus"][receipt["pipeline_id"]]
+        stages = {stage["id"]: stage for stage in pipeline["stages"]}
+        self.assertEqual(receipt["acquisition_attempt"], 3)
+        self.assertEqual(receipt["acquisition"]["result"], "Passed")
+        self.assertTrue(receipt["acquisition"]["same_runner"])
+        self.assertEqual(receipt["acquisition"]["predecessor_lineage_gates"], "all_passed")
+        self.assertEqual(
+            receipt["failure_boundary"]["test_suite"]["error_type"],
+            "git_fixture_commit_inherited_global_gpg_signing",
+        )
+        self.assertFalse(receipt["failure_boundary"]["build_lock_started"])
+        for stage_id in ("stage-1", "stage-2", "stage-3", "stage-4", "stage-5"):
+            self.assertEqual(stages[stage_id]["status"], "skipped", stage_id)
+        self.assertFalse(receipt["decision"]["automatic_attempt_4_allowed"])
         self.assertEqual(receipt["terminal"]["running_workspaces_after_stop"], 0)
 
     def test_second_runner_acquisition_attempt_failed_at_named_runner_gate(self):

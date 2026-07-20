@@ -37,7 +37,7 @@ CANONICAL_CONTRACT_SHA256 = (
 )
 # Updated only when the reviewed ReDroid contract changes.
 REDROID_CONTRACT_SHA256 = (
-    "985352dda3b46caa4a6a3b50703249c36018187ad2f06816eccee2643feb8547"
+    "cb0c2eecb267f50d7f5b1e1f86a4026bb6fb4608898bdc84323d613c2fece85a"
 )
 
 
