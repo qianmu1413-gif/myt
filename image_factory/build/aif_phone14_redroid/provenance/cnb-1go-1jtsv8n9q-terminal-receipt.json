@@ -1,0 +1,46 @@
+{
+  "schema_version": "aif.cnb-successful-workspace-receipt/v1",
+  "build_id": "cnb-1go-1jtsv8n9q",
+  "pipeline_id": "cnb-1go-1jtsv8n9q-001",
+  "pipeline_commit": "b80c7db19635774b99fec38efe3e6a769759429d",
+  "branch": "codex/aif-phone14-r47-dev-build-v3",
+  "event": "vscode",
+  "previous_build": {
+    "result": "Passed",
+    "status": "Confirmed",
+    "terminal_status": "success",
+    "build_stage_status": "success",
+    "artifact_push_status": "success"
+  },
+  "workspace_active": false,
+  "out_cache": "/aif/out/android-14.0.0_r45-redroid-r47-dev-b386",
+  "source_seal_sha256": "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a",
+  "artifact": {
+    "canonical_identity": "docker.cnb.cool/myt.vbb/xiaohongshu/aif-phone14-redroid-a14-r45@sha256:6d527b1e038c99bd6d3dc6d84ac7d3cd043200caa81c2c02da8973efc23e63d4",
+    "oci_config_digest": "sha256:31f56deecba76bce3d360f183104d2a53edadf9df825934800a3145a2cda76bf",
+    "source_seal_label_matches": true
+  },
+  "out_seal_upgrade_precondition": {
+    "result": "Passed",
+    "status": "Confirmed"
+  },
+  "sources": {
+    "build_status": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/status/cnb-1go-1jtsv8n9q",
+      "raw_response_sha256": "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca",
+      "archived_file_sha256": "b2107b90c0a878b6212c84eed21b396d734ea0e5af8e0d5ffe8fdd201517df69"
+    },
+    "running_workspaces": {
+      "url": "https://api.cnb.cool/workspace/list?slug=myt.vbb/xiaohongshu&status=running&page_size=100",
+      "raw_response_sha256": "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a",
+      "archived_file_sha256": "c8e3d26d9f9a3fd18d56b343a9c7f9acfd4120d02b4f6d3a212c00d775a908b4"
+    },
+    "registry_config": {
+      "digest": "sha256:31f56deecba76bce3d360f183104d2a53edadf9df825934800a3145a2cda76bf",
+      "readback_result": "Passed",
+      "readback_status": "Confirmed"
+    }
+  },
+  "observed_at": "2026-07-20T12:45:11+08:00",
+  "assertion_boundary": "This receipt authorizes reuse of the exact R47 Ninja OUT cache only. It does not prove R48 compilation, runtime capability, G7, or application compatibility."
+}

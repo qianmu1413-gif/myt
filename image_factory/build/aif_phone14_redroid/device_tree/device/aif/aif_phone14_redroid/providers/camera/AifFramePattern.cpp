@@ -11,6 +11,7 @@
 #include "AifFramePattern.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace aif::camera {
 namespace {
@@ -37,13 +38,67 @@ uint8_t colorAt(uint32_t x, uint32_t y, uint64_t frameSequence,
             (directionX * salt + y * (salt + 2u) + frameSequence * 11u) & 0xffu);
 }
 
+bool checkedLastOffset(size_t rows, size_t rowStride, size_t samples,
+                       size_t sampleStep, size_t* lastOffset) {
+    if (rows == 0u || samples == 0u || sampleStep == 0u) {
+        return false;
+    }
+    constexpr size_t kMax = std::numeric_limits<size_t>::max();
+    if (rows - 1u > kMax / rowStride ||
+        samples - 1u > kMax / sampleStep) {
+        return false;
+    }
+    const size_t rowOffset = (rows - 1u) * rowStride;
+    const size_t sampleOffset = (samples - 1u) * sampleStep;
+    if (rowOffset > kMax - sampleOffset) {
+        return false;
+    }
+    *lastOffset = rowOffset + sampleOffset;
+    return true;
+}
+
+bool pointerCanReach(const uint8_t* base, size_t lastOffset) {
+    const uintptr_t address = reinterpret_cast<uintptr_t>(base);
+    return address <= std::numeric_limits<uintptr_t>::max() - lastOffset;
+}
+
 }  // namespace
 
-void fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
+bool isValidYuv420Layout(uint32_t width, uint32_t height,
+                         const Yuv420Layout& layout) {
+    if (width == 0u || height == 0u || (width & 1u) != 0u ||
+        (height & 1u) != 0u || layout.y == nullptr || layout.cb == nullptr ||
+        layout.cr == nullptr || layout.cb == layout.cr ||
+        layout.chromaStep == 0u || layout.yStride < width) {
+        return false;
+    }
+
+    const size_t chromaWidth = width / 2u;
+    const size_t chromaHeight = height / 2u;
+    constexpr size_t kMax = std::numeric_limits<size_t>::max();
+    if (chromaWidth - 1u > (kMax - 1u) / layout.chromaStep) {
+        return false;
+    }
+    const size_t chromaBytesPerRow =
+            (chromaWidth - 1u) * layout.chromaStep + 1u;
+    if (layout.cStride < chromaBytesPerRow) {
+        return false;
+    }
+
+    size_t yLast = 0u;
+    size_t cLast = 0u;
+    return checkedLastOffset(height, layout.yStride, width, 1u, &yLast) &&
+           checkedLastOffset(chromaHeight, layout.cStride, chromaWidth,
+                             layout.chromaStep, &cLast) &&
+           pointerCanReach(layout.y, yLast) &&
+           pointerCanReach(layout.cb, cLast) &&
+           pointerCanReach(layout.cr, cLast);
+}
+
+bool fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
                 bool frontFacing, const Yuv420Layout& layout) {
-    if (layout.y == nullptr || layout.cb == nullptr || layout.cr == nullptr ||
-        layout.chromaStep == 0u) {
-        return;
+    if (!isValidYuv420Layout(width, height, layout)) {
+        return false;
     }
 
     for (uint32_t y = 0; y < height; ++y) {
@@ -63,6 +118,7 @@ void fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
                     chromaAt(x, y, frameSequence, frontFacing, 5u);
         }
     }
+    return true;
 }
 
 void fillRgba8888(uint32_t width, uint32_t height, uint64_t frameSequence,

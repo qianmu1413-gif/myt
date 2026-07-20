@@ -1,1 +1,6 @@
 /vendor/bin/hw/android\.hardware\.camera\.provider\.aif u:object_r:hal_camera_default_exec:s0
+/vendor/bin/hw/android\.hardware\.environment-service\.aif u:object_r:hal_aif_environment_exec:s0
+/vendor/bin/hw/android\.hardware\.power-service\.aif u:object_r:hal_aif_power_exec:s0
+/vendor/etc/aif u:object_r:vendor_aif_config_dir:s0
+/vendor/etc/aif/gnss_route\.csv u:object_r:vendor_aif_gnss_config_file:s0
+/vendor/etc/aif/power_thermal\.conf u:object_r:vendor_aif_config_file:s0

@@ -1,0 +1,13 @@
+{
+  "schema_version": "aif.upstream-interface/v1",
+  "source_project": "platform/hardware/interfaces",
+  "source_revision": "android-14.0.0_r45",
+  "interface": "android.hardware.gnss-V3-ndk",
+  "runtime_package": "com.android.hardware.gnss",
+  "runtime_binary": "android.hardware.gnss-service.example",
+  "runtime_rc": "hardware/interfaces/gnss/aidl/default/gnss-default.rc",
+  "runtime_vintf_fragment": "hardware/interfaces/gnss/aidl/default/gnss-default.xml",
+  "implementation_origin": "AOSP example service with a fail-closed AIF route source patch",
+  "copied_upstream_source": false,
+  "hardware_backed": false
+}

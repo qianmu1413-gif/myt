@@ -1,0 +1,56 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_library_static {
+    name: "libaif-power-thermal-model",
+    vendor: true,
+    srcs: ["PowerThermalModel.cpp"],
+    export_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror", "-fexceptions"],
+}
+
+cc_binary {
+    name: "aif-environment-service",
+    stem: "android.hardware.environment-service.aif",
+    relative_install_path: "hw",
+    vendor: true,
+    srcs: [
+        "AifHealth.cpp",
+        "AifThermal.cpp",
+        "EnvironmentRuntime.cpp",
+        "main.cpp",
+    ],
+    static_libs: [
+        "libaif-power-thermal-model",
+    ],
+    shared_libs: [
+        "android.hardware.health-V3-ndk",
+        "android.hardware.thermal-V2-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "liblog",
+        "libutils",
+    ],
+    init_rc: ["aif-environment-service.rc"],
+    vintf_fragments: ["aif-environment-service.xml"],
+    cflags: ["-Wall", "-Wextra", "-Werror", "-fexceptions"],
+}
+
+prebuilt_etc {
+    name: "aif-power-thermal-config",
+    vendor: true,
+    src: "power_thermal.conf",
+    filename: "power_thermal.conf",
+    sub_dir: "aif",
+}
+
+cc_test_host {
+    name: "aif-power-thermal-model-test",
+    srcs: [
+        "PowerThermalModel.cpp",
+        "tests/power_thermal_model_test.cpp",
+    ],
+    local_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror", "-fexceptions"],
+}

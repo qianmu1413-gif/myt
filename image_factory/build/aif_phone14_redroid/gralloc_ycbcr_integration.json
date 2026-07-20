@@ -1,0 +1,123 @@
+{
+  "schema_version": "aif.redroid-gralloc-ycbcr-integration/v1",
+  "source": {
+    "project": "vendor/redroid",
+    "commit": "1686c1825c146891d06004e35e7c362b58d3f1bc",
+    "module": "gralloc.redroid",
+    "files": [
+      "vendor/redroid/gralloc/gralloc.cpp",
+      "vendor/redroid/gralloc/mapper.cpp",
+      "vendor/redroid/gralloc/gralloc_priv.h"
+    ],
+    "observed_failure": "GraphicBufferAllocator rejected 1920x1080 format 35 with -EINVAL",
+    "root_cause": [
+      "gralloc_alloc did not accept HAL_PIXEL_FORMAT_YCBCR_420_888",
+      "gralloc_module_t.lock_ycbcr was null"
+    ]
+  },
+  "patch": {
+    "script": "image_factory/build/aif_phone14_redroid/patch_redroid_gralloc_ycbcr.py",
+    "apply_after": "prepare_cached_source.py and pinned repo sync",
+    "apply_before": "managed_source_seal and component build",
+    "command": "python3 image_factory/build/aif_phone14_redroid/patch_redroid_gralloc_ycbcr.py --aosp-root ${root} --apply --output ${evidence}/redroid_gralloc_ycbcr_patch.json",
+    "cached_source_restore": [
+      "vendor/redroid/gralloc/gralloc.cpp",
+      "vendor/redroid/gralloc/mapper.cpp",
+      "vendor/redroid/gralloc/gralloc_priv.h"
+    ],
+    "managed_source_seal": [
+      "vendor/redroid/gralloc/gralloc.cpp",
+      "vendor/redroid/gralloc/mapper.cpp",
+      "vendor/redroid/gralloc/gralloc_priv.h"
+    ]
+  },
+  "layout": {
+    "accepted_formats": [
+      "HAL_PIXEL_FORMAT_YCBCR_420_888",
+      "HAL_PIXEL_FORMAT_YV12"
+    ],
+    "backing": "YV12-compatible planar 4:2:0",
+    "even_width_height_required": true,
+    "y_stride_alignment_bytes": 16,
+    "chroma_stride_alignment_bytes": 16,
+    "plane_order": [
+      "Y",
+      "Cr",
+      "Cb"
+    ],
+    "chroma_step_bytes": 1,
+    "module_api_version": "GRALLOC_MODULE_API_VERSION_0_2",
+    "allocator_stride_return": {
+      "HAL_PIXEL_FORMAT_YCBCR_420_888": 0,
+      "HAL_PIXEL_FORMAT_YV12": "actual aligned Y stride"
+    },
+    "serialized_handle_metadata": [
+      "width",
+      "height",
+      "format",
+      "stride",
+      "usage",
+      "chromaStride",
+      "yOffset",
+      "cbOffset",
+      "crOffset",
+      "chromaStep"
+    ],
+    "legacy_handle_policy": "Preserve the original prefix and accept legacy numInts for ordinary lock/unlock/free; reject legacy lock_ycbcr because plane metadata is absent."
+  },
+  "usage_contract": {
+    "camera_override_required": [
+      "BufferUsage::CAMERA_OUTPUT",
+      "BufferUsage::CPU_WRITE_OFTEN"
+    ],
+    "protected_allocation_supported": false,
+    "lock_requires_declared_cpu_usage": true
+  },
+  "cnb_component_gate": {
+    "build_targets": [
+      "gralloc.redroid"
+    ],
+    "command": "m -j24 gralloc.redroid",
+    "required_output": "${ANDROID_PRODUCT_OUT}/vendor/lib64/hw/gralloc.redroid.so",
+    "binary_probe": "llvm-nm -D -C ${ANDROID_PRODUCT_OUT}/vendor/lib64/hw/gralloc.redroid.so | grep -F gralloc_lock_ycbcr",
+    "result": "NotRun",
+    "status": "Unknown"
+  },
+  "rootfs_gate": {
+    "required_artifact": "vendor/lib64/hw/gralloc.redroid.so",
+    "required_runtime_selection": "ro.hardware.gralloc=redroid",
+    "forbidden_conclusion": "The presence of gralloc.cros.so or gralloc.gbm.so does not prove either module is selected or compatible.",
+    "result": "NotRun",
+    "status": "Unknown"
+  },
+  "runtime_gate": {
+    "allocator_probe": {
+      "width": 1920,
+      "height": 1080,
+      "format": 35,
+      "observed_usage_hex": "0x20930",
+      "required": [
+        "allocate succeeds",
+        "lockYCbCr succeeds",
+        "Y/Cr/Cb pointers are non-null and ordered",
+        "yStride and cStride match the serialized layout",
+        "chroma_step equals 1",
+        "write-unlock-relock preserves a canary hash"
+      ]
+    },
+    "camera_followup": [
+      "front and back Camera IDs remain visible",
+      "preview frames change across timestamps",
+      "JPEG still capture remains decodable",
+      "provider restart recovers"
+    ],
+    "result": "NotRun",
+    "status": "Unknown"
+  },
+  "alternative_allocator_decision": {
+    "selected": "patch_pinned_gralloc_redroid",
+    "minigbm_or_gbm_switch": "deferred",
+    "reason": "Changing allocator families also changes mapper, HWC and GPU handle compatibility; the pinned failure has a bounded gralloc0 source fix."
+  },
+  "assertion": "Passing source and component checks does not prove runtime format35, Camera G10, host GPU G12 or real-camera equivalence."
+}

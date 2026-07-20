@@ -1,0 +1,50 @@
+{
+  "schema_version": "aif.environment-integration/v1",
+  "required_product_packages": [
+    "aif-environment-service",
+    "aif-power-thermal-config"
+  ],
+  "removed_product_packages": [
+    "android.hardware.health-service.example",
+    "android.hardware.thermal@2.0-service.mock"
+  ],
+  "sole_service_instances": [
+    "android.hardware.health.IHealth/default",
+    "android.hardware.thermal.IThermal/default"
+  ],
+  "aidl_versions": {
+    "android.hardware.health": 3,
+    "android.hardware.thermal": 2
+  },
+  "forbidden_vendor_artifacts": [
+    "bin/hw/android.hardware.health-service.example",
+    "bin/hw/android.hardware.thermal@2.0-service.mock",
+    "etc/init/android.hardware.health-service.example.rc",
+    "etc/init/android.hardware.thermal@2.0-service.rc",
+    "etc/vintf/manifest/android.hardware.health-service.example.xml",
+    "etc/vintf/manifest/android.hardware.thermal@2.0-service.xml"
+  ],
+  "required_vendor_artifacts": [
+    "bin/hw/android.hardware.environment-service.aif",
+    "etc/init/aif-environment-service.rc",
+    "etc/vintf/manifest/aif-environment-service.xml",
+    "etc/aif/power_thermal.conf"
+  ],
+  "required_sepolicy_contract": {
+    "service_domain": "hal_aif_environment",
+    "hal_server_attributes": ["hal_health", "hal_thermal"],
+    "scenario_property_type": "vendor_aif_power_prop",
+    "read_proc_loadavg": true,
+    "read_vendor_aif_config": true
+  },
+  "unpassed_lifecycle_requirements": [
+    "service_restart_state_persistence",
+    "snapshot_restore_state_persistence"
+  ],
+  "callback_death_recipient": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "failed_transaction_cleanup": true
+  },
+  "double_registration_forbidden": true
+}

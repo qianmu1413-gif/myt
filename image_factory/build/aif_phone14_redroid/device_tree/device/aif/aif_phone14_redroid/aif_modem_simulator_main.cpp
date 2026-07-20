@@ -24,7 +24,7 @@
 
 namespace {
 
-constexpr uid_t kAndroidRadioUid = 1001;
+constexpr uid_t kRequiredOwnerUid = 0;
 constexpr gid_t kAndroidRadioGid = 1001;
 constexpr int kDefaultPort = 6520;
 constexpr char kCmccOperatorNumeric[] = "46000";
@@ -62,12 +62,12 @@ bool HasSafeMetadata(const std::string& path) {
     LOG(ERROR) << "AIF modem input is not a regular file: " << path;
     return false;
   }
-  if (metadata.st_uid != kAndroidRadioUid || metadata.st_gid != kAndroidRadioGid) {
+  if (metadata.st_uid != kRequiredOwnerUid || metadata.st_gid != kAndroidRadioGid) {
     LOG(ERROR) << "AIF modem input has unexpected ownership: " << path;
     return false;
   }
-  if ((metadata.st_mode & 0777) != 0600) {
-    LOG(ERROR) << "AIF modem input must have mode 0600: " << path;
+  if ((metadata.st_mode & 0777) != 0440) {
+    LOG(ERROR) << "AIF modem input must have mode 0440: " << path;
     return false;
   }
   return access(path.c_str(), R_OK) == 0;

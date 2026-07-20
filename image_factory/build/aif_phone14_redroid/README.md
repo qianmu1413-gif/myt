@@ -15,6 +15,8 @@ The purpose of this lane is narrower:
   refuse startup if the address/default-route contract is incomplete;
 - compile the four-sensor AIDL provider and the FRONT/BACK Camera AIDL
   provider backed by a changing CPU-generated virtual scene;
+- replace the example GNSS, Health, Thermal and Power owners with AIF-owned
+  providers whose unsupported capabilities fail closed;
 - validate lifecycle and provider binding on the existing ARM64
   MagicCloud/ReDroid runtime without requiring KVM.
 
@@ -34,12 +36,13 @@ The image contains no shared IMEI, IMSI, ICCID or MSISDN. Before Android's
 /data/vendor/aif/modem/modem_nvram.json
 ```
 
-All files must be regular files owned by Android `radio:radio` with mode
-`0600`. If the input is absent or has unsafe metadata, the modem simulator
-exits and Radio remains unavailable. There is deliberately no property
-fallback.
+The directory must be `root:radio/0750`; every input must be a regular file
+owned by `root:radio` with mode `0440`. Radio consumers can read but cannot
+replace the canonical userdata identity after the pre-launch lineage check. If
+an input is absent or has unsafe metadata, the modem simulator exits and Radio
+remains unavailable. There is deliberately no property fallback.
 
-The r46 recipe emits the r45 LTE bit profile `32/35`. Legacy `16/19` NVRAM is
+The current recipe emits the r45 LTE bit profile `32/35`. Legacy `16/19` NVRAM is
 not rewritten inside the guest and is rejected; runtime tests must generate a
 fresh restricted input set with the same Factory release.
 
@@ -64,9 +67,17 @@ The build scope must be explicit:
 
 - `component` compiles and links `aif-carrier-setup`, `aif-modem-simulator`,
   `aif-sensors-service`, `android.hardware.camera.provider.aif` and
-  `libcuttlefish-rild`, then stops without an OCI;
+  `libril-modem-lib`/`libcuttlefish-rild`, GNSS, Health/Thermal, Power V5,
+  `gralloc.redroid` and the install-on-demand capability probe, then stops
+  without an OCI. The IMEI
+  reader path and the absence of the upstream literal are audited in
+  `vendor/lib64/libril-modem-lib.so`, where `RefRadioModem` is actually linked;
 - `smoke` continues through `systemimage vendorimage` and publishes the first
-  bootable provider-smoke OCI for runtime tests;
+  bootable provider-smoke OCI for runtime tests. The same build publishes a
+  separate digest-addressed probe OCI containing only
+  `AifR48CapabilityProbe.apk` and its manifest. The receipt binds the probe
+  digest and APK hash to the main OCI digest, pipeline commit, source seal and
+  build contract;
 
 There is deliberately no `promote` scope in this lane. A future promotion
 must bind the exact smoke OCI digest, pipeline commit, source seal and runtime
@@ -74,6 +85,13 @@ receipt; a fixed authorization string is not sufficient.
 
 Use `smoke` for the next validation. Do not run `droid` merely because the
 source compiles.
+
+The probe OCI is validation tooling, not runtime evidence. It is not installed
+in the image and cannot promote G10 by existing in the registry. A fresh
+instance must install it on demand, capture changing YUV/JPEG frames from both
+Camera2 IDs, preserve the emitted evidence, and uninstall it. GNSS,
+Health/Thermal and Power likewise remain `NotRun / Unknown` until their runtime
+events, singleton ownership and lifecycle behavior are observed.
 
 The persistent `/aif` source and OUT cache are protected by a build-ID and
 commit owner lock across every stage. A failed run intentionally leaves the
@@ -87,25 +105,33 @@ remove exactly those two owner files and the now-empty lock directory. Unknown
 files, a mismatched owner, or an active build are hard stops; there is no
 automatic stale-lock deletion.
 
-The pipeline may perform the same exact-owner recovery only when the operator
-provides both the full failed owner tuple and the SHA-256 of an external CNB
-status receipt proving that build terminated. The recovery is written to
-`terminated_lock_recovery.json`; unknown or merely old locks are never rotated.
-Lock recovery and OUT-seal upgrade use separate status-receipt hashes because
-their previous build IDs can differ; one receipt must never authorize both by
-coincidence.
+The pipeline never removes a lock owned by another build. If a run terminates
+with a lock in place, first preserve a terminal CNB status receipt and prove no
+Workspace owns the volume. Recovery is a separate audited operation; the next
+build must freeze that exact predecessor lineage instead of accepting a
+free-form lock-recovery variable.
 
-The partial OUT left by `cnb-c5g-1jtptjl4k` predates source sealing. Its
-one-time reuse requires the exact legacy-adoption authorization containing
-that build ID and commit `a214409cd670a5dbf870f7610a5b64c0f458bcac`, plus
-the three preserved evidence files checked by the pipeline. A non-empty,
-unsealed OUT without that exact provenance is rejected.
+An unsealed OUT is never adopted. Both stage 0 and the build stage require the
+persisted seal from the frozen R47 predecessor; a missing seal fails before
+`m` and cannot be replaced by a legacy authorization variable.
 
 After sealing, an intentional source change may reuse Ninja outputs only by
 referencing the exact terminated prior build ID. Its preserved
 `source_seal.digest` must match the OUT owner seal, and the current run must
 also carry the external terminated-status receipt hash. The transition is
 recorded in `out_seal_upgrade.json`; callers never supply a free-form old seal.
+
+This R48 lane accepts only the archived R47 predecessor receipt frozen in the
+repository. It does not auto-adopt a newer live OUT seal. A retry after the
+seal changes requires a reviewed predecessor receipt and a new frozen pipeline
+revision; this prevents an active or unknown shared OUT from being reclaimed.
+
+Before an incremental component build, the pipeline removes only the eleven
+allowlisted legacy Health, Thermal and Power outputs with
+`clean_stale_power_product_out.py`. The evidence records each pre-removal file
+hash and post-removal absence. Symlinks, directories, non-regular files,
+unexpected products and evidence overwrites fail closed. The later rootfs
+audit still rejects any legacy owner reinstalled by the current product graph.
 
 An externally cancelled `repo sync` left four large prebuilt checkouts at their
 correct r45 manifest commits with stale `index.lock` files and tracked files

@@ -1,7 +1,7 @@
 {
   "schema_version": "aif.redroid-validation-build-contract/v1",
   "contract_id": "aif_phone14_redroid_android14_r45_provider_validation_v1",
-  "factory_release_id": "aif-phone14-r47-network-camera-mvp",
+  "factory_release_id": "aif-phone14-r48-capability-mvp",
   "role": "lifecycle_and_provider_validation_only",
   "source": {
     "manifest_url": "https://android.googlesource.com/platform/manifest",
@@ -28,7 +28,7 @@
     "profile_id": "aif_phone14",
     "validation_profile": {
       "path": "image_factory/profiles/aif_phone14_redroid_validation.json",
-      "sha256": "466619789299511863504f1433aa031bec446802c670cf1bd7aa63e432f0f9c3",
+      "sha256": "cf472ad980e6e8e5da9dd86940ee07e2c0ddc8f516b78548ff02d571f1b42e4c",
       "canonical_profile_sha256": "f327e0faa8defc71f218589fec2f75bbde8734ff363ccdd87c5b548948c4bef9"
     },
     "variant": "userdebug",
@@ -43,10 +43,43 @@
     "selected_environment": "CNB",
     "windows_role": "orchestration_only",
     "minimum_effective_ram_gib": 64,
-    "minimum_workspace_gib": 400
+    "minimum_workspace_gib": 400,
+    "incremental_cache": {
+      "path": "/aif/out/android-14.0.0_r45-redroid-r47-dev-b386",
+      "predecessor_build_id": "cnb-1go-1jtsv8n9q",
+      "predecessor_pipeline_commit": "b80c7db19635774b99fec38efe3e6a769759429d",
+      "predecessor_source_seal_sha256": "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a",
+      "terminal_receipt": {
+        "path": "image_factory/build/aif_phone14_redroid/provenance/cnb-1go-1jtsv8n9q-terminal-receipt.json",
+        "sha256": "a9c7eaf35af3b2b710455a9edcc817032329c1246f2a0f080c224906ad98db51"
+      },
+      "role": "build_acceleration_only",
+      "runtime_evidence_inheritance_allowed": false,
+      "stale_environment_output_cleanup": {
+        "schema_version": "aif.redroid-stale-power-product-out-cleanup/v1",
+        "policy": "exact_allowlist_fail_closed_before_component_build",
+        "paths": [
+          "vendor/bin/hw/android.hardware.health-service.example",
+          "vendor/bin/hw/android.hardware.power-service.example",
+          "vendor/bin/hw/android.hardware.thermal@2.0-service.mock",
+          "vendor/etc/init/android.hardware.health-service.example.rc",
+          "vendor/etc/init/android.hardware.power-service.example.rc",
+          "vendor/etc/init/power-default.rc",
+          "vendor/etc/init/android.hardware.thermal@2.0-service.rc",
+          "vendor/etc/vintf/manifest/android.hardware.health-service.example.xml",
+          "vendor/etc/vintf/manifest/android.hardware.power.xml",
+          "vendor/etc/vintf/manifest/power-default.xml",
+          "vendor/etc/vintf/manifest/android.hardware.thermal@2.0-service.xml"
+        ],
+        "post_build_forbidden_gate_retained": true
+      }
+    }
   },
   "staging": {
     "accepted_previous_tree_sha256": [
+      "3867f0d6f520cd26ff2e691fbc888c20d4bd71035706f825e85642047d24b6ec",
+      "ae17baa76b99299508e97b64086628885aa6b88fefb73b5b6e208e1a8dd5e0a3",
+      "aef2f753ea5075f976d7c2220f0dac8e8c85dfcae7f521fb1e509aa53059b677",
       "e5ffcc7bb43b209057f3936cd3c45d3aebeb27b14ef93176e9937e0cc55b1234",
       "6bfbedfe6744b6608afb9828b42112fd54c4aaef2ac771a24052fe451385dc02",
       "c01d0a8a1f215b85939b608bc34158c10fc55c91bf2f90c99f93ee95d1e762ee"
@@ -72,6 +105,9 @@
       "full_dual_slot_g11_claimed": false,
       "simulator_binary": "/vendor/bin/hw/aif-modem-simulator",
       "restricted_input_directory": "/data/vendor/aif/modem",
+      "restricted_input_directory_metadata": "root:radio/0750",
+      "restricted_input_file_metadata": "root:radio/0440",
+      "consumer_write_access_allowed": false,
       "required_inputs": [
         "aif_modem_identity.json",
         "iccprofile_for_sim0.xml",
@@ -79,6 +115,9 @@
       ],
       "missing_input_policy": "fail_closed",
       "property_identity_fallback_allowed": false,
+      "literal_identity_fallback_allowed": false,
+      "framework_imei_source": "canonical_userdata_manifest_via_reference_libril_reader",
+      "framework_imei_failure_policy": "RadioError::INTERNAL_ERR with empty ImeiInfo",
       "carrier_interface": {
         "minimum_nics": 2,
         "management_interface": "eth0",
@@ -147,13 +186,22 @@
       "camera_ids": ["0", "1"],
       "facings": ["BACK", "FRONT"],
       "hardware_backed": false,
+      "camera2_hardware_level": "LIMITED",
+      "still_capture_format": "JPEG_BLOB",
+      "timestamp_source": {
+        "provider_clock": "SYSTEM_TIME_BOOTTIME",
+        "session_clock": "CLOCK_BOOTTIME",
+        "camera2_characteristic": "REALTIME"
+      },
       "provider_mvp_output": {
         "max_width": 1280,
         "max_height": 720,
         "active_array_width": 1920,
         "active_array_height": 1080,
         "physical_sensor_equivalence": false,
-        "status": "Confirmed"
+        "source_contract_status": "Confirmed",
+        "runtime_result": "NotRun",
+        "runtime_status": "Unknown"
       },
       "runtime_evidence_required": [
         "immutable_artifact_identity",
@@ -167,11 +215,86 @@
       "runtime_result": "NotRun",
       "runtime_status": "Unknown",
       "explicit_ycbcr_420_888": {
-        "advertised": false,
+        "advertised": true,
+        "pinned_gralloc_source_patch": {
+          "project": "vendor/redroid",
+          "commit": "1686c1825c146891d06004e35e7c362b58d3f1bc",
+          "allocator": "gralloc.redroid",
+          "source_result": "Passed",
+          "source_status": "Confirmed",
+          "component_build_result": "NotRun",
+          "component_build_status": "Unknown"
+        },
         "runtime_result": "NotRun",
         "runtime_status": "Unknown",
-        "reason": "Pinned guest gralloc.redroid does not allocate or lock YCBCR_420_888; RGBA preview evidence must not be promoted to explicit YUV support."
+        "reason": "The bounded pinned-source allocator and lock_ycbcr patch is implemented, but format-35 allocation and raw Camera2 frame evidence have not run on the candidate artifact."
       }
+    },
+    "environment": {
+      "gate_id": "G14",
+      "validation_role": "runtime_capability_only",
+      "hardware_backed": false,
+      "gnss": {
+        "provider": "android.hardware.gnss.IGnss/default",
+        "package": "com.android.hardware.gnss",
+        "backend": "dynamic_virtual_route",
+        "route_config": "/vendor/etc/aif/gnss_route.csv",
+        "source_result": "Passed",
+        "source_status": "Confirmed",
+        "runtime_result": "NotRun",
+        "runtime_status": "Unknown"
+      },
+      "health_thermal": {
+        "provider_binary": "/vendor/bin/hw/android.hardware.environment-service.aif",
+        "interfaces": [
+          "android.hardware.health.IHealth/default",
+          "android.hardware.thermal.IThermal/default"
+        ],
+        "legacy_provider_ownership_allowed": false,
+        "source_result": "Passed",
+        "source_status": "Confirmed",
+        "runtime_result": "NotRun",
+        "runtime_status": "Unknown"
+      },
+      "power_hal": {
+        "required_by_capability_contract": true,
+        "provider": "android.hardware.power.IPower/default",
+        "provider_binary": "/vendor/bin/hw/android.hardware.power-service.aif",
+        "stable_aidl_version": 5,
+        "aif_owned_provider_implemented": true,
+        "source_result": "Passed",
+        "source_status": "Confirmed",
+        "runtime_result": "NotRun",
+        "runtime_status": "Unknown",
+        "reason": "The AIF-owned V5 provider replaces the example owner but runtime registration, VTS and controlled functional evidence have not run."
+      },
+      "wifi": {
+        "required_by_capability_contract": true,
+        "aif_owned_provider_implemented": false,
+        "runtime_result": "NotRun",
+        "runtime_status": "Unknown",
+        "reason": "R48 does not yet provide a Wi-Fi HAL-backed wlan interface or controlled scan evidence."
+      },
+      "trusted_network_time": {
+        "server": "ntp://ntp.aliyun.com",
+        "successful_refresh_required": true,
+        "runtime_result": "NotRun",
+        "runtime_status": "Unknown"
+      },
+      "runtime_evidence_required": [
+        "singleton_gnss_health_thermal_power_owners",
+        "legacy_environment_owners_absent",
+        "moving_gnss_locations_and_satellites",
+        "dynamic_battery_current_level_and_temperature",
+        "load_correlated_thermal_evolution",
+        "power_hal_functional_probe",
+        "wifi_hal_interface_and_controlled_scan",
+        "successful_trusted_network_time_refresh",
+        "selinux_enforcing_without_relevant_avc",
+        "provider_restart_and_snapshot_consistency"
+      ],
+      "runtime_result": "NotRun",
+      "runtime_status": "Unknown"
     }
   },
   "integrity": {
@@ -206,17 +329,19 @@
     "required_build_outputs": ["system.img", "vendor.img"],
     "validation_rootfs": "composite extracted from the built raw ext4 system.img and vendor.img",
     "oci_repository": "docker.cnb.cool/myt.vbb/xiaohongshu/aif-phone14-redroid-a14-r45",
+    "validation_probe_repository": "docker.cnb.cool/myt.vbb/xiaohongshu/aif-phone14-r48-capability-probe",
+    "validation_probe_required": true,
     "canonical_identity": "repository@sha256:digest",
     "mutable_tag_is_identity": false
   },
   "build_scopes": {
-    "component": "Compile and link Radio, Sensor and Camera provider binaries only; no bootable artifact is produced.",
+    "component": "Compile and link Radio, Sensor, Camera, GNSS, Health/Thermal, Power V5, gralloc and the install-on-demand capability probe; no bootable artifact is produced.",
     "smoke": "Build system.img and vendor.img, package a bootable provider-smoke OCI, and stop before droid promotion."
   },
   "promotion_policy": "No automatic promotion exists in this lane. A future promotion must bind the exact tested smoke OCI digest, pipeline commit, source seal and runtime receipt.",
   "gates": {
-    "eligible": ["G8_provider_bind", "G9_sensor_provider", "G10_camera_provider", "G11_single_modem_surface", "G12_host_gpu_60hz_runtime", "M5_lifecycle"],
-    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G11_full_dual_slot", "G14_environment_provider", "M6_exact_metadata_restore"],
+    "eligible": ["G8_provider_bind", "G9_sensor_provider", "G10_camera_provider", "G11_single_modem_surface", "G12_host_gpu_60hz_runtime", "G14_environment_provider", "M5_lifecycle"],
+    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G11_full_dual_slot", "M6_exact_metadata_restore"],
     "runtime_result": "NotRun",
     "runtime_status": "Unknown"
   },
@@ -236,6 +361,6 @@
   "assertion": {
     "result": "NotRun",
     "status": "Unknown",
-    "boundary": "A successful build proves source, packaging and the G7/G12 contract shape only. The ReDroid lane has one validation modem and cannot prove full dual-slot G11. It can pass G12 only with separate ARM64 host-GPU and 60 Hz runtime evidence; SwiftShader is degraded-only. It cannot prove or inherit G7, AVB, an independent boot chain, Xiaohongshu SMS acceptance or production readiness."
+    "boundary": "A successful build proves only source and packaging shape. The ReDroid lane has one validation modem and cannot prove full dual-slot G11. G14 remains incomplete until Wi-Fi HAL integration, trusted network-time refresh, plus runtime GNSS/Health/Thermal/Power evidence. It can pass G12 only with separate ARM64 host-GPU and 60 Hz runtime evidence; SwiftShader is degraded-only. It cannot prove or inherit G7, AVB, an independent boot chain, Xiaohongshu SMS acceptance or production readiness."
   }
 }

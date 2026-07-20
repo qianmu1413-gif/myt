@@ -17,5 +17,11 @@
         <item>"7,1"</item>
         <item>"11,1"</item>
     </string-array>
+    <!-- The default time.android.com endpoint is unreachable from the current
+         mainland-China validation egress. Keep Android's trusted network-time
+         path functional without host-side clock injection. -->
+    <string-array name="config_ntpServers" translatable="false">
+        <item>ntp://ntp.aliyun.com</item>
+    </string-array>
     <bool name="config_sms_capable">true</bool>
 </resources>

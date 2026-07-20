@@ -7,15 +7,28 @@
   "implementation": {
     "result": "NotRun",
     "status": "Unknown",
-    "artifacts": [],
-    "note": "The data contract and event validator exist; the Android Sensor HAL provider is not yet implemented."
+    "artifacts": [
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/sensor/Android.bp",
+        "role": "stable AIDL Sensor provider build definition",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/sensor/Sensor.cpp",
+        "role": "coherent accelerometer, magnetic-field, light and proximity event source",
+        "result": "Passed",
+        "status": "Confirmed"
+      }
+    ],
+    "note": "The four-sensor AIDL provider source and event-model tests are implemented. Candidate component build, bind, batch/flush and restart/snapshot evidence remain NotRun."
   },
   "backend": {
     "allowed": ["virtual", "passthrough"],
-    "selected": null,
-    "status": "Unknown"
+    "selected": "virtual",
+    "status": "Confirmed"
   },
-  "assurance": "not_assessed",
+  "assurance": "declaration_only",
   "android_contract": {
     "hal_binding_prefix": "android.hardware.sensors",
     "package_features": [

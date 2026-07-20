@@ -77,10 +77,14 @@ AifVirtualCamera::overrideStreamParams(PixelFormat format, BufferUsage usage,
             usage, usageOr(BufferUsage::CAMERA_OUTPUT, BufferUsage::CPU_WRITE_OFTEN));
     const BufferUsage blobUsage = usageOr(
             usage, usageOr(BufferUsage::CAMERA_OUTPUT, BufferUsage::CPU_WRITE_OFTEN));
+    const BufferUsage yuvUsage = usageOr(
+            usage, usageOr(BufferUsage::CAMERA_OUTPUT, BufferUsage::CPU_WRITE_OFTEN));
 
     switch (format) {
         case PixelFormat::IMPLEMENTATION_DEFINED:
             return {PixelFormat::RGBA_8888, rgbaUsage, dataspace, 8};
+        case PixelFormat::YCBCR_420_888:
+            return {PixelFormat::YCBCR_420_888, yuvUsage, dataspace, 8};
         case PixelFormat::BLOB:
             if (dataspace != Dataspace::JFIF) {
                 return {format, usage, dataspace, kErrorBadDataspace};
@@ -146,7 +150,7 @@ AifVirtualCamera::processCaptureRequest(CameraMetadata metadataUpdate,
     }
 
     const int64_t timestampNs = aif::camera::nextMonotonicTimestamp(
-            systemTime(SYSTEM_TIME_MONOTONIC), mLastTimestampNs);
+            systemTime(SYSTEM_TIME_BOOTTIME), mLastTimestampNs);
     mLastTimestampNs = timestampNs;
     CameraMetadata resultMetadata = updateCaptureResultMetadata(timestampNs);
     const uint64_t frameSequence = ++mFrameSequence;
@@ -188,6 +192,10 @@ void AifVirtualCamera::captureFrame(
             outputBuffers->push_back(
                     buffer->finish(captureFrameRgba(info, frameSequence, buffer)));
             break;
+        case PixelFormat::YCBCR_420_888:
+            outputBuffers->push_back(
+                    buffer->finish(captureFrameYuv(info, frameSequence, buffer)));
+            break;
         case PixelFormat::BLOB:
             delayedOutputBuffers->push_back(
                     captureFrameJpeg(info, frameSequence, buffer));
@@ -228,6 +236,38 @@ bool AifVirtualCamera::captureFrameRgba(const StreamInfo& info,
     return true;
 }
 
+bool AifVirtualCamera::captureFrameYuv(const StreamInfo& info,
+                                       uint64_t frameSequence,
+                                       CachedStreamBuffer* buffer) const {
+    const unsigned timeoutMs = static_cast<unsigned>(
+            std::max<int64_t>(1, mFrameDurationNs / 1000000LL));
+    if (!buffer->waitAcquireFence(timeoutMs)) {
+        return FAILURE(false);
+    }
+
+    GraphicBufferMapper& mapper = GraphicBufferMapper::get();
+    android_ycbcr image{};
+    if (mapper.lockYCbCr(buffer->getBuffer(),
+                        static_cast<uint32_t>(BufferUsage::CPU_WRITE_OFTEN),
+                        {info.size.width, info.size.height}, &image) != NO_ERROR) {
+        return FAILURE(false);
+    }
+
+    const aif::camera::Yuv420Layout layout{
+            static_cast<uint8_t*>(image.y),
+            static_cast<uint8_t*>(image.cb),
+            static_cast<uint8_t*>(image.cr),
+            image.ystride,
+            image.cstride,
+            image.chroma_step,
+    };
+    const bool rendered = aif::camera::fillYuv420(
+            info.size.width, info.size.height, frameSequence,
+            !mIsBackFacing, layout);
+    const status_t unlockStatus = mapper.unlock(buffer->getBuffer());
+    return rendered && unlockStatus == NO_ERROR;
+}
+
 DelayedStreamBuffer AifVirtualCamera::captureFrameJpeg(
         const StreamInfo& info, uint64_t frameSequence,
         CachedStreamBuffer* buffer) const {
@@ -263,8 +303,10 @@ std::vector<uint8_t> AifVirtualCamera::makePlanarYuv(
             image.cstride,
             image.chroma_step,
     };
-    aif::camera::fillYuv420(info.size.width, info.size.height, frameSequence,
-                            !mIsBackFacing, layout);
+    if (!aif::camera::fillYuv420(info.size.width, info.size.height, frameSequence,
+                                 !mIsBackFacing, layout)) {
+        return {};
+    }
     return data;
 }
 
@@ -375,6 +417,7 @@ AifVirtualCamera::getMaxNumOutputStreams() const {
 
 Span<const PixelFormat> AifVirtualCamera::getSupportedPixelFormats() const {
     static const PixelFormat formats[] = {PixelFormat::IMPLEMENTATION_DEFINED,
+                                          PixelFormat::YCBCR_420_888,
                                           PixelFormat::BLOB};
     return formats;
 }

@@ -13,16 +13,28 @@
         "role": "factory identity input",
         "result": "Passed",
         "status": "Confirmed"
+      },
+      {
+        "path": "build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/aif_modem_identity_reader.cpp",
+        "role": "canonical userdata identity reader for Radio/Telephony",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "build/aif_phone14_redroid/patch_redroid_telephony.py",
+        "role": "pinned reference-libril IMEI and cellular-state integration",
+        "result": "Passed",
+        "status": "Confirmed"
       }
     ],
-    "note": "The identity generator is implemented. The Cuttlefish modem/RIL/Radio and Framework path has not been built or boot-validated."
+    "note": "The identity generator, restricted userdata handoff and pinned Radio/Telephony reader source are implemented. Android component build and active single-modem Framework/Radio equality remain NotRun; full dual-slot evidence is outside the ReDroid validation lane."
   },
   "backend": {
     "allowed": ["cuttlefish_modem_simulator", "passthrough"],
     "selected": "cuttlefish_modem_simulator",
     "status": "Confirmed"
   },
-  "assurance": "not_assessed",
+  "assurance": "declaration_only",
   "android_contract": {
     "feature": "android.hardware.telephony",
     "slot_count": 2,

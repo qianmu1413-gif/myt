@@ -37,10 +37,104 @@ done
 # bytes validated below are exactly the bytes copied into fresh userdata.
 umask 077
 staged_modem_inputs="$(mktemp -d "${TMPDIR:-/tmp}/aif-redroid-modem.XXXXXX")"
-cleanup_staged_inputs() {
+launch_succeeded=0
+cleanup_active=0
+launch_label="com.imagefactory.launch-nonce"
+launch_nonce=""
+instance=""
+volume=""
+carrier_network=""
+container_id=""
+carrier_network_id=""
+helper_name=""
+cleanup_launch() {
+  rc=$?
+  trap - EXIT INT TERM
+  cleanup_incomplete=0
+  if (( launch_succeeded == 0 && cleanup_active == 1 )); then
+    if ! resources=$("$docker_bin" container ls --all --quiet \
+      --filter "label=${launch_label}=${launch_nonce}" 2>/dev/null); then
+      cleanup_incomplete=1
+    else
+      while IFS= read -r resource; do
+        [[ -n "$resource" ]] || continue
+        if ! metadata=$("$docker_bin" container inspect -f \
+          '{{.Id}}|{{.Name}}|{{index .Config.Labels "com.imagefactory.launch-nonce"}}' \
+          "$resource" 2>/dev/null); then
+          cleanup_incomplete=1
+          continue
+        fi
+        IFS='|' read -r resource_id resource_name resource_nonce <<<"$metadata"
+        if [[ "$resource_nonce" != "$launch_nonce" ]]; then
+          cleanup_incomplete=1
+          continue
+        fi
+        if [[ "$resource_name" == "/$instance" ]]; then
+          if [[ -n "$container_id" && "$resource_id" != "$container_id" ]]; then
+            cleanup_incomplete=1
+            continue
+          fi
+        elif [[ "$resource_name" != "/$helper_name" ]]; then
+          cleanup_incomplete=1
+          continue
+        fi
+        "$docker_bin" container rm --force "$resource_id" >/dev/null 2>&1 || cleanup_incomplete=1
+      done <<<"$resources"
+    fi
+    if ! resources=$("$docker_bin" network ls --quiet \
+      --filter "label=${launch_label}=${launch_nonce}" 2>/dev/null); then
+      cleanup_incomplete=1
+    else
+      while IFS= read -r resource; do
+        [[ -n "$resource" ]] || continue
+        if ! metadata=$("$docker_bin" network inspect -f \
+          '{{.Id}}|{{.Name}}|{{index .Labels "com.imagefactory.launch-nonce"}}' \
+          "$resource" 2>/dev/null); then
+          cleanup_incomplete=1
+          continue
+        fi
+        IFS='|' read -r resource_id resource_name resource_nonce <<<"$metadata"
+        if [[ "$resource_name" != "$carrier_network" || "$resource_nonce" != "$launch_nonce" || \
+          ( -n "$carrier_network_id" && "$resource_id" != "$carrier_network_id" ) ]]; then
+          cleanup_incomplete=1
+          continue
+        fi
+        "$docker_bin" network rm "$resource_id" >/dev/null 2>&1 || cleanup_incomplete=1
+      done <<<"$resources"
+    fi
+    if ! resources=$("$docker_bin" volume ls --quiet \
+      --filter "label=${launch_label}=${launch_nonce}" 2>/dev/null); then
+      cleanup_incomplete=1
+    else
+      while IFS= read -r resource; do
+        [[ -n "$resource" ]] || continue
+        if ! metadata=$("$docker_bin" volume inspect -f \
+          '{{.Name}}|{{index .Labels "com.imagefactory.launch-nonce"}}' \
+          "$resource" 2>/dev/null); then
+          cleanup_incomplete=1
+          continue
+        fi
+        IFS='|' read -r resource_name resource_nonce <<<"$metadata"
+        if [[ "$resource_name" != "$volume" || "$resource_nonce" != "$launch_nonce" ]]; then
+          cleanup_incomplete=1
+          continue
+        fi
+        "$docker_bin" volume rm "$resource_name" >/dev/null 2>&1 || cleanup_incomplete=1
+      done <<<"$resources"
+    fi
+    if (( cleanup_incomplete == 1 )); then
+      printf 'AIF_LOCAL_CLEANUP_INCOMPLETE\n' >&2
+    fi
+  fi
   rm -rf -- "$staged_modem_inputs"
+  exit "$rc"
 }
-trap cleanup_staged_inputs EXIT INT TERM
+trap cleanup_launch EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+launch_nonce="$("$python_bin" -c 'import secrets; print(secrets.token_hex(16))')"
+[[ "$launch_nonce" =~ ^[0-9a-f]{32}$ ]] || fail 'Could not generate a 128-bit launch nonce.'
+helper_name="aif-modem-install-${launch_nonce}"
 for name in aif_modem_identity.json iccprofile_for_sim0.xml modem_nvram.json; do
   cp "$modem_inputs/$name" "$staged_modem_inputs/$name"
   chmod 0600 "$staged_modem_inputs/$name"
@@ -287,12 +381,23 @@ if ! grep -Fqx -- "$image_ref" <<<"$repo_digests"; then
 fi
 unset repo_digests
 
-"$docker_bin" volume create "$volume" >/dev/null
+cleanup_active=1
+created_volume="$("$docker_bin" volume create \
+  --label "${launch_label}=${launch_nonce}" "$volume")"
+[[ "$created_volume" == "$volume" ]] || fail 'Docker returned an unexpected userdata volume name.'
+volume_nonce="$("$docker_bin" volume inspect -f \
+  '{{index .Labels "com.imagefactory.launch-nonce"}}' "$volume")"
+[[ "$volume_nonce" == "$launch_nonce" ]] || fail 'Userdata volume ownership verification failed.'
 "$script_dir/../userdata/install_redroid_modem_inputs.sh" \
-  "$modem_inputs" "$volume" >/dev/null
-"$docker_bin" network create --driver bridge "$carrier_network" >/dev/null
+  "$modem_inputs" "$volume" "$launch_nonce" >/dev/null
+carrier_network_id="$("$docker_bin" network create --driver bridge \
+  --label "${launch_label}=${launch_nonce}" "$carrier_network")"
+[[ "$carrier_network_id" =~ ^[0-9a-f]{12,64}$ ]] || fail 'Docker returned an invalid carrier network ID.'
+network_nonce="$("$docker_bin" network inspect -f \
+  '{{index .Labels "com.imagefactory.launch-nonce"}}' "$carrier_network_id")"
+[[ "$network_nonce" == "$launch_nonce" ]] || fail 'Carrier network ownership verification failed.'
 carrier_gateway="$(
-  "$docker_bin" network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$carrier_network"
+  "$docker_bin" network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$carrier_network_id"
 )"
 if [[ ! "$carrier_gateway" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   fail 'Carrier network has no IPv4 gateway.'
@@ -307,7 +412,8 @@ docker_create_args=(
   --security-opt label=disable \
   --network bridge \
   --publish "127.0.0.1:${adb_port}:5555" \
-  --volume "${volume}:/data"
+  --volume "${volume}:/data" \
+  --label "${launch_label}=${launch_nonce}"
 )
 if (( gpu_device_required == 1 )); then
   docker_create_args+=(--device /dev/dri)
@@ -332,13 +438,18 @@ docker_create_args+=(
   androidboot.use_memfd=true \
   androidboot.redroid_gpu_mode="$gpu_mode"
 )
-"$docker_bin" "${docker_create_args[@]}" >/dev/null
+container_id="$("$docker_bin" "${docker_create_args[@]}")"
+[[ "$container_id" =~ ^[0-9a-f]{12,64}$ ]] || fail 'Docker returned an invalid container ID.'
+container_nonce="$("$docker_bin" container inspect -f \
+  '{{index .Config.Labels "com.imagefactory.launch-nonce"}}' "$container_id")"
+[[ "$container_nonce" == "$launch_nonce" ]] || fail 'Container ownership verification failed.'
 unset compiled_serial
 
 # The first endpoint is the management plane (eth0); the second is renamed by
 # Android early-init to rmnet_data0. Its gateway must not replace eth0's route.
-"$docker_bin" network connect "$carrier_network" "$instance" --gw-priority -1
-"$docker_bin" start "$instance" >/dev/null
+"$docker_bin" network connect "$carrier_network_id" "$container_id" --gw-priority -1
+"$docker_bin" start "$container_id" >/dev/null
+launch_succeeded=1
 
 printf '{"schema_version":"aif.redroid-local-launch/v2","instance":"%s","adb":"127.0.0.1:%s","runtime_mode":"%s","g12":{"result":"NotRun","status":"Unknown"},"raw_identity_emitted":false,"result":"Started","status":"Unknown"}\n' \
   "$instance" "$adb_port" "$runtime_mode"

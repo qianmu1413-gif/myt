@@ -1,0 +1,46 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_library_static {
+    name: "libaif-gnss-route-model",
+    vendor_available: true,
+    apex_available: ["com.android.hardware.gnss"],
+    srcs: ["RouteModel.cpp"],
+    export_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror", "-fexceptions"],
+}
+
+cc_library_static {
+    name: "libaif-gnss-route-source",
+    vendor_available: true,
+    apex_available: ["com.android.hardware.gnss"],
+    srcs: ["AifGnssRouteSource.cpp"],
+    export_include_dirs: ["."],
+    static_libs: [
+        "libaif-gnss-route-model",
+    ],
+    shared_libs: [
+        "android.hardware.gnss-V3-ndk",
+        "libutils",
+    ],
+    cflags: ["-Wall", "-Wextra", "-Werror", "-fexceptions"],
+}
+
+prebuilt_etc {
+    name: "aif-gnss-route-config",
+    vendor: true,
+    src: "gnss_route.csv",
+    filename: "gnss_route.csv",
+    sub_dir: "aif",
+}
+
+cc_test_host {
+    name: "aif-gnss-route-model-test",
+    srcs: [
+        "RouteModel.cpp",
+        "tests/route_model_test.cpp",
+    ],
+    local_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}

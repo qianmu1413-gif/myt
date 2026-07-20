@@ -1,0 +1,4 @@
+service vendor.aif-power /vendor/bin/hw/android.hardware.power-service.aif
+    class hal
+    user nobody
+    group system

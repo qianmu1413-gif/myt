@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.imagefactory.r48.capabilityprobe">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+
+    <application
+        android:hasCode="true"
+        android:label="AIF R48 Capability Probe"
+        android:testOnly="true" />
+
+    <instrumentation
+        android:name=".CapabilityProbeInstrumentation"
+        android:functionalTest="true"
+        android:handleProfiling="false"
+        android:label="AIF R48 Capability Probe"
+        android:targetPackage="com.imagefactory.r48.capabilityprobe" />
+</manifest>

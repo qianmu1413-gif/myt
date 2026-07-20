@@ -1,0 +1,5 @@
+type hal_aif_power, domain;
+type hal_aif_power_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(hal_aif_power)
+hal_server_domain(hal_aif_power, hal_power)

@@ -392,6 +392,10 @@ CameraDeviceSession::configureStreamsStatic(const StreamConfiguration& cfg,
 
     std::vector<HalStream> halStreams;
     halStreams.reserve(streamsSize);
+    const auto maxOutputStreams = hwCamera.getMaxNumOutputStreams();
+    int32_t rawStreams = 0;
+    int32_t processedStreams = 0;
+    int32_t stallStreams = 0;
 
     for (const auto& s : cfg.streams) {
         if (s.streamType == StreamType::INPUT) {
@@ -411,6 +415,17 @@ CameraDeviceSession::configureStreamsStatic(const StreamConfiguration& cfg,
         }
 
         if (s.bufferSize < 0) {
+            return {FAILURE(Status::ILLEGAL_ARGUMENT), {}};
+        }
+
+        bool supportedResolution = false;
+        for (const auto& resolution : hwCamera.getSupportedResolutions()) {
+            if (s.width == resolution.width && s.height == resolution.height) {
+                supportedResolution = true;
+                break;
+            }
+        }
+        if (!supportedResolution || (s.width & 1) != 0 || (s.height & 1) != 0) {
             return {FAILURE(Status::ILLEGAL_ARGUMENT), {}};
         }
 
@@ -450,6 +465,24 @@ CameraDeviceSession::configureStreamsStatic(const StreamConfiguration& cfg,
                       static_cast<uint32_t>(s.dataSpace));
                 return {Status::ILLEGAL_ARGUMENT, {}};
             }
+        }
+
+        switch (hs.overrideFormat) {
+            case PixelFormat::RGBA_8888:
+            case PixelFormat::YCBCR_420_888:
+                ++processedStreams;
+                break;
+            case PixelFormat::BLOB:
+                ++stallStreams;
+                break;
+            default:
+                ++rawStreams;
+                break;
+        }
+        if (rawStreams > std::get<0>(maxOutputStreams) ||
+            processedStreams > std::get<1>(maxOutputStreams) ||
+            stallStreams > std::get<2>(maxOutputStreams)) {
+            return {FAILURE(Status::ILLEGAL_ARGUMENT), {}};
         }
 
         hs.id = s.id;
@@ -526,7 +559,7 @@ void CameraDeviceSession::captureThreadLoop() {
     setThreadPriority(SP_FOREGROUND, ANDROID_PRIORITY_VIDEO);
 
     struct timespec nextFrameT;
-    clock_gettime(CLOCK_MONOTONIC, &nextFrameT);
+    clock_gettime(CLOCK_BOOTTIME, &nextFrameT);
     while (true) {
         std::optional<HwCaptureRequest> maybeReq = mCaptureRequests.get();
         if (maybeReq.has_value()) {
@@ -543,12 +576,12 @@ void CameraDeviceSession::captureThreadLoop() {
 }
 
 struct timespec CameraDeviceSession::captureOneFrame(struct timespec nextFrameT,
-                                                     HwCaptureRequest req) {
+    HwCaptureRequest req) {
     struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
+    clock_gettime(CLOCK_BOOTTIME, &now);
     if (std::make_pair(now.tv_sec, now.tv_nsec) <
             std::make_pair(nextFrameT.tv_sec, nextFrameT.tv_nsec)) {
-        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &nextFrameT, nullptr);
+        clock_nanosleep(CLOCK_BOOTTIME, TIMER_ABSTIME, &nextFrameT, nullptr);
     } else {
         nextFrameT = now;
     }

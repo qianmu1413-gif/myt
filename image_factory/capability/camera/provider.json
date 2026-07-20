@@ -8,11 +8,32 @@
     "result": "NotRun",
     "status": "Unknown",
     "artifacts": [
-      "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/Android.bp",
-      "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/AifVirtualCamera.cpp",
-      "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/AifFramePattern.cpp"
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/Android.bp",
+        "role": "Camera AIDL provider build definition",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/AifVirtualCamera.cpp",
+        "role": "dynamic FRONT/BACK YUV and JPEG frame producer",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "image_factory/build/aif_phone14_redroid/patch_redroid_gralloc_ycbcr.py",
+        "role": "pinned format-35 allocator and lock_ycbcr source patch",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/probes/r48_capability/Android.bp",
+        "role": "install-on-demand Camera2 raw-frame probe",
+        "result": "Passed",
+        "status": "Confirmed"
+      }
     ],
-    "note": "A dynamic virtual BACK/FRONT Camera AIDL provider is staged. Android build, provider bind and frame evidence remain NotRun."
+    "note": "The dynamic FRONT/BACK provider, bounded gralloc format-35 patch and raw-frame probe have passed host source-contract tests. Android component build, provider bind, raw frame capture and restart evidence remain NotRun."
   },
   "backend": {
     "allowed": ["virtual", "passthrough"],
@@ -44,11 +65,25 @@
       "android.hardware.camera.capability.manual_sensor",
       "android.hardware.camera.capability.manual_post_processing",
       "android.hardware.camera.level.full"
-    ]
+    ],
+    "camera2_hardware_level": "LIMITED",
+    "still_capture_format": "JPEG_BLOB",
+    "timestamp_source": {
+      "provider_clock": "SYSTEM_TIME_BOOTTIME",
+      "session_clock": "CLOCK_BOOTTIME",
+      "camera2_characteristic": "REALTIME",
+      "runtime_result": "NotRun",
+      "runtime_status": "Unknown"
+    },
+    "ycbcr_420_888": {
+      "source_contract": "Confirmed",
+      "android_component_build": "Unknown",
+      "runtime_stream_and_frame": "Unknown"
+    }
   },
   "domain_contract": {
     "frame_model": {
-      "allowed_formats": ["PPM", "PNG", "JPEG"],
+      "allowed_formats": ["YUV_420_888", "PPM", "PNG", "JPEG"],
       "minimum_frames_per_facing": 3,
       "minimum_unique_frames_per_facing": 2,
       "monotonic_timestamp_required": true,
@@ -69,6 +104,7 @@
       "camera_provider_bound",
       "front_and_back_ids_visible",
       "open_configure_stream_capture_close",
+      "explicit_yuv_420_888_stream_and_frame",
       "decodable_dynamic_frames",
       "monotonic_frame_timestamps",
       "restart_and_snapshot_stability"

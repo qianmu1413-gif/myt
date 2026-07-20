@@ -1,0 +1,36 @@
+{
+  "schema_version": "aif.gnss-integration/v1",
+  "required_product_packages": [
+    "com.android.hardware.gnss",
+    "aif-gnss-route-config"
+  ],
+  "required_source_patch": "patch_upstream_example.py",
+  "managed_upstream_files": [
+    "hardware/interfaces/gnss/aidl/default/Gnss.cpp",
+    "hardware/interfaces/gnss/aidl/default/Gnss.h",
+    "hardware/interfaces/gnss/aidl/default/Android.bp"
+  ],
+  "cached_source_policy": {
+    "exact_head_restore_before_patch": true,
+    "include_in_managed_source_seal": true,
+    "partial_patch_forbidden": true
+  },
+  "sole_service_instance": "android.hardware.gnss.IGnss/default",
+  "forbidden_runtime_identity_strings": [
+    "Google, Cuttlefish",
+    "AIDL test GNSS"
+  ],
+  "required_runtime_probes": [
+    "vintf_single_owner",
+    "framework_location_changes_along_route",
+    "monotonic_location_timestamps",
+    "dynamic_satellite_status",
+    "provider_restart",
+    "gnss_vts"
+  ],
+  "gate": {
+    "name": "G14",
+    "result": "NotRun",
+    "status": "Unknown"
+  }
+}

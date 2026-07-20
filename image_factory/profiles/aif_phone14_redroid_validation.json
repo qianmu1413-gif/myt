@@ -1,7 +1,7 @@
 {
   "schema_version": "aif.runtime-validation-profile/v1",
   "profile_id": "aif_phone14",
-  "profile_version": "r47.0",
+  "profile_version": "r48.0",
   "role": "lifecycle_and_provider_validation_only",
   "canonical_profile": {
     "path": "aif_phone14.json",
@@ -38,24 +38,24 @@
   "capability_contracts": {
     "app_identity": {"path": "../capability/app_identity/provider.json", "sha256": "5ebf53a4c3d2d14d76f87293a0e9e7767af755773c53a83b9c07d71c4f5b6f8e"},
     "audio": {"path": "../capability/audio/provider.json", "sha256": "bc01cdb73ab9a786575863a1413c8bc73c61531befc2dbf351dcba1e728cdd60"},
-    "camera": {"path": "../capability/camera/provider.json", "sha256": "4a23eae4b3c215ab40a8e86ab1be5dbcd152c679838057f21801dda2bf74e5fe"},
-    "gnss_network_power": {"path": "../capability/gnss_network_power/provider.json", "sha256": "5dd75a2d4c0a58aea7877ecaf6d689ad5bee90a8c61ccec35bd8b1e68de5986b"},
+    "camera": {"path": "../capability/camera/provider.json", "sha256": "1fe95573b8b6f72730d6015afddb5c97fa90d88804d7836112d4ab53c28733c1"},
+    "gnss_network_power": {"path": "../capability/gnss_network_power/provider.json", "sha256": "48d0b1f152968271e623ce785af76ae8fa08d211c94d4b907380538ae0dc1a1d"},
     "graphics": {"path": "../capability/graphics/provider.json", "sha256": "bfbfec140c9991585f9b02358b6d63cdde447e618d2998bdf8d491dab18e04d0"},
-    "hal": {"path": "../capability/hal/provider.json", "sha256": "880f68162737452220ebf90dcbe202aa31a685c4e641dad1c96e95ecd74ea8f2"},
+    "hal": {"path": "../capability/hal/provider.json", "sha256": "6198c44ee12d050ea697d48675cc17cf13e66839adff329d3a7b741e161179b9"},
     "identity": {"path": "../capability/identity/provider.json", "sha256": "7bea81ce2fb113007eebeb9027274478c8b94c30d07e8ec130dae1177d20a834"},
     "integrity": {"path": "../capability/integrity/provider.json", "sha256": "da039402f8e6869f98337a6dd9a05aa44a1a3c8a97bf8e04e165b74aa76c9997"},
     "security": {"path": "../capability/security/provider.json", "sha256": "bc5832a50661581a3b5b6c151f158aafb5736318f903f92a75f3f7e727c27b1b"},
-    "sensor": {"path": "../capability/sensor/provider.json", "sha256": "4a78f0d78d950c6ea32bdceff02436da7ced640b96a509932a1bc36b2a4b86bb"},
+    "sensor": {"path": "../capability/sensor/provider.json", "sha256": "53dfa2fdee62b6ab564c65bcb322b0912f589d281b7c2812d8d4b588af1c2e4f"},
     "storage": {"path": "../capability/storage/provider.json", "sha256": "e7ed16619d02cc57fc15fcb4c4c9feacf2ff22d8eacd39f3c23a2a374de2662e"},
-    "telephony": {"path": "../capability/telephony/provider.json", "sha256": "b0867130f931669797115bc77d38683f93135c0dcf9e65a3fae9e8fe5a481eda"}
+    "telephony": {"path": "../capability/telephony/provider.json", "sha256": "0071e1be3e95ced8bbf7ec4eb82bb4e30b486ac53e3eca55c61bf50bc6d1c96e"}
   },
   "reference_summaries": [
     {"role": "android14_primary", "path": "../real_device_dataset/redmi13r5g/device.json", "sha256": "265173a2b6a2bbb7244ce1ac3152c74f243acf3ebfbfe8a8bce7c316b7c52a9b", "captures_included": false},
     {"role": "cross_vendor_control", "path": "../real_device_dataset/zflip4/device.json", "sha256": "f95e4eddc30fe1595668d831c78578ff4ff254bb66eb7dc08c20294bf32d9bfa", "captures_included": false}
   ],
   "gates": {
-    "eligible": ["G8_provider_bind", "G9_sensor_provider", "G10_camera_provider", "G11_single_modem_surface", "G12_host_gpu_60hz_runtime", "M5_lifecycle"],
-    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G11_full_dual_slot", "G14_environment_provider", "M6_exact_metadata_restore"]
+    "eligible": ["G8_provider_bind", "G9_sensor_provider", "G10_camera_provider", "G11_single_modem_surface", "G12_host_gpu_60hz_runtime", "G14_environment_provider", "M5_lifecycle"],
+    "ineligible": ["G7", "G7_AVB", "G7_independent_boot_chain", "G11_full_dual_slot", "M6_exact_metadata_restore"]
   },
   "assertion": {
     "promotion_eligible": false,

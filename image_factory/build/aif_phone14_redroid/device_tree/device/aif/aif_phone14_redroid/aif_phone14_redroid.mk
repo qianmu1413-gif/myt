@@ -28,13 +28,22 @@ PRODUCT_PACKAGES += \
     aif-sensors-service \
     android.hardware.camera.provider.aif \
     aif-camera-feature-permission \
+    com.android.hardware.gnss \
+    aif-gnss-route-config \
+    aif-environment-service \
+    aif-power-service \
+    aif-power-thermal-config \
     numeric_operator
 
 # Replace the upstream fixed-value sensor example and bind the AIF virtual
 # camera provider. The camera advertises only the BACK/FRONT capabilities that
 # its dynamic frame backend implements.
 PRODUCT_PACKAGES -= \
-    com.android.hardware.sensors
+    com.android.hardware.sensors \
+    android.hardware.gnss-service.ranchu \
+    android.hardware.health-service.example \
+    android.hardware.power-service.example \
+    android.hardware.thermal@2.0-service.mock
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/apns-conf.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/apns-conf.xml \

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the R47 Android runtime contract without running business apps."""
+"""Validate the R48 Android runtime contract without running business apps."""
 
 from __future__ import annotations
 
@@ -501,7 +501,7 @@ def execute(
     checks = evaluate(captures, connectivity_endpoint)
     overall = aggregate([artifact, continuity, *checks.values()])
     report = {
-        "schema_version": "aif.phone14-r47-runtime-gate/v1",
+        "schema_version": "aif.phone14-r48-runtime-gate/v1",
         "generated_at": now(),
         "input": {
             "adb_serial": serial,

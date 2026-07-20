@@ -27,9 +27,25 @@ redroid_patch = load("aif_cached_redroid_patch", HERE / "patch_redroid_telephony
 modem_patch = load(
     "aif_cached_modem_patch", HERE.parent / "aif_phone14/patch_cuttlefish_modem.py"
 )
+gnss_patch = load(
+    "aif_cached_gnss_patch",
+    HERE
+    / "device_tree/device/aif/aif_phone14_redroid/providers/gnss/patch_upstream_example.py",
+)
+gralloc_patch = load(
+    "aif_cached_gralloc_patch", HERE / "patch_redroid_gralloc_ycbcr.py"
+)
 
 
 PatchFunction = Callable[[str], tuple[str, str]]
+
+
+def managed_text_patch(patcher: Callable[[str], str]) -> PatchFunction:
+    def apply(source: str) -> tuple[str, str]:
+        updated = patcher(source)
+        return updated, "already_patched" if updated == source else "patched"
+
+    return apply
 
 
 def patch_misc_service(source: str) -> tuple[str, str]:
@@ -68,6 +84,16 @@ MANAGED_FILES: tuple[tuple[str, str, PatchFunction], ...] = (
     ),
     (
         "device/google/cuttlefish",
+        "guest/hals/ril/reference-libril/RefRadioModem.cpp",
+        redroid_patch.patch_ref_radio_modem,
+    ),
+    (
+        "device/google/cuttlefish",
+        "guest/hals/ril/reference-libril/Android.bp",
+        redroid_patch.patch_reference_libril_bp,
+    ),
+    (
+        "device/google/cuttlefish",
         "host/commands/modem_simulator/misc_service.cpp",
         patch_misc_service,
     ),
@@ -81,11 +107,41 @@ MANAGED_FILES: tuple[tuple[str, str, PatchFunction], ...] = (
         "host/commands/modem_simulator/nvram_config.cpp",
         modem_patch.patched_nvram_source,
     ),
+    (
+        "hardware/interfaces",
+        "gnss/aidl/default/Gnss.cpp",
+        managed_text_patch(gnss_patch.patch_cpp),
+    ),
+    (
+        "hardware/interfaces",
+        "gnss/aidl/default/Gnss.h",
+        managed_text_patch(gnss_patch.patch_header),
+    ),
+    (
+        "hardware/interfaces",
+        "gnss/aidl/default/Android.bp",
+        managed_text_patch(gnss_patch.patch_blueprint),
+    ),
+    (
+        "vendor/redroid",
+        "gralloc/gralloc.cpp",
+        gralloc_patch.patch_gralloc_cpp,
+    ),
+    (
+        "vendor/redroid",
+        "gralloc/mapper.cpp",
+        gralloc_patch.patch_mapper_cpp,
+    ),
+    (
+        "vendor/redroid",
+        "gralloc/gralloc_priv.h",
+        gralloc_patch.patch_gralloc_priv,
+    ),
 )
 
-# The persistent CNB checkout can contain the byte-exact R46 managed output.
+# The persistent CNB checkout can contain a byte-exact prior managed output.
 # Accept only these two known predecessor transforms, restore HEAD, then let
-# the normal R47 patch stage generate and seal the new combined output.
+# the normal R48 patch stage generate and seal the new combined output.
 PREVIOUS_MANAGED_PATCHERS: dict[tuple[str, str], tuple[PatchFunction, ...]] = {
     (
         "device/google/cuttlefish",

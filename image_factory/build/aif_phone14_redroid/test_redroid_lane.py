@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -83,7 +84,43 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract["runtime"]["modem"]["validation_modem_count"], 1)
         self.assertFalse(contract["runtime"]["modem"]["full_dual_slot_g11_claimed"])
         self.assertIn("G11_full_dual_slot", contract["gates"]["ineligible"])
+        self.assertTrue(contract["outputs"]["validation_probe_required"])
+        self.assertEqual(
+            contract["outputs"]["validation_probe_repository"],
+            "docker.cnb.cool/myt.vbb/xiaohongshu/aif-phone14-r48-capability-probe",
+        )
+        incremental_cache = contract["builder"]["incremental_cache"]
+        self.assertEqual(
+            incremental_cache["path"],
+            "/aif/out/android-14.0.0_r45-redroid-r47-dev-b386",
+        )
+        self.assertEqual(
+            incremental_cache["predecessor_build_id"], "cnb-1go-1jtsv8n9q"
+        )
+        self.assertEqual(
+            incremental_cache["predecessor_source_seal_sha256"],
+            "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a",
+        )
+        receipt = PROJECT / incremental_cache["terminal_receipt"]["path"]
+        self.assertEqual(
+            hashlib.sha256(receipt.read_bytes()).hexdigest(),
+            incremental_cache["terminal_receipt"]["sha256"],
+        )
+        self.assertFalse(incremental_cache["runtime_evidence_inheritance_allowed"])
         self.assertEqual(contract["assertion"]["result"], "NotRun")
+        workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
+        stage_section = workflow[
+            workflow.index("stage_product.py") : workflow.index(
+                '--output "${evidence}/aif_redroid_product_stage.json"'
+            )
+        ]
+        pipeline_previous_trees = set(
+            re.findall(r"\n\s+([0-9a-f]{64}) \\", stage_section)
+        )
+        self.assertEqual(
+            pipeline_previous_trees,
+            set(contract["staging"]["accepted_previous_tree_sha256"]),
+        )
         for revision in contract["source"]["projects"].values():
             self.assertRegex(revision, r"^[0-9a-f]{40}$")
 
@@ -98,6 +135,12 @@ class ContractTests(unittest.TestCase):
             self.assertNotIn(forbidden, text)
         self.assertIn("aif_modem_identity_file", text)
         self.assertIn("libcuttlefish-rild", text)
+        for required_reader_source in (
+            "aif_modem_identity_reader.cpp",
+            "aif_modem_identity_reader.h",
+            "aif_modem_identity_reader_test.cpp",
+        ):
+            self.assertTrue((source / required_reader_source).is_file())
 
     def test_sensor_and_camera_providers_are_dynamic_and_feature_bounded(self):
         source = ROOT / "device_tree/device/aif/aif_phone14_redroid"
@@ -138,12 +181,95 @@ class ContractTests(unittest.TestCase):
         file_contexts = (source / "sepolicy/vendor/file_contexts").read_text()
         self.assertIn("BOARD_VENDOR_SEPOLICY_DIRS", board_config)
         self.assertIn("device/aif/aif_phone14_redroid/sepolicy/vendor", board_config)
-        self.assertEqual(
-            file_contexts.strip(),
+        self.assertIn(
             "/vendor/bin/hw/android\\.hardware\\.camera\\.provider\\.aif "
             "u:object_r:hal_camera_default_exec:s0",
+            file_contexts,
         )
         self.assertNotIn("permissive", file_contexts)
+
+    def test_g14_product_and_enforcing_policy_are_integrated(self):
+        source = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+        makefile = (source / "aif_phone14_redroid.mk").read_text()
+        added = makefile[
+            makefile.index("PRODUCT_PACKAGES +=") : makefile.index("PRODUCT_PACKAGES -=")
+        ]
+        removed = makefile[
+            makefile.index("PRODUCT_PACKAGES -=") : makefile.index("PRODUCT_COPY_FILES +=")
+        ]
+        for package in (
+            "com.android.hardware.gnss",
+            "aif-gnss-route-config",
+            "aif-environment-service",
+            "aif-power-service",
+            "aif-power-thermal-config",
+        ):
+            self.assertIn(package, added)
+            self.assertNotIn(package, removed)
+        for legacy in (
+            "android.hardware.gnss-service.ranchu",
+            "android.hardware.health-service.example",
+            "android.hardware.power-service.example",
+            "android.hardware.thermal@2.0-service.mock",
+        ):
+            self.assertIn(legacy, removed)
+            self.assertNotIn(legacy, added)
+
+        policy_dir = source / "sepolicy/vendor"
+        environment_policy = (policy_dir / "hal_aif_environment.te").read_text()
+        power_policy = (policy_dir / "hal_aif_power.te").read_text()
+        gnss_policy = (policy_dir / "hal_gnss_default.te").read_text()
+        file_contexts = (policy_dir / "file_contexts").read_text()
+        property_contexts = (policy_dir / "property_contexts").read_text()
+        types = (policy_dir / "file.te").read_text()
+        self.assertIn(
+            "hal_server_domain(hal_aif_environment, hal_health)",
+            environment_policy,
+        )
+        self.assertIn(
+            "hal_server_domain(hal_aif_environment, hal_thermal)",
+            environment_policy,
+        )
+        self.assertIn("proc_loadavg:file r_file_perms", environment_policy)
+        self.assertIn("vendor_aif_config_dir:dir r_dir_perms", environment_policy)
+        self.assertIn("vendor_aif_config_file:file r_file_perms", environment_policy)
+        self.assertIn("vendor_aif_power_prop", environment_policy)
+        self.assertIn("hal_server_domain(hal_aif_power, hal_power)", power_policy)
+        self.assertIn("vendor_aif_config_dir:dir r_dir_perms", gnss_policy)
+        self.assertIn("vendor_aif_gnss_config_file:file r_file_perms", gnss_policy)
+        self.assertIn("type vendor_aif_config_dir", types)
+        self.assertIn("type vendor_aif_gnss_config_file", types)
+        self.assertIn("type vendor_aif_config_file", types)
+        self.assertIn(
+            "/vendor/etc/aif u:object_r:vendor_aif_config_dir:s0", file_contexts
+        )
+        self.assertIn(
+            "/vendor/etc/aif/gnss_route\\.csv "
+            "u:object_r:vendor_aif_gnss_config_file:s0",
+            file_contexts,
+        )
+        self.assertIn(
+            "/vendor/etc/aif/power_thermal\\.conf "
+            "u:object_r:vendor_aif_config_file:s0",
+            file_contexts,
+        )
+        self.assertIn(
+            "/vendor/bin/hw/android\\.hardware\\.power-service\\.aif "
+            "u:object_r:hal_aif_power_exec:s0",
+            file_contexts,
+        )
+        self.assertEqual(
+            property_contexts.strip(),
+            "persist.vendor.aif.power.scenario "
+            "u:object_r:vendor_aif_power_prop:s0 exact string",
+        )
+        all_policy = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in policy_dir.iterdir()
+            if path.is_file()
+        )
+        self.assertNotIn("permissive hal_aif_environment", all_policy)
+        self.assertNotIn("permissive hal_aif_power", all_policy)
 
     def test_modem_transport_binds_loopback_only(self):
         source = (
@@ -225,6 +351,9 @@ class ContractTests(unittest.TestCase):
         ).read_text()
         self.assertIn('name="config_ethernet_iface_regex"', overlay)
         self.assertIn(">^$</string>", overlay)
+        self.assertIn('name="config_ntpServers"', overlay)
+        self.assertIn("<item>ntp://ntp.aliyun.com</item>", overlay)
+        self.assertNotIn("ntp://time.android.com", overlay)
 
         blueprint = (product / "Android.bp").read_text()
         makefile = (product / "aif_phone14_redroid.mk").read_text()
@@ -273,7 +402,9 @@ class ContractTests(unittest.TestCase):
             receipt_path = base / "registry_receipt.json"
             contract_value = json.loads(contract.read_text())
             repository = contract_value["outputs"]["oci_repository"]
+            probe_repository = contract_value["outputs"]["validation_probe_repository"]
             digest = "sha256:" + "1" * 64
+            probe_digest = "sha256:" + "3" * 64
             descriptor_path.write_text(
                 json.dumps(
                     {
@@ -305,12 +436,30 @@ class ContractTests(unittest.TestCase):
                         "promotion_complete": False,
                         "build": {"result": "Passed", "status": "Confirmed"},
                         "runtime": {"result": "NotRun", "status": "Unknown"},
+                        "validation_probe": {
+                            "schema_version": "aif.r48-probe-binding/v1",
+                            "repository": probe_repository,
+                            "canonical_identity": f"{probe_repository}@{probe_digest}",
+                            "digest": probe_digest,
+                            "main_artifact_digest": digest,
+                            "pipeline_commit": "1" * 40,
+                            "build_contract_sha256": hashlib.sha256(
+                                contract.read_bytes()
+                            ).hexdigest(),
+                            "apk_sha256": "4" * 64,
+                            "manifest_sha256": "5" * 64,
+                            "remote_manifest_descriptor_sha256": "6" * 64,
+                        },
                     }
                 )
             )
             def registry_verifier(identity, labels):
-                self.assertEqual(identity, f"{repository}@{digest}")
-                self.assertEqual(labels["com.imagefactory.source-seal"], "2" * 64)
+                if identity == f"{repository}@{digest}":
+                    self.assertEqual(labels["com.imagefactory.source-seal"], "2" * 64)
+                else:
+                    self.assertEqual(identity, f"{probe_repository}@{probe_digest}")
+                    self.assertEqual(labels["com.imagefactory.bound-main-digest"], digest)
+                    self.assertEqual(labels["com.imagefactory.probe-apk-sha256"], "4" * 64)
                 return {
                     "schema_version": "aif.registry-live-readback/v1",
                     "result": "Passed",
@@ -350,6 +499,15 @@ class ContractTests(unittest.TestCase):
             )
             self.assertEqual(
                 binding["live_registry_readback"]["status"], "Confirmed"
+            )
+            self.assertEqual(
+                binding["validation_probe"]["canonical_identity"],
+                f"{probe_repository}@{probe_digest}",
+            )
+            self.assertEqual(binding["validation_probe"]["apk_sha256"], "4" * 64)
+            self.assertEqual(
+                binding["validation_probe"]["remote_manifest_descriptor_sha256"],
+                "6" * 64,
             )
             self.assertEqual(
                 deployment["profile"]["runtime_role"],
@@ -415,30 +573,80 @@ class ContractTests(unittest.TestCase):
         self.assertIn('test "$(id -u)" -eq 0', workflow)
         self.assertIn('"runtime": {"result": "NotRun", "status": "Unknown"}', workflow)
         self.assertIn(
-            "m -j24 aif-carrier-setup aif-modem-simulator aif-sensors-service \\",
+            "m -j24 aif-carrier-setup aif-modem-simulator \\",
             workflow,
         )
         self.assertIn(
-            "android.hardware.camera.provider.aif libcuttlefish-rild \\", workflow
+            "aif-modem-identity-reader-test aif-sensors-service \\",
+            workflow,
         )
+        self.assertIn(
+            "android.hardware.camera.provider.aif gralloc.redroid \\",
+            workflow,
+        )
+        self.assertIn(
+            "libril-modem-lib libcuttlefish-rild \\",
+            workflow,
+        )
+        self.assertIn("com.android.hardware.gnss aif-gnss-route-config", workflow)
+        self.assertIn(
+            "aif-environment-service aif-power-service aif-power-thermal-config",
+            workflow,
+        )
+        self.assertIn("providers/power/tests/test_contract.py", workflow)
+        self.assertIn("gnss_route_source_patch.json", workflow)
+        self.assertIn("redroid_gralloc_ycbcr_patch.json", workflow)
+        self.assertIn("hardware/interfaces/gnss/aidl/default/Gnss.cpp", workflow)
+        self.assertIn("vendor/redroid/gralloc/gralloc.cpp", workflow)
+        self.assertIn("nm -D -C \"${gralloc_binary}\"", workflow)
+        self.assertIn("./vendor/lib64/hw/gralloc.redroid.so", workflow)
+        self.assertIn("./vendor/apex/com.android.hardware.gnss.apex", workflow)
+        self.assertIn("./vendor/bin/hw/android.hardware.environment-service.aif", workflow)
+        self.assertIn("./vendor/bin/hw/android.hardware.power-service.aif", workflow)
+        self.assertIn("./vendor/etc/init/aif-power-service.rc", workflow)
+        self.assertIn("./vendor/etc/vintf/manifest/aif-power-service.xml", workflow)
+        self.assertIn("AIF_LEGACY_ENVIRONMENT_ARTIFACT_REJECTED", workflow)
         self.assertIn("./vendor/etc/media_profiles_V1_0.xml", workflow)
         self.assertIn("./system/etc/apns-conf.xml", workflow)
         self.assertIn("vendor_sepolicy.cil vendor_file_contexts", workflow)
+        self.assertIn("vendor_property_contexts", workflow)
         self.assertIn("hal_camera_default_exec:s0", workflow)
         self.assertIn("selinux_component_outputs.sha256", workflow)
         self.assertIn("m -j24 systemimage vendorimage", workflow)
         self.assertIn("AIF_BUILD_SCOPE must be component or smoke", workflow)
         self.assertIn("/aif/locks/aif-phone14-redroid-r45", workflow)
-        self.assertIn("AIF_RECOVER_TERMINATED_LOCK_OWNER", workflow)
-        self.assertIn("AIF_LOCK_RECOVERY_STATUS_EVIDENCE_SHA256", workflow)
-        self.assertIn("aif.redroid-terminated-lock-recovery/v1", workflow)
-        self.assertIn("AIF_LEGACY_OUT_ADOPTION", workflow)
+        self.assertIn("AIF_REDROID_BUILD_LOCKED", workflow)
+        self.assertNotIn("AIF_RECOVER_TERMINATED_LOCK_OWNER", workflow)
+        self.assertNotIn("AIF_LOCK_RECOVERY_STATUS_EVIDENCE_SHA256", workflow)
+        self.assertNotIn("aif.redroid-terminated-lock-recovery/v1", workflow)
+        self.assertEqual(workflow.count('rm "${lock}/build_id"'), 2)
+        self.assertNotIn("AIF_LEGACY_OUT_ADOPTION", workflow)
+        self.assertNotIn("aif.redroid-legacy-out-adoption/v1", workflow)
         self.assertIn("AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID", workflow)
         self.assertIn("AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256", workflow)
+        self.assertIn(
+            "/aif/out/android-14.0.0_r45-redroid-r47-dev-b386", workflow
+        )
+        self.assertIn("cnb-1go-1jtsv8n9q-terminal-receipt.json", workflow)
+        self.assertIn(
+            "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca",
+            workflow,
+        )
+        self.assertIn(
+            "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a",
+            workflow,
+        )
+        self.assertNotIn("observed_predecessor_out_seal", workflow)
+        self.assertNotIn("AIF_CURRENT_OUT_SEAL_FROM_BUILD_ID", workflow)
+        self.assertNotIn("AIF_CURRENT_OUT_SEAL_STATUS_EVIDENCE_SHA256", workflow)
         self.assertNotIn("AIF_TERMINATED_LOCK_STATUS_EVIDENCE_SHA256", workflow)
         self.assertIn("aif.redroid-out-seal-upgrade/v1", workflow)
         self.assertNotIn("AIF_ALLOWED_PREVIOUS_OUT_SEAL", workflow)
-        self.assertIn("cnb-c5g-1jtptjl4k", workflow)
+        self.assertNotIn("cnb-c5g-1jtptjl4k", workflow)
+        self.assertIn(
+            "3867f0d6f520cd26ff2e691fbc888c20d4bd71035706f825e85642047d24b6ec",
+            workflow,
+        )
         self.assertIn(
             "aef2f753ea5075f976d7c2220f0dac8e8c85dfcae7f521fb1e509aa53059b677",
             workflow,
@@ -451,19 +659,39 @@ class ContractTests(unittest.TestCase):
             "6bfbedfe6744b6608afb9828b42112fd54c4aaef2ac771a24052fe451385dc02",
             workflow,
         )
-        self.assertIn("aif.redroid-legacy-out-adoption/v1", workflow)
+        self.assertNotIn("aif.redroid-legacy-out-adoption/v1", workflow)
         self.assertNotIn("m -j24 droid", workflow)
         self.assertNotIn("AIF_PROMOTION_AUTHORIZATION", workflow)
         self.assertIn("readelf -h", workflow)
         self.assertIn("managed_source_seal.sha256", workflow)
+        self.assertIn(
+            "grep -aFq '/data/vendor/aif/modem/aif_modem_identity.json'",
+            workflow,
+        )
+        self.assertIn(
+            "AIF_REDROID_RADIO_MODEM_LIBRARY_LITERAL_IMEI_REJECTED", workflow
+        )
+        self.assertIn(
+            'radio_modem_library="${product_out}/vendor/lib64/libril-modem-lib.so"',
+            workflow,
+        )
+        self.assertIn("'./vendor/lib64/libril-modem-lib.so'", workflow)
         self.assertIn("G7_G12_CONTRACT_GATE.json", workflow)
         self.assertIn("data_service.cpp", workflow)
         self.assertIn("network_service.cpp", workflow)
         self.assertIn("reference-ril/reference-ril.c", workflow)
+        self.assertIn("reference-libril/RefRadioModem.cpp", workflow)
+        self.assertIn("reference-libril/Android.bp", workflow)
         self.assertIn("com.imagefactory.g12-runtime-result=NotRun", workflow)
         self.assertIn("com.imagefactory.g10-runtime-result=NotRun", workflow)
         self.assertIn("com.imagefactory.build-contract-sha256", workflow)
         self.assertIn("aif.redroid-registry-receipt/v2", workflow)
+        self.assertIn("aif.r48-capability-probe-manifest/v1", workflow)
+        self.assertIn("aif.r48-probe-binding/v1", workflow)
+        self.assertIn("aif-phone14-r48-capability-probe", workflow)
+        self.assertIn("com.imagefactory.bound-main-digest", workflow)
+        self.assertIn("com.imagefactory.probe-apk-sha256", workflow)
+        self.assertIn("probe_remote_manifest_descriptor.json", workflow)
         self.assertIn("remote_manifest_descriptor_sha256", workflow)
         self.assertIn("image_factory/profiles", workflow)
         self.assertIn("image_factory/capability", workflow)
@@ -476,6 +704,13 @@ class ContractTests(unittest.TestCase):
         self.assertIn("prepare_clang_checkout.py", workflow)
         self.assertIn("checkout_deleted_entries_${checkout_slug}.porcelain-z", workflow)
         self.assertIn("--force-sync", workflow)
+        cleanup_call = workflow.index("clean_stale_power_product_out.py")
+        product_out_call = workflow.index("product_out=\"$(get_build_var PRODUCT_OUT)\"")
+        component_build_call = workflow.index("m -j24 aif-carrier-setup")
+        self.assertLess(product_out_call, cleanup_call)
+        self.assertLess(cleanup_call, component_build_call)
+        self.assertIn("stale_power_product_out_cleanup.json", workflow)
+        self.assertIn("test_clean_stale_power_product_out", workflow)
         for project in (
             "prebuilts/clang/host/linux-x86",
             "prebuilts/misc",
@@ -536,7 +771,7 @@ class ContractTests(unittest.TestCase):
         content = workspace_module.render(source).encode("utf-8")
         self.assertRegex(workspace_module.digest_bytes(content), r"^[0-9a-f]{64}$")
 
-    def test_userdata_installer_is_fail_closed_and_preserves_radio_metadata(self):
+    def test_userdata_installer_is_fail_closed_and_preserves_readonly_radio_metadata(self):
         installer = (
             PROJECT / "image_factory/userdata/install_redroid_modem_inputs.sh"
         )
@@ -544,9 +779,18 @@ class ContractTests(unittest.TestCase):
         text = installer.read_text()
         self.assertIn('docker_bin" ps -a', text)
         self.assertIn('test ! -e "$target"', text)
-        self.assertIn('chown 1001:1001 "$stage/$name"', text)
-        self.assertIn('chmod 0600 "$stage/$name"', text)
+        self.assertIn('chown 0:1001 "$stage/$name"', text)
+        self.assertIn('chmod 0440 "$stage/$name"', text)
+        self.assertIn('chown 0:1001 "$stage"', text)
+        self.assertIn('chmod 0750 "$stage"', text)
+        self.assertIn('"$docker_bin" create --rm --interactive', text)
+        self.assertIn('"$docker_bin" start --attach --interactive "$helper_id"', text)
+        self.assertIn('tar -C "$input_dir" -cf -', text)
+        self.assertNotIn("type=bind", text)
         self.assertNotIn("docker volume create", text)
+        readme = (PROJECT / "image_factory/userdata/README.md").read_text()
+        self.assertIn("launch_nonce=", readme)
+        self.assertIn('"$launch_nonce"', readme)
 
     def test_local_launcher_uses_digest_fresh_userdata_and_two_planes(self):
         launcher = PROJECT / "image_factory/runtime/run_aif_phone14_redroid.sh"
@@ -555,7 +799,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("@sha256:[0-9a-f]{64}", text)
         self.assertIn("Refusing to reuse existing userdata volume", text)
         self.assertIn("--network bridge", text)
-        self.assertIn('network connect "$carrier_network" "$instance"', text)
+        self.assertIn('network connect "$carrier_network_id" "$container_id"', text)
         self.assertIn("androidboot.aif_carrier_source=eth1", text)
         self.assertIn("androidboot.aif_carrier_gateway=", text)
         self.assertIn("androidboot.aif_carrier_dns=127.0.0.11", text)
@@ -583,6 +827,14 @@ class ContractTests(unittest.TestCase):
             (
                 "device/google/cuttlefish",
                 "guest/hals/ril/reference-ril/reference-ril.c",
+            ),
+            (
+                "device/google/cuttlefish",
+                "guest/hals/ril/reference-libril/RefRadioModem.cpp",
+            ),
+            (
+                "device/google/cuttlefish",
+                "guest/hals/ril/reference-libril/Android.bp",
             ),
         ):
             self.assertIn(expected, managed)
@@ -865,6 +1117,22 @@ class SourcePatchTests(unittest.TestCase):
             + "\n"
             + patch_module.RIL_LTE_SWITCH_ANCHOR
         )
+        reference_libril = reference_ril.parent.parent / "reference-libril"
+        reference_libril.mkdir()
+        (reference_libril / "RefRadioModem.cpp").write_text(
+            patch_module.REF_RADIO_MODEM_INCLUDE_ANCHOR
+            + "\nnamespace cf::ril {\n"
+            + patch_module.REF_RADIO_MODEM_FUNCTION_ANCHOR
+            + "}\n"
+        )
+        (reference_libril / "Android.bp").write_text(
+            'cc_library {\n    name: "libril-modem-lib",\n'
+            + "    shared_libs: [\n"
+            + patch_module.REFERENCE_LIBRIL_SHARED_ANCHOR
+            + "    ],\n"
+            + patch_module.REFERENCE_LIBRIL_STATIC_ANCHOR
+            + "}\n"
+        )
 
     def test_bounded_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -885,6 +1153,14 @@ class SourcePatchTests(unittest.TestCase):
             misc_service = (
                 root
                 / "device/google/cuttlefish/host/commands/modem_simulator/misc_service.cpp"
+            ).read_text()
+            ref_radio_modem = (
+                root
+                / "device/google/cuttlefish/guest/hals/ril/reference-libril/RefRadioModem.cpp"
+            ).read_text()
+            reference_libril_bp = (
+                root
+                / "device/google/cuttlefish/guest/hals/ril/reference-libril/Android.bp"
             ).read_text()
             self.assertIn(patch_module.RIL_G11_MARKER, reference_ril)
             self.assertIn('PPP_TTY_PATH_ETH0 "rmnet_data0"', reference_ril)
@@ -914,8 +1190,114 @@ class SourcePatchTests(unittest.TestCase):
             self.assertIn(patch_module.MISC_NITZ_MARKER, misc_service)
             self.assertIn("kChinaStandardTimeOffsetQuarterHours = 32", misc_service)
             self.assertNotIn('TIMEZONE_FILENAME[] = "/etc/timezone"', misc_service)
+            self.assertIn("aif_modem_identity_reader.h", ref_radio_modem)
+            self.assertIn("ReadImeiForModem(0, &imei)", ref_radio_modem)
+            self.assertIn(
+                "::aidl::android::hardware::radio::RadioError::INTERNAL_ERR",
+                ref_radio_modem,
+            )
+            self.assertNotIn("867400022047199", ref_radio_modem)
+            self.assertIn('"libaif_modem_identity_reader"', reference_libril_bp)
+            self.assertIn('"libjsoncpp"', reference_libril_bp)
             second = patch_module.apply(root, True)
             self.assertTrue(all(item["action"] == "already_patched" for item in second["files"]))
+
+    def test_ref_radio_modem_patch_is_fail_closed_and_rejects_drift(self):
+        source = (
+            patch_module.REF_RADIO_MODEM_INCLUDE_ANCHOR
+            + "\nnamespace cf::ril {\n"
+            + patch_module.REF_RADIO_MODEM_FUNCTION_ANCHOR
+            + "}\n"
+        )
+        updated, action = patch_module.patch_ref_radio_modem(source)
+        self.assertEqual(action, "patched")
+        self.assertNotIn("867400022047199", updated)
+        self.assertNotIn("getenv", updated)
+        self.assertIn("ReadImeiForModem(0, &imei)", updated)
+        self.assertIn(
+            "::aidl::android::hardware::radio::RadioError::INTERNAL_ERR",
+            updated,
+        )
+        self.assertLess(
+            updated.index("::aidl::android::hardware::radio::RadioError::INTERNAL_ERR"),
+            updated.index("imeiInfo.type"),
+        )
+        converged, second_action = patch_module.patch_ref_radio_modem(updated)
+        self.assertEqual(second_action, "already_patched")
+        self.assertEqual(converged, updated)
+
+        drifted = source.replace('convertCharPtrToHidlString("01")', '"02"')
+        with self.assertRaisesRegex(ValueError, "getImei anchor"):
+            patch_module.patch_ref_radio_modem(drifted)
+
+    def test_reference_libril_blueprint_patch_is_exact_and_idempotent(self):
+        source = (
+            'cc_library {\n    name: "libril-modem-lib",\n'
+            + "    shared_libs: [\n"
+            + patch_module.REFERENCE_LIBRIL_SHARED_ANCHOR
+            + "    ],\n"
+            + patch_module.REFERENCE_LIBRIL_STATIC_ANCHOR
+            + "}\n"
+        )
+        updated, action = patch_module.patch_reference_libril_bp(source)
+        self.assertEqual(action, "patched")
+        self.assertEqual(updated.count('"libaif_modem_identity_reader"'), 1)
+        self.assertEqual(updated.count('"libjsoncpp"'), 1)
+        converged, second_action = patch_module.patch_reference_libril_bp(updated)
+        self.assertEqual(second_action, "already_patched")
+        self.assertEqual(converged, updated)
+
+        drifted = source.replace('"libprotobuf-c-nano-enable_malloc"', '"other"')
+        with self.assertRaisesRegex(ValueError, "static dependency anchor"):
+            patch_module.patch_reference_libril_bp(drifted)
+
+    def test_modem_identity_reader_enforces_canonical_file_contract(self):
+        product = ROOT / "device_tree/device/aif/aif_phone14_redroid"
+        source = (product / "aif_modem_identity_reader.cpp").read_text()
+        source_test = (product / "aif_modem_identity_reader_test.cpp").read_text()
+        blueprint = (product / "Android.bp").read_text()
+        self.assertIn(
+            '"/data/vendor/aif/modem/aif_modem_identity.json"', source
+        )
+        self.assertIn("O_NOFOLLOW", source)
+        self.assertIn("fstat(fd.get(), &metadata)", source)
+        self.assertIn("metadata.st_uid != kRequiredOwnerUid", source)
+        self.assertIn("metadata.st_gid != kAndroidRadioGid", source)
+        self.assertIn("(metadata.st_mode & 07777) != kRequiredMode", source)
+        self.assertIn("constexpr mode_t kRequiredMode = 0440", source)
+        self.assertIn('"aif.cuttlefish-modem-identity/v1"', source)
+        self.assertIn('modem["modem_id"].isInt()', source)
+        self.assertIn('modem["imei"].isString()', source)
+        self.assertIn('builder["allowComments"] = false', source)
+        self.assertIn('builder["allowTrailingCommas"] = false', source)
+        self.assertIn('builder["failIfExtra"] = true', source)
+        self.assertIn('builder["rejectDupKeys"] = true', source)
+        self.assertIn('root["generation"].isInt64()', source)
+        self.assertIn("HasValidImeiLuhn", source)
+        self.assertIn("(sum % 10) == 0", source)
+        self.assertIn("modem_id != kSupportedModemId", source)
+        self.assertNotIn("getenv", source)
+        self.assertNotIn("property_get", source)
+        self.assertIsNone(re.search(r'"[0-9]{15}"', source))
+        self.assertIn('name: "libaif_modem_identity_reader"', blueprint)
+        self.assertIn('"libjsoncpp"', blueprint)
+        self.assertIn('"com.google.cf.rild"', blueprint)
+        self.assertIn('name: "aif-modem-identity-reader-test"', blueprint)
+        contract = json.loads((ROOT / "build_contract.json").read_text())
+        modem = contract["runtime"]["modem"]
+        self.assertEqual(modem["restricted_input_directory_metadata"], "root:radio/0750")
+        self.assertEqual(modem["restricted_input_file_metadata"], "root:radio/0440")
+        self.assertFalse(modem["consumer_write_access_allowed"])
+        for required_case in (
+            "RejectsUnsupportedModemId",
+            "RejectsWrongSchemaAndMissingModemZero",
+            "RejectsDuplicateModemIds",
+            "RejectsInvalidImeiShapeAndLuhn",
+            "RejectsMissingAndUnknownSchemaMembers",
+            "RejectsNonStrictJsonSyntax",
+            "RejectsGenerationOutsideSignedInt64",
+        ):
+            self.assertIn(required_case, source_test)
 
     def test_mixed_no_ril_state_fails_closed(self):
         with self.assertRaises(ValueError):
@@ -1051,6 +1433,43 @@ class CachedSourceTests(unittest.TestCase):
             self.assertRegex(report["files"][0]["head_commit"], r"^[0-9a-f]{40}$")
             self.assertRegex(report["files"][0]["observed_sha256"], r"^[0-9a-f]{64}$")
             self.assertEqual(path.read_text(), "ro.radio.noril=yes\n")
+
+    def test_ref_radio_modem_and_blueprint_managed_patches_can_be_restored(self):
+        modem_source = (
+            patch_module.REF_RADIO_MODEM_INCLUDE_ANCHOR
+            + "\nnamespace cf::ril {\n"
+            + patch_module.REF_RADIO_MODEM_FUNCTION_ANCHOR
+            + "}\n"
+        )
+        blueprint_source = (
+            'cc_library {\n    name: "libril-modem-lib",\n'
+            + "    shared_libs: [\n"
+            + patch_module.REFERENCE_LIBRIL_SHARED_ANCHOR
+            + "    ],\n"
+            + patch_module.REFERENCE_LIBRIL_STATIC_ANCHOR
+            + "}\n"
+        )
+        for relative, source, patcher in (
+            ("RefRadioModem.cpp", modem_source, patch_module.patch_ref_radio_modem),
+            ("Android.bp", blueprint_source, patch_module.patch_reference_libril_bp),
+        ):
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                repository = self.create_repository(root, relative, source)
+                path = repository / relative
+                patched, action = patcher(source)
+                self.assertEqual(action, "patched")
+                path.write_text(patched)
+                with mock.patch.object(
+                    cache_module,
+                    "MANAGED_FILES",
+                    (("repo", relative, patcher),),
+                ):
+                    report = cache_module.prepare(root)
+                self.assertEqual(
+                    report["files"][0]["action"], "restored_managed_patch"
+                )
+                self.assertEqual(path.read_text(), source)
 
     def test_previous_network_patch_is_migrated_without_accepting_unknown_changes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1309,9 +1728,21 @@ class OutputAuditTests(unittest.TestCase):
             "root/system/etc/apns-conf.xml",
             "root/vendor/bin/aif-carrier-setup",
             "root/vendor/bin/hw/libcuttlefish-rild",
+            "root/vendor/lib64/libril-modem-lib.so",
             "root/vendor/bin/hw/aif-modem-simulator",
             "root/vendor/bin/hw/android.hardware.sensors-service",
             "root/vendor/bin/hw/android.hardware.camera.provider.aif",
+            "root/vendor/lib64/hw/gralloc.redroid.so",
+            "root/vendor/apex/com.android.hardware.gnss.apex",
+            "root/vendor/etc/aif/gnss_route.csv",
+            "root/vendor/bin/hw/android.hardware.environment-service.aif",
+            "root/vendor/etc/init/aif-environment-service.rc",
+            "root/vendor/etc/vintf/manifest/aif-environment-service.xml",
+            "root/vendor/bin/hw/android.hardware.power-service.aif",
+            "root/vendor/etc/init/aif-power-service.rc",
+            "root/vendor/etc/vintf/manifest/aif-power-service.xml",
+            "root/vendor/etc/aif/power_thermal.conf",
+            "root/vendor/etc/selinux/vendor_property_contexts",
             "root/vendor/etc/init/aif_modem_simulator.rc",
             "root/vendor/etc/init/aif-sensors-service.rc",
             "root/vendor/etc/vintf/manifest/aif-sensors-service.xml",
@@ -1323,6 +1754,34 @@ class OutputAuditTests(unittest.TestCase):
             path = product / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture\n")
+        (
+            product / "root/vendor/etc/selinux/vendor_property_contexts"
+        ).write_text(
+            "persist.vendor.aif.power.scenario "
+            "u:object_r:vendor_aif_power_prop:s0 exact string\n"
+        )
+        (
+            product / "root/vendor/etc/vintf/manifest/aif-power-service.xml"
+        ).write_text(
+            """<manifest version="1.0" type="device">
+  <hal format="aidl"><name>android.hardware.power</name><version>5</version><fqname>IPower/default</fqname></hal>
+</manifest>\n"""
+        )
+        (
+            product
+            / "root/vendor/etc/vintf/manifest/aif-environment-service.xml"
+        ).write_text(
+            """<manifest version="1.0" type="device">
+  <hal format="aidl"><name>android.hardware.health</name><version>3</version><fqname>IHealth/default</fqname></hal>
+  <hal format="aidl"><name>android.hardware.thermal</name><version>2</version><fqname>IThermal/default</fqname></hal>
+</manifest>\n"""
+        )
+        (product / "root/vendor/lib64/libril-modem-lib.so").write_bytes(
+            b"ELF fixture /data/vendor/aif/modem/aif_modem_identity.json\x00"
+        )
+        (product / "root/vendor/lib64/hw/gralloc.redroid.so").write_bytes(
+            b"ELF fixture _Z20gralloc_lock_ycbcrv\x00"
+        )
         (product / "system.img").write_bytes(b"system")
         (product / "vendor.img").write_bytes(b"vendor")
         return product
@@ -1335,7 +1794,22 @@ class OutputAuditTests(unittest.TestCase):
             self.assertEqual(report["runtime"]["result"], "NotRun")
             self.assertEqual(report["g11"]["runtime_result"], "NotRun")
             self.assertEqual(report["g10"]["runtime_result"], "NotRun")
+            self.assertEqual(report["g14"]["build_shape_result"], "Passed")
+            self.assertEqual(report["g14"]["runtime_result"], "NotRun")
+            self.assertTrue(report["power_property_context_present"])
+            self.assertTrue(report["environment_vintf"]["single_owner"])
+            self.assertTrue(report["power_vintf"]["single_owner"])
             self.assertFalse(report["g10"]["hardware_backed_claimed"])
+            self.assertTrue(report["gralloc_ycbcr"]["lock_ycbcr_symbol_present"])
+            self.assertEqual(
+                report["gralloc_ycbcr"]["runtime_allocator_result"], "NotRun"
+            )
+            self.assertTrue(
+                report["modem_identity_reader"]["canonical_path_present"]
+            )
+            self.assertTrue(
+                report["modem_identity_reader"]["upstream_literal_imei_absent"]
+            )
             self.assertEqual(
                 report["rootfs"]["kind"],
                 "composite_system_vendor_ext4_extraction",
@@ -1350,6 +1824,82 @@ class OutputAuditTests(unittest.TestCase):
             report = audit_module.audit(product, ROOT / "build_contract.json")
             self.assertEqual(report["overall"]["result"], "Failed")
             self.assertTrue(report["forbidden_identity_properties"])
+
+    def test_upstream_literal_imei_or_missing_reader_path_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            product = self.create_product(Path(directory))
+            radio_modem_library = product / "root/vendor/lib64/libril-modem-lib.so"
+            radio_modem_library.write_bytes(b"ELF fixture 867400022047199\x00")
+            report = audit_module.audit(product, ROOT / "build_contract.json")
+            self.assertEqual(report["overall"]["result"], "Failed")
+            self.assertFalse(
+                report["modem_identity_reader"]["canonical_path_present"]
+            )
+            self.assertFalse(
+                report["modem_identity_reader"]["upstream_literal_imei_absent"]
+            )
+
+    def test_missing_gralloc_ycbcr_symbol_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            product = self.create_product(Path(directory))
+            gralloc = product / "root/vendor/lib64/hw/gralloc.redroid.so"
+            gralloc.write_bytes(b"ELF fixture without required export\x00")
+            report = audit_module.audit(product, ROOT / "build_contract.json")
+            self.assertEqual(report["overall"]["result"], "Failed")
+            self.assertFalse(report["gralloc_ycbcr"]["lock_ycbcr_symbol_present"])
+            self.assertEqual(report["g10"]["build_shape_result"], "Failed")
+
+    def test_legacy_environment_owner_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            product = self.create_product(Path(directory))
+            legacy = (
+                product
+                / "root/vendor/bin/hw/android.hardware.health-service.example"
+            )
+            legacy.write_text("legacy\n")
+            report = audit_module.audit(product, ROOT / "build_contract.json")
+            self.assertEqual(report["overall"]["result"], "Failed")
+            self.assertEqual(
+                report["rootfs"]["present_forbidden_environment_paths"],
+                ["vendor/bin/hw/android.hardware.health-service.example"],
+            )
+
+    def test_unknown_second_environment_vintf_owner_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            product = self.create_product(Path(directory))
+            second_owner = product / "root/vendor/etc/vintf/manifest/other-health.xml"
+            second_owner.write_text(
+                """<manifest version="1.0" type="device">
+  <hal format="aidl"><name>android.hardware.health</name><version>3</version><fqname>IHealth/default</fqname></hal>
+</manifest>\n"""
+            )
+            report = audit_module.audit(product, ROOT / "build_contract.json")
+            self.assertEqual(report["overall"]["result"], "Failed")
+            self.assertFalse(report["environment_vintf"]["single_owner"])
+            self.assertEqual(len(report["environment_vintf"]["owners"]), 3)
+
+    def test_example_or_second_power_owner_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            product = self.create_product(Path(directory))
+            legacy = (
+                product
+                / "root/vendor/bin/hw/android.hardware.power-service.example"
+            )
+            legacy.write_text("legacy\n")
+            second_owner = product / "root/vendor/etc/vintf/manifest/other-power.xml"
+            second_owner.write_text(
+                """<manifest version="1.0" type="device">
+  <hal format="aidl"><name>android.hardware.power</name><version>5</version><fqname>IPower/default</fqname></hal>
+</manifest>\n"""
+            )
+            report = audit_module.audit(product, ROOT / "build_contract.json")
+            self.assertEqual(report["overall"]["result"], "Failed")
+            self.assertFalse(report["power_vintf"]["single_owner"])
+            self.assertEqual(len(report["power_vintf"]["owners"]), 2)
+            self.assertIn(
+                "vendor/bin/hw/android.hardware.power-service.example",
+                report["rootfs"]["present_forbidden_environment_paths"],
+            )
 
 
 class RootfsPackagingTests(unittest.TestCase):

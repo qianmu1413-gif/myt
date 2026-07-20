@@ -67,6 +67,9 @@ def stage(
         "aif_modem_simulator_main.cpp",
         "aif_modem_device_config.cpp",
         "aif_modem_simulator.rc",
+        "aif_modem_identity_reader.cpp",
+        "aif_modem_identity_reader.h",
+        "aif_modem_identity_reader_test.cpp",
     }
     missing = sorted(name for name in required if not (source / name).is_file())
     if missing:

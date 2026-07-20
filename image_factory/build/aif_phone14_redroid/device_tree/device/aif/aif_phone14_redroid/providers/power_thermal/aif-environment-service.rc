@@ -1,0 +1,4 @@
+service vendor.aif-environment-hal /vendor/bin/hw/android.hardware.environment-service.aif
+    class hal
+    user system
+    group system

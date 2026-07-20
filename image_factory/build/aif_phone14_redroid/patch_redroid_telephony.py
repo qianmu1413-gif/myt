@@ -42,6 +42,61 @@ filegroup {
     ],
 }
 """
+REF_RADIO_MODEM_MARKER = "// AIF_MODEM_IDENTITY_READER_V1"
+REF_RADIO_MODEM_INCLUDE_ANCHOR = """#include "RefRadioModem.h"
+#include "ril_service.h"
+"""
+REF_RADIO_MODEM_INCLUDE_REPLACEMENT = """#include "RefRadioModem.h"
+#include "ril_service.h"
+
+#include <aif_modem_identity_reader.h>
+"""
+REF_RADIO_MODEM_FUNCTION_ANCHOR = """    ScopedAStatus RefRadioModem::getImei(int32_t serial) {
+        ::aidl::android::hardware::radio::modem::ImeiInfo imeiInfo = {};
+        imeiInfo.type = (::aidl::android::hardware::radio::modem::ImeiInfo::ImeiType) 1;
+        imeiInfo.imei = convertCharPtrToHidlString("867400022047199");
+        imeiInfo.svn = convertCharPtrToHidlString("01");
+        respond()->getImeiResponse(responseInfo(serial), imeiInfo);
+        return ok();
+    }
+"""
+REF_RADIO_MODEM_FUNCTION_REPLACEMENT = """    // AIF_MODEM_IDENTITY_READER_V1
+    ScopedAStatus RefRadioModem::getImei(int32_t serial) {
+        ::aidl::android::hardware::radio::modem::ImeiInfo imeiInfo = {};
+        std::string imei;
+        if (!aif::modem::ReadImeiForModem(0, &imei)) {
+            respond()->getImeiResponse(
+                    responseInfo(
+                            serial,
+                            ::aidl::android::hardware::radio::RadioError::INTERNAL_ERR),
+                    imeiInfo);
+            return ok();
+        }
+        imeiInfo.type = (::aidl::android::hardware::radio::modem::ImeiInfo::ImeiType) 1;
+        imeiInfo.imei = imei;
+        imeiInfo.svn = "01";
+        respond()->getImeiResponse(responseInfo(serial), imeiInfo);
+        return ok();
+    }
+"""
+REFERENCE_LIBRIL_BP_MARKER = "// AIF_MODEM_IDENTITY_READER_DEP_V1"
+REFERENCE_LIBRIL_SHARED_ANCHOR = """        "liblog",
+        "librilutils",
+"""
+REFERENCE_LIBRIL_SHARED_REPLACEMENT = """        "libjsoncpp",
+        "liblog",
+        "librilutils",
+"""
+REFERENCE_LIBRIL_STATIC_ANCHOR = """    static_libs: [
+        "libprotobuf-c-nano-enable_malloc",
+    ],
+"""
+REFERENCE_LIBRIL_STATIC_REPLACEMENT = """    // AIF_MODEM_IDENTITY_READER_DEP_V1
+    static_libs: [
+        "libaif_modem_identity_reader",
+        "libprotobuf-c-nano-enable_malloc",
+    ],
+"""
 RIL_MARKER = "/* AIF_REDROID_SHARED_CARRIER_V1 */"
 RIL_G11_MARKER = "/* AIF_G11_LTE_MVP_V1 */"
 RIL_INTERFACE_ANCHOR = """#ifdef CUTTLEFISH_ENABLE
@@ -518,6 +573,82 @@ def patch_android_bp(source: str) -> tuple[str, str]:
     return source.rstrip() + FILEGROUP, "patched"
 
 
+def patch_ref_radio_modem(source: str) -> tuple[str, str]:
+    if REF_RADIO_MODEM_MARKER in source:
+        complete = (
+            source.count(REF_RADIO_MODEM_MARKER) == 1
+            and source.count(REF_RADIO_MODEM_INCLUDE_REPLACEMENT) == 1
+            and source.count(REF_RADIO_MODEM_FUNCTION_REPLACEMENT) == 1
+            and REF_RADIO_MODEM_FUNCTION_ANCHOR not in source
+            and "867400022047199" not in source
+        )
+        if not complete:
+            raise ValueError(
+                "AIF RefRadioModem identity marker exists without the complete patch"
+            )
+        return source, "already_patched"
+    if source.count(REF_RADIO_MODEM_INCLUDE_ANCHOR) != 1:
+        raise ValueError("pinned RefRadioModem include anchor is missing or ambiguous")
+    if source.count(REF_RADIO_MODEM_FUNCTION_ANCHOR) != 1:
+        raise ValueError("pinned RefRadioModem getImei anchor is missing or ambiguous")
+    updated = source.replace(
+        REF_RADIO_MODEM_INCLUDE_ANCHOR,
+        REF_RADIO_MODEM_INCLUDE_REPLACEMENT,
+        1,
+    ).replace(
+        REF_RADIO_MODEM_FUNCTION_ANCHOR,
+        REF_RADIO_MODEM_FUNCTION_REPLACEMENT,
+        1,
+    )
+    if (
+        updated.count(REF_RADIO_MODEM_MARKER) != 1
+        or updated.count(REF_RADIO_MODEM_INCLUDE_REPLACEMENT) != 1
+        or updated.count(REF_RADIO_MODEM_FUNCTION_REPLACEMENT) != 1
+        or "867400022047199" in updated
+    ):
+        raise ValueError("AIF RefRadioModem identity patch did not converge exactly")
+    return updated, "patched"
+
+
+def patch_reference_libril_bp(source: str) -> tuple[str, str]:
+    if REFERENCE_LIBRIL_BP_MARKER in source:
+        complete = (
+            source.count(REFERENCE_LIBRIL_BP_MARKER) == 1
+            and source.count(REFERENCE_LIBRIL_SHARED_REPLACEMENT) == 1
+            and source.count(REFERENCE_LIBRIL_STATIC_REPLACEMENT) == 1
+            and REFERENCE_LIBRIL_STATIC_ANCHOR not in source
+        )
+        if not complete:
+            raise ValueError(
+                "AIF reference-libril dependency marker exists without the complete patch"
+            )
+        return source, "already_patched"
+    if source.count(REFERENCE_LIBRIL_SHARED_ANCHOR) != 1:
+        raise ValueError(
+            "pinned reference-libril shared dependency anchor is missing or ambiguous"
+        )
+    if source.count(REFERENCE_LIBRIL_STATIC_ANCHOR) != 1:
+        raise ValueError(
+            "pinned reference-libril static dependency anchor is missing or ambiguous"
+        )
+    updated = source.replace(
+        REFERENCE_LIBRIL_SHARED_ANCHOR,
+        REFERENCE_LIBRIL_SHARED_REPLACEMENT,
+        1,
+    ).replace(
+        REFERENCE_LIBRIL_STATIC_ANCHOR,
+        REFERENCE_LIBRIL_STATIC_REPLACEMENT,
+        1,
+    )
+    if (
+        updated.count(REFERENCE_LIBRIL_BP_MARKER) != 1
+        or updated.count(REFERENCE_LIBRIL_SHARED_REPLACEMENT) != 1
+        or updated.count(REFERENCE_LIBRIL_STATIC_REPLACEMENT) != 1
+    ):
+        raise ValueError("AIF reference-libril dependency patch did not converge exactly")
+    return updated, "patched"
+
+
 def patch_reference_ril(source: str) -> tuple[str, str]:
     g11_transformations = (
         (RIL_QMI_DHCP_ANCHOR, RIL_QMI_DHCP_REPLACEMENT, "QMI carrier interface"),
@@ -683,6 +814,8 @@ def apply(aosp_root: Path, execute: bool) -> dict[str, object]:
         "device/google/cuttlefish/host/commands/modem_simulator/misc_service.cpp": patch_modem_timezone,
         "device/google/cuttlefish/host/commands/modem_simulator/network_service.cpp": patch_network_service,
         "device/google/cuttlefish/guest/hals/ril/reference-ril/reference-ril.c": patch_reference_ril,
+        "device/google/cuttlefish/guest/hals/ril/reference-libril/RefRadioModem.cpp": patch_ref_radio_modem,
+        "device/google/cuttlefish/guest/hals/ril/reference-libril/Android.bp": patch_reference_libril_bp,
     }
     prepared: list[tuple[Path, str, str, str]] = []
     for relative, patcher in targets.items():

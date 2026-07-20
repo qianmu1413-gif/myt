@@ -31,7 +31,13 @@ struct Rgba8888Layout {
 
 // Produces a deterministic moving scene. All planes change with frameSequence,
 // while every output stream in one capture request uses the same sequence.
-void fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
+// Validates every row/sample offset before a gralloc-backed layout is written.
+// The gralloc lock remains the authority for the allocation itself; this check
+// prevents an invalid stride or pointer arithmetic overflow from escaping it.
+bool isValidYuv420Layout(uint32_t width, uint32_t height,
+                         const Yuv420Layout& layout);
+
+bool fillYuv420(uint32_t width, uint32_t height, uint64_t frameSequence,
                 bool frontFacing, const Yuv420Layout& layout);
 
 void fillRgba8888(uint32_t width, uint32_t height, uint64_t frameSequence,

@@ -1,0 +1,39 @@
+{
+  "schema_version": "aif.power-integration/v1",
+  "required_product_packages": [
+    "aif-power-service"
+  ],
+  "removed_product_packages": [
+    "android.hardware.power-service.example"
+  ],
+  "service_instance": "android.hardware.power.IPower/default",
+  "aidl_version": 5,
+  "required_vendor_artifacts": [
+    "bin/hw/android.hardware.power-service.aif",
+    "etc/init/aif-power-service.rc",
+    "etc/vintf/manifest/aif-power-service.xml"
+  ],
+  "forbidden_vendor_artifacts": [
+    "bin/hw/android.hardware.power-service.example",
+    "etc/init/android.hardware.power-service.example.rc",
+    "etc/init/power-default.rc",
+    "etc/vintf/manifest/android.hardware.power.xml",
+    "etc/vintf/manifest/power-default.xml"
+  ],
+  "capabilities": {
+    "modes": "unsupported",
+    "boosts": "unsupported",
+    "hint_sessions": "unsupported",
+    "fmq_session_channel": "unsupported"
+  },
+  "required_sepolicy_contract": {
+    "service_domain": "hal_aif_power",
+    "hal_server_attribute": "hal_power"
+  },
+  "vts": {
+    "result": "NotRun",
+    "status": "Unknown",
+    "known_requirement": "FIXED_PERFORMANCE requires a real controllable performance backend"
+  },
+  "double_registration_forbidden": true
+}

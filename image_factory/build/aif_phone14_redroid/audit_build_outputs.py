@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -32,6 +33,25 @@ FORBIDDEN_PROPERTY_PATTERNS = (
     re.compile(r"^(?:persist\.)?radio\.(?:imei|imsi|iccid|msisdn)", re.IGNORECASE),
     re.compile(r"^gsm\.(?:imei|imsi|sim\.operator|sim\.state)", re.IGNORECASE),
 )
+CANONICAL_MODEM_IDENTITY_PATH = (
+    b"/data/vendor/aif/modem/aif_modem_identity.json"
+)
+UPSTREAM_LITERAL_IMEI = b"867400022047199"
+ENVIRONMENT_HAL_NAMES = {"android.hardware.health", "android.hardware.thermal"}
+POWER_HAL_NAMES = {"android.hardware.power"}
+FORBIDDEN_ENVIRONMENT_ROOTFS = (
+    "vendor/bin/hw/android.hardware.health-service.example",
+    "vendor/bin/hw/android.hardware.power-service.example",
+    "vendor/bin/hw/android.hardware.thermal@2.0-service.mock",
+    "vendor/etc/init/android.hardware.health-service.example.rc",
+    "vendor/etc/init/android.hardware.power-service.example.rc",
+    "vendor/etc/init/power-default.rc",
+    "vendor/etc/init/android.hardware.thermal@2.0-service.rc",
+    "vendor/etc/vintf/manifest/android.hardware.health-service.example.xml",
+    "vendor/etc/vintf/manifest/android.hardware.power.xml",
+    "vendor/etc/vintf/manifest/power-default.xml",
+    "vendor/etc/vintf/manifest/android.hardware.thermal@2.0-service.xml",
+)
 
 
 def path_entry_exists(path: Path) -> bool:
@@ -46,6 +66,48 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def collect_vintf_owners(
+    root: Path, hal_names: set[str]
+) -> tuple[list[dict[str, str]], list[str]]:
+    owners: list[dict[str, str]] = []
+    parse_errors: list[str] = []
+    manifest_root = root / "vendor/etc/vintf/manifest"
+    if not manifest_root.is_dir():
+        return owners, parse_errors
+    for path in sorted(manifest_root.rglob("*.xml")):
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        if not any(name in raw for name in hal_names):
+            continue
+        relative = str(path.relative_to(root))
+        try:
+            document = ET.fromstring(raw)
+        except ET.ParseError as error:
+            parse_errors.append(f"{relative}:{error}")
+            continue
+        for hal in document.findall(".//hal"):
+            name = (hal.findtext("name") or "").strip()
+            if name not in hal_names:
+                continue
+            owners.append(
+                {
+                    "path": relative,
+                    "name": name,
+                    "format": hal.attrib.get("format", ""),
+                    "version": (hal.findtext("version") or "").strip(),
+                    "fqname": (hal.findtext("fqname") or "").strip(),
+                }
+            )
+    return owners, parse_errors
+
+
+def collect_environment_vintf(root: Path) -> tuple[list[dict[str, str]], list[str]]:
+    return collect_vintf_owners(root, ENVIRONMENT_HAL_NAMES)
+
+
+def collect_power_vintf(root: Path) -> tuple[list[dict[str, str]], list[str]]:
+    return collect_vintf_owners(root, POWER_HAL_NAMES)
+
+
 def audit(
     product_out: Path, contract_path: Path, rootfs: Path | None = None
 ) -> dict[str, object]:
@@ -58,9 +120,21 @@ def audit(
         "system/etc/apns-conf.xml",
         "vendor/bin/aif-carrier-setup",
         "vendor/bin/hw/libcuttlefish-rild",
+        "vendor/lib64/libril-modem-lib.so",
         "vendor/bin/hw/aif-modem-simulator",
         "vendor/bin/hw/android.hardware.sensors-service",
         "vendor/bin/hw/android.hardware.camera.provider.aif",
+        "vendor/lib64/hw/gralloc.redroid.so",
+        "vendor/apex/com.android.hardware.gnss.apex",
+        "vendor/etc/aif/gnss_route.csv",
+        "vendor/bin/hw/android.hardware.environment-service.aif",
+        "vendor/etc/init/aif-environment-service.rc",
+        "vendor/etc/vintf/manifest/aif-environment-service.xml",
+        "vendor/bin/hw/android.hardware.power-service.aif",
+        "vendor/etc/init/aif-power-service.rc",
+        "vendor/etc/vintf/manifest/aif-power-service.xml",
+        "vendor/etc/aif/power_thermal.conf",
+        "vendor/etc/selinux/vendor_property_contexts",
         "vendor/etc/init/aif_modem_simulator.rc",
         "vendor/etc/init/aif-sensors-service.rc",
         "vendor/etc/vintf/manifest/aif-sensors-service.xml",
@@ -71,6 +145,11 @@ def audit(
     ]
     missing_rootfs = sorted(
         name for name in required_rootfs if not path_entry_exists(root / name)
+    )
+    present_forbidden_environment_rootfs = sorted(
+        name
+        for name in FORBIDDEN_ENVIRONMENT_ROOTFS
+        if path_entry_exists(root / name)
     )
     output_files: dict[str, dict[str, object]] = {}
     missing_outputs: list[str] = []
@@ -103,10 +182,92 @@ def audit(
         if path.is_file()
         and any(token in path.name.lower() for token in ("xiaohongshu", "xhs", "rednote"))
     ]
+    radio_modem_library_path = root / "vendor/lib64/libril-modem-lib.so"
+    radio_modem_library_bytes = (
+        radio_modem_library_path.read_bytes()
+        if radio_modem_library_path.is_file()
+        else b""
+    )
+    modem_identity_reader = {
+        "artifact": "vendor/lib64/libril-modem-lib.so",
+        "canonical_path_present": CANONICAL_MODEM_IDENTITY_PATH
+        in radio_modem_library_bytes,
+        "upstream_literal_imei_absent": UPSTREAM_LITERAL_IMEI
+        not in radio_modem_library_bytes,
+    }
+    gralloc_path = root / "vendor/lib64/hw/gralloc.redroid.so"
+    gralloc_bytes = gralloc_path.read_bytes() if gralloc_path.is_file() else b""
+    gralloc_ycbcr = {
+        "artifact": "vendor/lib64/hw/gralloc.redroid.so",
+        "lock_ycbcr_symbol_present": b"gralloc_lock_ycbcr" in gralloc_bytes,
+        "runtime_allocator_result": "NotRun",
+        "runtime_allocator_status": "Unknown",
+    }
+    property_context_path = root / "vendor/etc/selinux/vendor_property_contexts"
+    property_context_text = (
+        property_context_path.read_text(encoding="utf-8", errors="replace")
+        if property_context_path.is_file()
+        else ""
+    )
+    power_property_context_present = (
+        "persist.vendor.aif.power.scenario "
+        "u:object_r:vendor_aif_power_prop:s0 exact string"
+    ) in property_context_text
+    environment_vintf_owners, environment_vintf_parse_errors = (
+        collect_environment_vintf(root)
+    )
+    expected_environment_vintf_owners = [
+        {
+            "path": "vendor/etc/vintf/manifest/aif-environment-service.xml",
+            "name": "android.hardware.health",
+            "format": "aidl",
+            "version": "3",
+            "fqname": "IHealth/default",
+        },
+        {
+            "path": "vendor/etc/vintf/manifest/aif-environment-service.xml",
+            "name": "android.hardware.thermal",
+            "format": "aidl",
+            "version": "2",
+            "fqname": "IThermal/default",
+        },
+    ]
+    environment_vintf_single_owner = (
+        environment_vintf_owners == expected_environment_vintf_owners
+        and not environment_vintf_parse_errors
+    )
+    power_vintf_owners, power_vintf_parse_errors = collect_power_vintf(root)
+    expected_power_vintf_owners = [
+        {
+            "path": "vendor/etc/vintf/manifest/aif-power-service.xml",
+            "name": "android.hardware.power",
+            "format": "aidl",
+            "version": "5",
+            "fqname": "IPower/default",
+        }
+    ]
+    power_vintf_single_owner = (
+        power_vintf_owners == expected_power_vintf_owners
+        and not power_vintf_parse_errors
+    )
     gate_contract = gate_module.evaluate_contract(contract)
-    passed = not (
-        missing_rootfs or missing_outputs or forbidden_props or business_payloads
-    ) and gate_contract["overall"]["result"] == "Passed"
+    passed = (
+        not (
+            missing_rootfs
+            or present_forbidden_environment_rootfs
+            or missing_outputs
+            or forbidden_props
+            or business_payloads
+        )
+        and power_property_context_present
+        and environment_vintf_single_owner
+        and power_vintf_single_owner
+        and gralloc_ycbcr["lock_ycbcr_symbol_present"]
+        and all(
+            value for key, value in modem_identity_reader.items() if key != "artifact"
+        )
+        and gate_contract["overall"]["result"] == "Passed"
+    )
     return {
         "schema_version": "aif.redroid-build-output-audit/v1",
         "contract_id": contract["contract_id"],
@@ -117,11 +278,28 @@ def audit(
             "kind": "composite_system_vendor_ext4_extraction",
             "required_paths": required_rootfs,
             "missing_paths": missing_rootfs,
+            "forbidden_environment_paths": list(FORBIDDEN_ENVIRONMENT_ROOTFS),
+            "present_forbidden_environment_paths": present_forbidden_environment_rootfs,
             "production_metadata_restore_claimed": False,
         },
         "missing_outputs": missing_outputs,
         "forbidden_identity_properties": forbidden_props,
+        "modem_identity_reader": modem_identity_reader,
+        "gralloc_ycbcr": gralloc_ycbcr,
         "business_payloads": business_payloads,
+        "power_property_context_present": power_property_context_present,
+        "environment_vintf": {
+            "owners": environment_vintf_owners,
+            "expected_owners": expected_environment_vintf_owners,
+            "parse_errors": environment_vintf_parse_errors,
+            "single_owner": environment_vintf_single_owner,
+        },
+        "power_vintf": {
+            "owners": power_vintf_owners,
+            "expected_owners": expected_power_vintf_owners,
+            "parse_errors": power_vintf_parse_errors,
+            "single_owner": power_vintf_single_owner,
+        },
         "gate_contract": gate_contract,
         "g7": {
             "result": "NotApplicable",
@@ -137,7 +315,11 @@ def audit(
             "runtime_status": "Unknown",
         },
         "g10": {
-            "build_shape_result": "Passed" if not missing_rootfs else "Failed",
+            "build_shape_result": (
+                "Passed"
+                if not missing_rootfs and gralloc_ycbcr["lock_ycbcr_symbol_present"]
+                else "Failed"
+            ),
             "build_shape_status": "Confirmed",
             "runtime_result": "NotRun",
             "runtime_status": "Unknown",
@@ -156,6 +338,20 @@ def audit(
             "runtime_result": "NotRun",
             "runtime_status": "Unknown",
         },
+        "g14": {
+            "build_shape_result": (
+                "Passed"
+                if not missing_rootfs
+                and not present_forbidden_environment_rootfs
+                and environment_vintf_single_owner
+                and power_vintf_single_owner
+                else "Failed"
+            ),
+            "build_shape_status": "Confirmed",
+            "runtime_result": "NotRun",
+            "runtime_status": "Unknown",
+            "physical_hardware_backed_claimed": False,
+        },
         "overall": {
             "result": "Passed" if passed else "Failed",
             "status": "Confirmed",
@@ -163,7 +359,7 @@ def audit(
         "runtime": {"result": "NotRun", "status": "Unknown"},
         "assertion_boundary": (
             "This audit proves build output shape only. It does not prove OCI boot, "
-            "Radio binding, cellular transport, G9 events, G10 frames, G11 runtime, G12 runtime or Xiaohongshu "
+            "Radio binding, cellular transport, G9 events, G10 frames, G11 runtime, G12 runtime, G14 runtime or Xiaohongshu "
             "SMS acceptance. G7 is NotApplicable to this ReDroid artifact and cannot be inherited."
         ),
     }

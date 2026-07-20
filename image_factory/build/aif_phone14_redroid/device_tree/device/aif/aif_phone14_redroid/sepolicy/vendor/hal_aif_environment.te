@@ -1,0 +1,11 @@
+type hal_aif_environment, domain;
+type hal_aif_environment_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(hal_aif_environment)
+hal_server_domain(hal_aif_environment, hal_health)
+hal_server_domain(hal_aif_environment, hal_thermal)
+
+allow hal_aif_environment proc_loadavg:file r_file_perms;
+allow hal_aif_environment vendor_aif_config_dir:dir r_dir_perms;
+allow hal_aif_environment vendor_aif_config_file:file r_file_perms;
+get_prop(hal_aif_environment, vendor_aif_power_prop)

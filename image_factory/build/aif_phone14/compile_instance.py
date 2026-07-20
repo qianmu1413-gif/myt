@@ -37,7 +37,7 @@ CANONICAL_CONTRACT_SHA256 = (
 )
 # Updated only when the reviewed ReDroid contract changes.
 REDROID_CONTRACT_SHA256 = (
-    "7e79f6f6b2a52ee71a4a57d7c423a4a71378bfb570d9a14bbc94d45ee1d18da4"
+    "f57d9c3e3e4df99ef6fe15453839aa4c1e9339ede00e1fcdac730597e6b18ea7"
 )
 
 
@@ -112,6 +112,9 @@ def _artifact_binding(
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
     expected_repository = build_contract.get("outputs", {}).get("oci_repository")
+    expected_probe_repository = build_contract.get("outputs", {}).get(
+        "validation_probe_repository"
+    )
     identity = receipt.get("canonical_identity")
     match = DIGEST_IDENTITY.fullmatch(identity or "")
     if match is None or match.group(1) != expected_repository:
@@ -158,6 +161,56 @@ def _artifact_binding(
     live_readback = verify_registry_artifact(identity, expected_labels)
     if live_readback.get("result") != "Passed" or live_readback.get("status") != "Confirmed":
         raise ValueError("live registry readback did not pass")
+
+    probe = receipt.get("validation_probe")
+    if build_contract.get("outputs", {}).get("validation_probe_required") is not True:
+        raise ValueError("build contract must require the validation probe artifact")
+    if not isinstance(probe, dict):
+        raise ValueError("registry receipt has no validation probe binding")
+    probe_identity = probe.get("canonical_identity")
+    probe_match = DIGEST_IDENTITY.fullmatch(str(probe_identity or ""))
+    probe_digest = probe_match.group(2) if probe_match is not None else None
+    probe_apk_sha256 = probe.get("apk_sha256")
+    probe_manifest_sha256 = probe.get("manifest_sha256")
+    probe_descriptor_sha256 = probe.get("remote_manifest_descriptor_sha256")
+    probe_checks = {
+        "schema": probe.get("schema_version") == "aif.r48-probe-binding/v1",
+        "repository": probe.get("repository") == expected_probe_repository,
+        "identity": probe_match is not None
+        and probe_match.group(1) == expected_probe_repository,
+        "digest": probe.get("digest") == probe_digest,
+        "main_artifact": probe.get("main_artifact_digest") == digest,
+        "pipeline_commit": probe.get("pipeline_commit") == receipt.get("pipeline_commit"),
+        "build_contract": probe.get("build_contract_sha256")
+        == _sha256(build_contract_path),
+        "apk_sha256": isinstance(probe_apk_sha256, str)
+        and bool(re.fullmatch(r"[0-9a-f]{64}", probe_apk_sha256)),
+        "manifest_sha256": isinstance(probe_manifest_sha256, str)
+        and bool(re.fullmatch(r"[0-9a-f]{64}", probe_manifest_sha256)),
+        "remote_manifest_descriptor_sha256": isinstance(
+            probe_descriptor_sha256, str
+        )
+        and bool(re.fullmatch(r"[0-9a-f]{64}", probe_descriptor_sha256)),
+    }
+    failed_probe = sorted(name for name, passed in probe_checks.items() if not passed)
+    if failed_probe:
+        raise ValueError(
+            "validation probe receipt failed: " + ", ".join(failed_probe)
+        )
+    expected_probe_labels = {
+        "org.opencontainers.image.revision": receipt["pipeline_commit"],
+        "com.imagefactory.artifact-role": "r48-capability-probe",
+        "com.imagefactory.bound-main-digest": digest,
+        "com.imagefactory.factory-release": receipt["factory_release_id"],
+        "com.imagefactory.build-contract-sha256": receipt["build_contract_sha256"],
+        "com.imagefactory.probe-apk-sha256": probe_apk_sha256,
+    }
+    probe_readback = verify_registry_artifact(str(probe_identity), expected_probe_labels)
+    if (
+        probe_readback.get("result") != "Passed"
+        or probe_readback.get("status") != "Confirmed"
+    ):
+        raise ValueError("validation probe live registry readback did not pass")
     return {
         "result": "Passed",
         "status": "Confirmed",
@@ -167,6 +220,13 @@ def _artifact_binding(
         "pipeline_commit": receipt["pipeline_commit"],
         "source_seal_sha256": receipt["source_seal_sha256"],
         "live_registry_readback": live_readback,
+        "validation_probe": {
+            "canonical_identity": probe_identity,
+            "apk_sha256": probe_apk_sha256,
+            "manifest_sha256": probe_manifest_sha256,
+            "remote_manifest_descriptor_sha256": probe_descriptor_sha256,
+            "live_registry_readback": probe_readback,
+        },
         "runtime_availability": {"result": "NotRun", "status": "Unknown"},
         "assertion_boundary": "Receipt and remote descriptor binding passed; boot and runtime gates remain unobserved.",
     }

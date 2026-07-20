@@ -1,0 +1,22 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_binary {
+    name: "aif-power-service",
+    stem: "android.hardware.power-service.aif",
+    defaults: ["android.hardware.power-ndk_shared"],
+    relative_install_path: "hw",
+    vendor: true,
+    srcs: [
+        "AifPower.cpp",
+        "main.cpp",
+    ],
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+    ],
+    init_rc: ["aif-power-service.rc"],
+    vintf_fragments: ["aif-power-service.xml"],
+    cflags: ["-Wall", "-Wextra", "-Werror", "-fexceptions"],
+}

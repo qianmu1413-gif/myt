@@ -7,15 +7,40 @@
   "implementation": {
     "result": "NotRun",
     "status": "Unknown",
-    "artifacts": [],
-    "note": "Cuttlefish environment-control backends are selected but no candidate has been launched."
+    "artifacts": [
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/gnss/patch_upstream_example.py",
+        "role": "pinned AOSP GNSS APEX route-source patch",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/gnss/RouteModel.cpp",
+        "role": "coherent route and satellite model",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/power_thermal/Android.bp",
+        "role": "combined Health V3 and Thermal V2 provider",
+        "result": "Passed",
+        "status": "Confirmed"
+      },
+      {
+        "path": "image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/power/Android.bp",
+        "role": "AIF-owned Android 14 Stable AIDL V5 Power provider",
+        "result": "Passed",
+        "status": "Confirmed"
+      }
+    ],
+    "note": "GNSS, Health V3, Thermal V2 and Power V5 source contracts pass host tests. Android component build, singleton VINTF ownership, SELinux enforcement, functional callbacks and lifecycle evidence remain NotRun."
   },
   "backend": {
-    "allowed": ["cuttlefish_environment", "passthrough"],
-    "selected": "cuttlefish_environment",
+    "allowed": ["redroid_userspace", "cuttlefish_environment", "passthrough"],
+    "selected": "redroid_userspace",
     "status": "Confirmed"
   },
-  "assurance": "not_assessed",
+  "assurance": "source_contract_only",
   "android_contract": {
     "gnss_hal_required": true,
     "wifi_hal_required": true,
@@ -34,7 +59,10 @@
     "network": {
       "cellular_and_wifi_transports_required": true,
       "dns_and_default_route_required": true,
-      "private_dns_state_observable": true
+      "private_dns_state_observable": true,
+      "trusted_network_time_required": true,
+      "ntp_servers": ["ntp://ntp.aliyun.com"],
+      "successful_network_time_refresh_required": true
     },
     "power": {
       "dynamic_battery_level_required": true,
@@ -53,6 +81,7 @@
     "probes": [
       "gnss_route_and_satellite_events",
       "cellular_wifi_dns_and_default_route",
+      "trusted_network_time_refresh",
       "dynamic_battery_and_charging_state",
       "load_correlated_thermal_evolution",
       "restart_and_snapshot_stability"
@@ -61,6 +90,9 @@
   "limitations": [
     "Virtual GNSS does not prove physical antenna or RF behavior.",
     "Host NAT carries data even when Android exposes a cellular transport.",
-    "Power and thermal simulation proves coherent behavior, not physical battery chemistry."
+    "Trusted network time depends on reachability of the configured external NTP service.",
+    "Power and thermal simulation proves coherent behavior, not physical battery chemistry.",
+    "R48 has no functional Wi-Fi provider or controlled scan evidence; G14 cannot pass until that gap closes.",
+    "The AIF Power V5 provider is source-complete but intentionally reports unsupported performance modes and boosts until a real host governor backend exists; runtime registration and VTS remain NotRun / Unknown."
   ]
 }

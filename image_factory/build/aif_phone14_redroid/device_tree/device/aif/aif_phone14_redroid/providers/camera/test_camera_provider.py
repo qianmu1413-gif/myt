@@ -44,7 +44,7 @@ class CameraProviderContractTest(unittest.TestCase):
         self.assertIn("AifVirtualCamera>(true)", source)
         self.assertIn("AifVirtualCamera>(false)", source)
 
-    def test_opaque_preview_uses_redroid_supported_rgba(self) -> None:
+    def test_private_yuv_and_jpeg_streams_have_real_capture_paths(self) -> None:
         source = (HERE / "AifVirtualCamera.cpp").read_text(encoding="utf-8")
         override = source[
             source.index("AifVirtualCamera::overrideStreamParams") :
@@ -60,12 +60,18 @@ class CameraProviderContractTest(unittest.TestCase):
         ]
         self.assertIn("case PixelFormat::IMPLEMENTATION_DEFINED", override)
         self.assertIn("return {PixelFormat::RGBA_8888", override)
-        self.assertNotIn("case PixelFormat::YCBCR_420_888", override)
-        self.assertNotIn("PixelFormat::YCBCR_420_888", advertised)
+        self.assertIn("case PixelFormat::YCBCR_420_888", override)
+        self.assertIn("return {PixelFormat::YCBCR_420_888", override)
+        self.assertIn("PixelFormat::YCBCR_420_888", advertised)
         self.assertIn("{1280, 720}", resolutions)
         self.assertNotIn("{1920, 1080}", resolutions)
         self.assertIn("captureFrameRgba", source)
-        self.assertNotIn("lockYCbCr", source)
+        self.assertIn("captureFrameYuv", source)
+        self.assertIn("lockYCbCr", source)
+        self.assertIn("image.ystride", source)
+        self.assertIn("image.cstride", source)
+        self.assertIn("image.chroma_step", source)
+        self.assertIn("isValidYuv420Layout", (HERE / "AifFramePattern.cpp").read_text())
 
         lineage = json.loads((HERE / "UPSTREAM_SOURCE.json").read_text())
         compatibility = lineage["runtime_compatibility"]
@@ -73,7 +79,39 @@ class CameraProviderContractTest(unittest.TestCase):
         self.assertEqual(
             compatibility["implementation_defined_override"], "RGBA_8888"
         )
-        self.assertEqual(compatibility["explicit_ycbcr_420_888"], "Unknown")
+        self.assertEqual(
+            compatibility["explicit_ycbcr_420_888"],
+            "source_staged_runtime_not_run",
+        )
+
+    def test_backward_compatible_stream_contract_uses_limited_level(self) -> None:
+        metadata = (HERE / "CameraDevice.cpp").read_text(encoding="utf-8")
+        self.assertIn("ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED", metadata)
+        self.assertNotIn("ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY", metadata)
+
+        source = (HERE / "AifVirtualCamera.cpp").read_text(encoding="utf-8")
+        formats = source[
+            source.index("AifVirtualCamera::getSupportedPixelFormats") :
+            source.index("AifVirtualCamera::getSupportedResolutions")
+        ]
+        self.assertIn("PixelFormat::BLOB", formats)
+        self.assertIn("PixelFormat::IMPLEMENTATION_DEFINED", formats)
+        self.assertIn("PixelFormat::YCBCR_420_888", formats)
+        self.assertIn("SYSTEM_TIME_BOOTTIME", source)
+        self.assertIn("ANDROID_SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME", metadata)
+        for metadata_key in (
+            "ANDROID_SCALER_AVAILABLE_STREAM_CONFIGURATIONS",
+            "ANDROID_SCALER_AVAILABLE_MIN_FRAME_DURATIONS",
+            "ANDROID_SCALER_AVAILABLE_STALL_DURATIONS",
+        ):
+            self.assertIn(metadata_key, metadata)
+        self.assertIn("getSupportedPixelFormats()", metadata)
+        session = (HERE / "CameraDeviceSession.cpp").read_text(encoding="utf-8")
+        self.assertIn("getSupportedResolutions()", session)
+        self.assertIn("getMaxNumOutputStreams()", session)
+        self.assertEqual(session.count("CLOCK_BOOTTIME"), 3)
+        self.assertNotIn("CLOCK_MONOTONIC", session)
+        self.assertIn("metadataSetShutterTimestamp(&metadata, shutterTimestampNs)", session)
 
     def test_media_profiles_cover_both_cameras_and_product_copy(self) -> None:
         root = ET.parse(HERE / "media_profiles_V1_0.xml").getroot()

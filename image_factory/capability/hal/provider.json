@@ -8,7 +8,7 @@
     "result": "NotRun",
     "status": "Unknown",
     "artifacts": [],
-    "note": "The contract and validator exist; no new Android HAL binary is claimed."
+    "note": "The common binding contract covers the R48 Radio, Sensor, Camera, GNSS, Health, Thermal and AIF Power sources plus the inherited Audio surface. Candidate component/runtime evidence is still required; a service name alone cannot pass G8."
   },
   "backend": {
     "allowed": ["cuttlefish_vm", "redroid_userspace"],
@@ -29,6 +29,26 @@
       {
         "binding_id": "audio_provider",
         "match_any_prefix": ["android.hardware.audio@7.0::IDevicesFactory/default", "android.hardware.audio.core"]
+      },
+      {
+        "binding_id": "radio_provider",
+        "match_any_prefix": ["android.hardware.radio.data.IRadioData/slot1", "android.hardware.radio.modem.IRadioModem/slot1", "android.hardware.radio.network.IRadioNetwork/slot1", "android.hardware.radio.sim.IRadioSim/slot1"]
+      },
+      {
+        "binding_id": "gnss_provider",
+        "match_any_prefix": ["android.hardware.gnss.IGnss/default"]
+      },
+      {
+        "binding_id": "health_provider",
+        "match_any_prefix": ["android.hardware.health.IHealth/default"]
+      },
+      {
+        "binding_id": "thermal_provider",
+        "match_any_prefix": ["android.hardware.thermal.IThermal/default"]
+      },
+      {
+        "binding_id": "power_provider",
+        "match_any_prefix": ["android.hardware.power.IPower/default"]
       }
     ],
     "forbidden_vendor_prefixes": [

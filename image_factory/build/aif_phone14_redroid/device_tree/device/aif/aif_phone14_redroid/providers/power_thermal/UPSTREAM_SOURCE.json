@@ -1,0 +1,12 @@
+{
+  "schema_version": "aif.upstream-interface/v1",
+  "source_project": "platform/hardware/interfaces",
+  "source_revision": "android-14.0.0_r45",
+  "interfaces": [
+    "android.hardware.health-V3-ndk",
+    "android.hardware.thermal-V2-ndk"
+  ],
+  "implementation_origin": "AIF Project",
+  "copied_upstream_source": false,
+  "hardware_backed": false
+}

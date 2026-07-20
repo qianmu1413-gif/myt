@@ -1,0 +1,5 @@
+# Audit snapshot only. The installed rc is owned by com.android.hardware.gnss.
+service vendor.gnss-default /apex/com.android.hardware.gnss/bin/hw/android.hardware.gnss-service.example
+    class hal
+    user nobody
+    group nobody

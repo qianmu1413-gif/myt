@@ -6,8 +6,8 @@ on early-init
 # Per-instance modem state belongs to userdata. Radio starts only when the
 # early carrier contract completed with a valid runtime-provided IPv4 DNS.
 on post-fs-data && property:vendor.aif.carrier.ready=1
-    mkdir /data/vendor/aif 0770 radio radio
-    mkdir /data/vendor/aif/modem 0770 radio radio
+    mkdir /data/vendor/aif 0750 root radio
+    mkdir /data/vendor/aif/modem 0750 root radio
     start aif-modem-simulator
 
 service aif-carrier-setup /vendor/bin/aif-carrier-setup
