@@ -1,0 +1,106 @@
+{
+  "schema_version": "aif.cnb-quota-preclaim-failure-receipt/v1",
+  "build_id": "cnb-d08-1jtvdd7ph",
+  "pipeline_id": "cnb-d08-1jtvdd7ph-001",
+  "pipeline_commit": "33710bdabf66b3a7b5887b9a8b54ed29bdc553c3",
+  "branch": "codex/aif-phone14-r48-capability",
+  "event": "api_trigger_aif_redroid_phone14_build",
+  "title": "AIF Phone14 R48 fresh-v2 33710bdabf66 once",
+  "runner": "10.235.16.11",
+  "result": "Failed",
+  "status": "Confirmed",
+  "failure_boundary": {
+    "prepare_status": "error",
+    "prepare_duration_ms": 8642,
+    "prepare_error": "Root Group's events CPU core-hours are insufficient for pre-freezing (5.00 min = 2.67 core-hours)",
+    "stage0_status": "skipped",
+    "local_contract_tests_started": false,
+    "volume_validator_started": false,
+    "volume_claim_started": false,
+    "source_sync_status": "skipped",
+    "source_patch_status": "skipped",
+    "image_build_status": "skipped",
+    "artifact_push_status": "skipped"
+  },
+  "lineage": {
+    "ci_config_sha256": "35be63de633581c7941bda7b70eb5d6350fbb63827a5f155b88f828654665ca7",
+    "build_contract_sha256": "c41604ac8e7b6a7e4e5ac0bd2b61a4a5ab5ed569f479fbb1dca1fe89e9a3b178",
+    "rendered_workspace_config_sha256": "30e1894462743a7603d93a904cfa454c4b31c00201d4861b7d16ccfe46e92afc",
+    "volume_group": "aif-phone14-redroid-r48-fresh-v2",
+    "volume_mounted_during_prepare": true,
+    "volume_empty_state": "Unknown",
+    "volume_claimed": false,
+    "artifact_created": false
+  },
+  "trigger_request": {
+    "reported_request_sha256": "af25592e233a1b3a79f06ba3af29cb79bd6c0bec38e32a9231a33827b28ae2f6",
+    "reported_request_bytes_archived": false,
+    "reported_request_sha256_independently_reproducible": false,
+    "reconstructed_intended_request_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/reconstructed-intended-request.canonical.json",
+    "reconstructed_intended_request_canonicalization": "jq -cS with trailing LF",
+    "reconstructed_intended_request_sha256": "fc16526ca150084c945bdbd2ac14be9f89f115475b669d916fc90321857b0bd5",
+    "assertion_boundary": "The reconstructed request preserves the reviewed intended fields and config bytes, but CNB does not return the submitted env or raw POST body. It must not be treated as proof of the exact submitted request bytes."
+  },
+  "evidence_archive": {
+    "manifest_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/evidence-manifest.sha256",
+    "manifest_sha256": "e9e64cd2195fcae2cbd696c67f47fd87c663ee5873c7309f183789e1f3ccab04"
+  },
+  "sources": {
+    "build_metadata": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs?sn=cnb-d08-1jtvdd7ph&page=1&page_size=10",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/build-metadata.json",
+      "raw_response_sha256": "6367e2ff918f0cdddbf45058bf8e6f4fb5a5d7afe4717e42507dacdb4d988ddf"
+    },
+    "build_status": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/status/cnb-d08-1jtvdd7ph",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/build-status.json",
+      "raw_response_sha256": "c1b045928a8feefec17fdb665e0d058163506c0257c7ab3cc81a543d624b737e"
+    },
+    "prepare": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs/stage/cnb-d08-1jtvdd7ph/cnb-d08-1jtvdd7ph-001/prepare",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/prepare-stage.json",
+      "raw_response_sha256": "44a5be111a850a8ee1aecdb7cee16e3fcd89e7d9a066ea490b1b1136533d4e79"
+    },
+    "stage0": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs/stage/cnb-d08-1jtvdd7ph/cnb-d08-1jtvdd7ph-001/stage-0",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/stage0-not-found.json",
+      "raw_response_sha256": "a03be54cf6ea3674e7ccc6d0a5a23d7e7137ec01dc6f676e1f1907bdf412d21c",
+      "response": "stage information not found"
+    },
+    "runner_log": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/runner/download/log/cnb-d08-1jtvdd7ph-001",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/runner.log",
+      "raw_response_sha256": "e87315fae5e70cd12051dfaa48529c1d7711b0b50f073f3b99b93c4319c527a0"
+    }
+  },
+  "quota_snapshot": {
+    "quota_url": "https://api.cnb.cool/myt.vbb/-/charge/quota",
+    "quota_archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/quota.json",
+    "quota_raw_response_sha256": "daaffb47f382ac8eba1b4e71850d09ef04dadbf48cb4a4081d57fb12d267d0cf",
+    "usage_url": "https://api.cnb.cool/myt.vbb/-/charge/volume",
+    "usage_archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/usage.json",
+    "usage_raw_response_sha256": "cb75f173fc6f58cafabfdeb6f9b3ceaa9073f6930256e133ddef81e312dc4548",
+    "special_amount_url": "https://api.cnb.cool/myt.vbb/-/charge/special-amount",
+    "special_amount_archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-d08-1jtvdd7ph/special-amount.json",
+    "special_amount_raw_response_sha256": "82465575f009981f8cc00f266b123397ed87e1d69acf8aa2de165f68e934a5a1",
+    "ci_total_core_seconds": 576000,
+    "ci_used_core_seconds": 649300,
+    "ci_over_quota_core_seconds": 73300,
+    "dev_total_core_seconds": 5760000,
+    "dev_used_core_seconds": 1431311,
+    "dev_remaining_core_seconds": 4328689,
+    "special_compute_build_corehours": null,
+    "special_compute_develop_corehours": null
+  },
+  "decision": {
+    "ordinary_ci_retry_allowed": false,
+    "ordinary_ci_recovery": "Increase the CNB build quota or wait for the next monthly reset.",
+    "workspace_fallback_contract_present": true,
+    "workspace_fallback_execution_status": "NotRun",
+    "fresh_v2_may_be_revalidated": true,
+    "fresh_v2_may_be_assumed_empty": false,
+    "retry_without_new_review_allowed": false
+  },
+  "observed_at": "2026-07-20T17:39:05+08:00",
+  "assertion_boundary": "This receipt proves only that CNB rejected the ordinary CI run during Prepare because the monthly build CPU quota was exhausted. It does not prove that fresh-v2 is empty, that Stage 0 or compilation ran, that an artifact exists, or that any runtime capability passed."
+}

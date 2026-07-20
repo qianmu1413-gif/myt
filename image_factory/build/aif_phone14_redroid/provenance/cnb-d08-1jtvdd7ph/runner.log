@@ -1,0 +1,139 @@
+[00:00:00       ] $ docker run -d --rm -e TZ='Asia/Shanghai' -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-d08-1jtvdd7ph-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --name cnb-d08-1jtvdd7ph-001-network-bus --entrypoint= orangeci/network-bus:latest sleep 79200
+[00:00:00  +38ms] 9c465d28007dc9876719738be1d0695a68ab927365c03fa54006dceabec3aaa1
+[00:00:00 +229ms] exit code: 0, signal: 0, duration: 266ms
+[00:00:00  +32ms] $ docker pull orangeci/network-bus:latest
+[00:00:00   +0ms] $ docker run --rm --network host --pid=host --cap-add NET_ADMIN --cap-add SYS_ADMIN -v /var/run/docker.sock:/var/run/docker.sock --name cnb-d08-1jtvdd7ph-001-orange-tc orangeci/orange-tc:latest -c cnb-d08-1jtvdd7ph-001-network-bus -d default:56Mbps -d 10.200.254.0/24:3Gbps -d 169.254.0.0/16:8Gbps -u default:56Mbps -u 10.200.254.0/24:1Gbps -u 169.254.0.0/16:8Gbps -a nsenter -b
+[00:00:01 +152ms] latest: Pulling from orangeci/network-bus
+[00:00:01   +1ms] container: cnb-d08-1jtvdd7ph-001-network-bus
+[00:00:01   +0ms] mode: 
+[00:00:01   +0ms] action: nsenter
+[00:00:01   +0ms] batch: true
+[00:00:01   +0ms] input downloads: [default:56Mbps 10.200.254.0/24:3Gbps 169.254.0.0/16:8Gbps]
+[00:00:01   +0ms] input uploads: [default:56Mbps 10.200.254.0/24:1Gbps 169.254.0.0/16:8Gbps]
+[00:00:01  +26ms] Digest: sha256:88737276d46f4115fbce2c748dae79c83944e92254f9e64d1247d71f0cacbf08
+[00:00:01   +0ms] Status: Image is up to date for orangeci/network-bus:latest
+[00:00:01   +8ms] docker.io/orangeci/network-bus:latest
+[00:00:01   +1ms] exit code: 0, signal: 0, duration: 188ms
+[00:00:01 +201ms] done
+[00:00:01 +156ms] exit code: 0, signal: 0, duration: 545ms
+[00:00:01   +7ms] $ docker pull orangeci/orange-tc:latest
+[00:00:01   +6ms] $ mkdir -p $CNB_RUNNER_PIPELINE_CACHE && mkdir -p $CNB_RUNNER_WORKSPACE_PARENT
+[00:00:01   +1ms] exit code: 0, signal: 0, duration: 2ms
+[00:00:01   +5ms] $ docker run --rm -e TZ='Asia/Shanghai' -u root --network=host --privileged=true --ulimit nofile=65535:65535 --storage-opt size=256G --shm-size 32g -v /data/orange-ci/git/cnb.cool/2033217099692359680/cache/:/data/orange-ci/git/cnb.cool/2033217099692359680/cache/ -v /data/orange-ci/runner/2033217099692359680/:/yyds:rshared -v /data/orange-ci/runner/:/data/orange-ci/runner/:rshared $ORANGE_ENVS --init --name cnb-d08-1jtvdd7ph-001-git-clone-yyds cnbcool/git-clone-yyds:latest
+[00:00:01 +158ms] latest: Pulling from orangeci/orange-tc
+[00:00:01  +33ms] Digest: sha256:eeddbbb98defbd7db5175879b1fb72ab865c5f7de41ccd0bd1140933e6761132
+[00:00:01   +0ms] Status: Image is up to date for orangeci/orange-tc:latest
+[00:00:01   +9ms] docker.io/orangeci/orange-tc:latest
+[00:00:01   +1ms] exit code: 0, signal: 0, duration: 213ms
+[00:00:02 +380ms] use git username/password
+[00:00:02   +2ms] git version 2.39.5
+[00:00:02   +1ms] file:/etc/gitconfig	filter.lfs.process=git-lfs filter-process
+[00:00:02   +0ms] file:/etc/gitconfig	filter.lfs.required=true
+[00:00:02   +0ms] file:/etc/gitconfig	filter.lfs.clean=git-lfs clean -- %f
+[00:00:02   +0ms] file:/etc/gitconfig	filter.lfs.smudge=git-lfs smudge -- %f
+[00:00:02   +0ms] file:/root/.gitconfig	user.name=cnb
+[00:00:02   +0ms] file:/root/.gitconfig	user.email=cnb@noreply.cnb.cool
+[00:00:02   +0ms] file:/root/.gitconfig	credential.helper=/bin/git-credential
+[00:00:02   +0ms] file:/root/.gitconfig	credential.usehttppath=true
+[00:00:02   +0ms] file:/root/.gitconfig	url.https://cnb.cool/.insteadof=git@cnb.cool:
+[00:00:02   +0ms] file:/root/.gitconfig	url.https://cnb.cool/.insteadof=cnb.cool:
+[00:00:02   +0ms] file:/root/.gitconfig	url.https://cnb.cool/.insteadof=http://cnb.cool/
+[00:00:02   +0ms] file:/root/.gitconfig	core.quotepath=false
+[00:00:02   +0ms] file:/root/.gitconfig	core.autocrlf=false
+[00:00:02   +0ms] file:/root/.gitconfig	core.longpaths=true
+[00:00:02   +0ms] file:/root/.gitconfig	i18n.commitencoding=utf-8
+[00:00:02   +0ms] file:/root/.gitconfig	merge.directoryrenames=false
+[00:00:02   +0ms] file:/root/.gitconfig	gc.auto=0
+[00:00:02   +0ms] file:/root/.gitconfig	gc.pruneexpire=never
+[00:00:02   +0ms] file:/root/.gitconfig	lfs.concurrenttransfers=8
+[00:00:02   +5ms] [32m2026-07-20 17:23.44 $[0m lfs-progress-for-git
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m flock -xn ${PLUGIN_GIT_CACHE} ${CUR_DIR}/git-clone
+[00:00:02   +0ms] [.git] show progress...
+[00:00:02  +10ms] [32m2026-07-20 17:23.44 $[0m find .git -name index.lock -delete -print -o -name config.lock -delete -print
+[00:00:02   +2ms] [32m2026-07-20 17:23.44 $[0m git remote set-url origin "https://cnb.cool/myt.vbb/xiaohongshu.git"
+[00:00:02   +2ms] [32m2026-07-20 17:23.44 $[0m git remote -v
+[00:00:02   +1ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (fetch)
+[00:00:02   +0ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (push)
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m git for-each-ref refs/tags/ refs/heads/ refs/remotes/ |wc -l
+[00:00:02   +2ms] 2
+[00:00:02   +0ms] [32m2026-07-20 17:23.44 $[0m git for-each-ref --format="delete \"%(refname)\"" refs/tags/ refs/heads/ refs/remotes/ |git update-ref --stdin
+[00:00:02   +3ms] [32m2026-07-20 17:23.44 $[0m git fetch -v --force --no-recurse-submodules --refmap=+refs/heads/*:refs/remotes/origin/* origin "refs/heads/codex/aif-phone14-r48-capability"
+[00:00:02  +38ms] POST git-upload-pack (539 bytes)
+[00:00:02  +10ms] POST git-upload-pack (958 bytes)
+[00:00:02  +29ms] From https://cnb.cool/myt.vbb/xiaohongshu
+[00:00:02   +0ms]  * branch            codex/aif-phone14-r48-capability -> FETCH_HEAD
+[00:00:02   +0ms]  * [new branch]      codex/aif-phone14-r48-capability -> origin/codex/aif-phone14-r48-capability
+[00:00:02   +2ms] [32m2026-07-20 17:23.44 $[0m git update-ref refs/fetched/33710bdabf66b3a7b5887b9a8b54ed29bdc553c3 FETCH_HEAD
+[00:00:02   +4ms] [32m2026-07-20 17:23.44 $[0m git checkout -f -B "codex/aif-phone14-r48-capability" "33710bdabf66b3a7b5887b9a8b54ed29bdc553c3"
+[00:00:02   +8ms] Reset branch 'codex/aif-phone14-r48-capability'
+[00:00:02   +0ms] Your branch is up to date with 'origin/codex/aif-phone14-r48-capability'.
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m git clean -ffdx
+[00:00:02   +2ms] [32m2026-07-20 17:23.44 $[0m git branch -u "origin/codex/aif-phone14-r48-capability"
+[00:00:02   +1ms] branch 'codex/aif-phone14-r48-capability' set up to track 'origin/codex/aif-phone14-r48-capability'.
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m git branch --show-current
+[00:00:02   +1ms] codex/aif-phone14-r48-capability
+[00:00:02  +27ms] [32m2026-07-20 17:23.44 $[0m flock -x ${PLUGIN_GIT_CACHE} echo done
+[00:00:02   +1ms] done
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m copy-on-write for /yyds/cnb-d08-1jtvdd7ph-001~jjg/workspace
+[00:00:02   +3ms] [32m2026-07-20 17:23.44 $[0m busybox mount -t overlay git-clone-yyds with extra_opts: 
+[00:00:02   +2ms] [32m2026-07-20 17:23.44 $[0m cd /yyds/cnb-d08-1jtvdd7ph-001~jjg/workspace && /bin/git-checkout
+[00:00:02   +4ms] [32m2026-07-20 17:23.44 $[0m git remote set-url origin "https://cnb.cool/myt.vbb/xiaohongshu.git"
+[00:00:02   +2ms] [32m2026-07-20 17:23.44 $[0m git remote -v
+[00:00:02   +0ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (fetch)
+[00:00:02   +0ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (push)
+[00:00:02   +5ms] [32m2026-07-20 17:23.44 $[0m git branch --show-current
+[00:00:02   +1ms] codex/aif-phone14-r48-capability
+[00:00:02   +0ms] [32m2026-07-20 17:23.44 $[0m git rev-parse HEAD
+[00:00:02   +1ms] 33710bdabf66b3a7b5887b9a8b54ed29bdc553c3
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m skip fetch due to fetched in clone
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m skip checkout due to checkouted in clone
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m skip checkout submodules due to checkouted in clone
+[00:00:02   +1ms] [32m2026-07-20 17:23.44 $[0m done
+[00:00:02  +78ms] exit code: 0, signal: 0, duration: 837ms
+[00:00:02   +8ms] $ docker pull cnbcool/git-clone-yyds:latest
+[00:00:02 +139ms] latest: Pulling from cnbcool/git-clone-yyds
+[00:00:02  +30ms] Digest: sha256:6677327c3513b0d2f4a9b80c4ad3e899db1fff6502980d8de1b8cbaa5de80dfc
+[00:00:02   +0ms] Status: Image is up to date for cnbcool/git-clone-yyds:latest
+[00:00:02   +6ms] docker.io/cnbcool/git-clone-yyds:latest
+[00:00:02   +1ms] exit code: 0, signal: 0, duration: 176ms
+[00:00:03 +965ms] $ docker pull orangeci/dockerproxy:latest
+[00:00:03   +1ms] $ docker pull docker:27.5.1-dind
+[00:00:03 +175ms] 27.5.1-dind: Pulling from library/docker
+[00:00:03  +17ms] Digest: sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
+[00:00:03   +0ms] Status: Image is up to date for docker:27.5.1-dind
+[00:00:03   +5ms] docker.io/library/docker:27.5.1-dind
+[00:00:03   +1ms] exit code: 0, signal: 0, duration: 199ms
+[00:00:03 +131ms] latest: Pulling from orangeci/dockerproxy
+[00:00:03  +27ms] Digest: sha256:51671865d26e2eb099586dc9a447ea0e74c86894e9defaff31ae04b5488c3279
+[00:00:03   +0ms] Status: Image is up to date for orangeci/dockerproxy:latest
+[00:00:03   +7ms] docker.io/orangeci/dockerproxy:latest
+[00:00:03   +1ms] exit code: 0, signal: 0, duration: 364ms
+[00:00:08  +5.0s] $ docker pull orangeci/check-is-remote-debugging:latest
+[00:00:08  +76ms] $ docker kill cnb-d08-1jtvdd7ph-001-dind
+[00:00:08  +78ms] latest: Pulling from orangeci/check-is-remote-debugging
+[00:00:09  +22ms] cnb-d08-1jtvdd7ph-001-dind
+[00:00:09   +0ms] Digest: sha256:519a2e95ed0a11547c9d3e183028cb044d7bac3cb8317c6c14181a45c482e444
+[00:00:09   +0ms] Status: Image is up to date for orangeci/check-is-remote-debugging:latest
+[00:00:09   +1ms] exit code: 0, signal: 0, duration: 100ms
+[00:00:09   +1ms] docker.io/orangeci/check-is-remote-debugging:latest
+[00:00:09   +1ms] exit code: 0, signal: 0, duration: 179ms
+[00:00:09   +7ms] $ docker kill cnb-d08-1jtvdd7ph-001-dind-proxy
+[00:00:09  +58ms] cnb-d08-1jtvdd7ph-001-dind-proxy
+[00:00:09   +2ms] exit code: 0, signal: 0, duration: 60ms
+[00:00:09  +25ms] $ docker run --rm --network host --pid=host --cap-add NET_ADMIN --cap-add SYS_ADMIN -v /var/run/docker.sock:/var/run/docker.sock --name cnb-d08-1jtvdd7ph-001-orange-tc-clean orangeci/orange-tc:latest -c cnb-d08-1jtvdd7ph-001-network-bus -m clean -d default:56Mbps -d 10.200.254.0/24:3Gbps -d 169.254.0.0/16:8Gbps -u default:56Mbps -u 10.200.254.0/24:1Gbps -u 169.254.0.0/16:8Gbps -a nsenter -b
+[00:00:09 +153ms] container: cnb-d08-1jtvdd7ph-001-network-bus
+[00:00:09   +0ms] mode: clean
+[00:00:09   +0ms] action: nsenter
+[00:00:09   +0ms] batch: true
+[00:00:09  +54ms] clean done
+[00:00:09  +89ms] exit code: 0, signal: 0, duration: 295ms
+[00:00:09   +6ms] $ docker kill cnb-d08-1jtvdd7ph-001-network-bus
+[00:00:09 +156ms] cnb-d08-1jtvdd7ph-001-network-bus
+[00:00:09   +1ms] exit code: 0, signal: 0, duration: 157ms
+[00:00:09 +122ms] $ docker pull cnbcool/clear-containers
+[00:00:09  +11ms] Using default tag: latest
+[00:00:09 +138ms] latest: Pulling from cnbcool/clear-containers
+[00:00:09  +19ms] Digest: sha256:812510bd6314d37a8a8e3281caf12fbc0c6bd064fb2fe9218d5eced545cf22a1
+[00:00:09   +0ms] Status: Image is up to date for cnbcool/clear-containers:latest
+[00:00:09   +2ms] docker.io/cnbcool/clear-containers:latest
+[00:00:09   +1ms] exit code: 0, signal: 0, duration: 171ms
