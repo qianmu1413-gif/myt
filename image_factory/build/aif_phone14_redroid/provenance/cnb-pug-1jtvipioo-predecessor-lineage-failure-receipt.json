@@ -1,0 +1,130 @@
+{
+  "schema_version": "aif.cnb-workspace-predecessor-lineage-failure-receipt/v1",
+  "build_id": "cnb-pug-1jtvipioo",
+  "pipeline_id": "cnb-pug-1jtvipioo-001",
+  "pipeline_commit": "a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf",
+  "branch": "codex/aif-phone14-r48-capability",
+  "event": "api_trigger_aif_redroid_phone14_workspace",
+  "title": "AIF Phone14 R48 predecessor a7ad71c49f80 once",
+  "result": "Failed",
+  "status": "Confirmed",
+  "trigger": {
+    "request_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo/request.canonical.json",
+    "request_raw_sha256": "2d7c4c23f1d3d49ad68ea323cb1dcad9ea5261bdbfde569a1052ef454cad7437",
+    "request_without_trailing_lf_sha256": "1822015315f5fd538a8d994b693b07e02de175d6afb027c1dbd10b279bc3407f",
+    "workspace_config_sha256": "30e1894462743a7603d93a904cfa454c4b31c00201d4861b7d16ccfe46e92afc",
+    "accepted": true,
+    "http_code": 200
+  },
+  "sources": {
+    "build_metadata": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs?sn=cnb-pug-1jtvipioo&page=1&page_size=10",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo/final-build-metadata.json",
+      "raw_response_sha256": "8316e76a9a4ada17167a78d50a6674b59655a4887b8a38955d68a3a581b5f9eb"
+    },
+    "build_status": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/status/cnb-pug-1jtvipioo",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo/final-build-status.json",
+      "raw_response_sha256": "8ecab937aab1ce132f1e0bd5c4a426010054f84df1982d8bb7df39df3d451812"
+    },
+    "prepare": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs/stage/cnb-pug-1jtvipioo/cnb-pug-1jtvipioo-001/prepare",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo/prepare-stage.json",
+      "raw_response_sha256": "4c770a634fa48705c7d61ef88c7dfc7f39e0bfbf549818c9c1d0df3c83a33b58"
+    },
+    "stage0": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/logs/stage/cnb-pug-1jtvipioo/cnb-pug-1jtvipioo-001/stage-0",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo/stage0.json",
+      "raw_response_sha256": "619187361cc951b94a87ba944eed38a2011ae4a906cbe2ffcb0388e6ef094d32"
+    },
+    "runner_log": {
+      "url": "https://api.cnb.cool/myt.vbb/xiaohongshu/-/build/runner/download/log/cnb-pug-1jtvipioo-001",
+      "archived_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo/final-runner.log",
+      "raw_response_sha256": "784a8556ef0089c932af9df71f8c7057dd9e42ef67c243d9cb47402be5bf6bcb"
+    }
+  },
+  "failure_boundary": {
+    "prepare": {
+      "result": "Passed",
+      "status": "Confirmed",
+      "duration_ms": 9900
+    },
+    "stage0": {
+      "result": "Failed",
+      "status": "Confirmed",
+      "duration_ms": 395
+    },
+    "assigned_runner": "10.235.16.9",
+    "predecessor_runner": "10.235.16.13",
+    "same_runner": false,
+    "observation": {
+      "cpus": 32,
+      "mem_kib": 67108864,
+      "volume_free_kib": 295333852,
+      "volume_free_gib": 281.6523094177246,
+      "minimum_predecessor_volume_free_gib": 150
+    },
+    "last_confirmed_gate": "predecessor_empty_authorization_absent",
+    "failed_block": "predecessor evidence and Runner-local source/OUT lineage assertions",
+    "exact_failed_predicate": {
+      "result": "Unknown",
+      "status": "Unknown",
+      "reason": "Individual assertions in this block were not emitted as named gates."
+    },
+    "probable_cause": {
+      "result": "Runner-local predecessor state unavailable or mismatched",
+      "status": "Probable",
+      "reason": "The request was scheduled to 10.235.16.9 while the successful R47 source/OUT was observed on 10.235.16.13; the capacity gate passed."
+    },
+    "probable_first_volume_assertion": {
+      "result": "test -d /aif/out/android-14.0.0_r45-redroid-r47-dev-b386",
+      "status": "Probable"
+    },
+    "runner_local_tests_started": false,
+    "volume_claimed": false,
+    "project_aif_writes_started": false,
+    "source_sync_status": "skipped",
+    "source_patch_status": "skipped",
+    "image_build_status": "skipped",
+    "artifact_push_status": "skipped"
+  },
+  "pretrigger": {
+    "duplicates": 0,
+    "pending_builds": 0,
+    "running_workspaces": 0,
+    "local_tests": {
+      "result": "Passed",
+      "status": "Confirmed",
+      "count": 247
+    },
+    "empty_volume_authorization_present": false
+  },
+  "terminal": {
+    "build_status": "error",
+    "metric_core_hours": 1.33,
+    "usage_delta_core_hours": 1.3244444444444445,
+    "workspace_stop": {
+      "result": "Passed",
+      "status": "Confirmed"
+    },
+    "running_workspaces_after_stop": 0
+  },
+  "evidence_archive": {
+    "directory": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo",
+    "manifest_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo/evidence-manifest.sha256",
+    "manifest_sha256": "856329e8fc424db05d139d8860cc74dd0aeb0ad562b72c7b35ff424edee5475a",
+    "build_metadata_sha256": "8316e76a9a4ada17167a78d50a6674b59655a4887b8a38955d68a3a581b5f9eb",
+    "build_status_sha256": "8ecab937aab1ce132f1e0bd5c4a426010054f84df1982d8bb7df39df3d451812",
+    "stage0_sha256": "619187361cc951b94a87ba944eed38a2011ae4a906cbe2ffcb0388e6ef094d32",
+    "runner_log_sha256": "784a8556ef0089c932af9df71f8c7057dd9e42ef67c243d9cb47402be5bf6bcb",
+    "running_workspaces_sha256": "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
+  },
+  "decision": {
+    "repeat_same_predecessor_request_allowed": false,
+    "blind_runner_lottery_allowed": false,
+    "affinity_research_required": true,
+    "split_storage_fallback_if_no_affinity": true
+  },
+  "observed_at": "2026-07-20T19:09:59+0800",
+  "assertion_boundary": "This receipt proves that the reviewed predecessor request was accepted and failed closed in Stage 0 on Runner 10.235.16.9 before tests, source sync, compilation, packaging, or push. It does not prove an image build failure, an artifact failure, any runtime capability result, or the exact unnamed predecessor predicate that failed."
+}

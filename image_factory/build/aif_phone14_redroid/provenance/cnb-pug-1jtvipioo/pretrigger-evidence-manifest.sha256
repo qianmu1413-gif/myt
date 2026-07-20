@@ -1,0 +1,9 @@
+bc6e5991ead8c6bd873482f84697049c4933c5f3709de4187ca429e3ca64fbf8  ./duplicates-before-trigger.json
+61446c0b5f90096d4ae2df0c6160a1196f2f54fe85ae8f5a27c9cb55a8ed9f84  ./local-test-summary.json
+4ed4926e4e84f129a38886bf0236215f7eeca6a72584ca2eb788b1fe25f87538  ./pending-builds-before-trigger.json
+c58488f8209346ab1cdecc9b7aff3ff2fe9d9732b23dcd73059c7b9430500d8c  ./pretrigger-freeze.json
+daaffb47f382ac8eba1b4e71850d09ef04dadbf48cb4a4081d57fb12d267d0cf  ./quota-before-trigger.json
+2d7c4c23f1d3d49ad68ea323cb1dcad9ea5261bdbfde569a1052ef454cad7437  ./request.canonical.json
+444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a  ./running-workspaces-before-trigger.json
+3692c0e9ec21dfb62149850d20413c7afd057388c1dab29872193a6489052c05  ./usage-before-trigger.json
+30e1894462743a7603d93a904cfa454c4b31c00201d4861b7d16ccfe46e92afc  ./workspace-config.yml

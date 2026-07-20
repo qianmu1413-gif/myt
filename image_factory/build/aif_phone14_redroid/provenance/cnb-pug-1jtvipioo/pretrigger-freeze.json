@@ -1,0 +1,33 @@
+{
+  "schema_version": "aif.cnb-workspace-predecessor-freeze/v1",
+  "observed_at": "2026-07-20T18:52:54+0800",
+  "branch": "codex/aif-phone14-r48-capability",
+  "pipeline_commit": "a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf",
+  "event": "api_trigger_aif_redroid_phone14_workspace",
+  "request_raw_sha256": "2d7c4c23f1d3d49ad68ea323cb1dcad9ea5261bdbfde569a1052ef454cad7437",
+  "request_without_trailing_lf_sha256": "1822015315f5fd538a8d994b693b07e02de175d6afb027c1dbd10b279bc3407f",
+  "workspace_config_bytes": 57048,
+  "workspace_config_sha256": "30e1894462743a7603d93a904cfa454c4b31c00201d4861b7d16ccfe46e92afc",
+  "build_contract_sha256": "c41604ac8e7b6a7e4e5ac0bd2b61a4a5ab5ed569f479fbb1dca1fe89e9a3b178",
+  "predecessor": {
+    "build_id": "cnb-1go-1jtsv8n9q",
+    "terminal_receipt_sha256": "a9c7eaf35af3b2b710455a9edcc817032329c1246f2a0f080c224906ad98db51",
+    "status_without_trailing_lf_sha256": "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca",
+    "source_seal_sha256": "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a"
+  },
+  "preconditions": {
+    "same_event_same_commit": 0,
+    "pending_builds": 0,
+    "running_workspaces": 0,
+    "dev_total_sec": 5760000,
+    "dev_used_sec": 1450799,
+    "dev_remaining_sec": 4309201
+  },
+  "local_tests": {
+    "result": "Passed",
+    "status": "Confirmed",
+    "count": 247
+  },
+  "empty_volume_authorization_present": false,
+  "decision": "one-shot predecessor_upgrade only"
+}

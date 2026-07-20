@@ -1,0 +1,62 @@
+{
+  "schema_version": "aif.local-pretrigger-tests/v1",
+  "pipeline_commit": "a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf",
+  "observed_at": "2026-07-20T18:50:11+0800",
+  "result": "Passed",
+  "status": "Confirmed",
+  "total": 247,
+  "suites": [
+    {
+      "name": "redroid_lane",
+      "count": 64
+    },
+    {
+      "name": "stale_power",
+      "count": 6
+    },
+    {
+      "name": "gralloc",
+      "count": 11
+    },
+    {
+      "name": "empty_volume",
+      "count": 17
+    },
+    {
+      "name": "g7_g12",
+      "count": 7
+    },
+    {
+      "name": "phone14",
+      "count": 53
+    },
+    {
+      "name": "profiles",
+      "count": 22
+    },
+    {
+      "name": "runtime",
+      "count": 41
+    },
+    {
+      "name": "camera",
+      "count": 11
+    },
+    {
+      "name": "gnss",
+      "count": 4
+    },
+    {
+      "name": "power_thermal",
+      "count": 3
+    },
+    {
+      "name": "power",
+      "count": 3
+    },
+    {
+      "name": "probe",
+      "count": 5
+    }
+  ]
+}

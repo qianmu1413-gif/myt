@@ -1,0 +1,572 @@
+[00:00:00       ] $ docker run -d --rm -e TZ='Asia/Shanghai' -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy -p 10.235.16.9::36000 --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-pug-1jtvipioo-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --name cnb-pug-1jtvipioo-001-network-bus --entrypoint= orangeci/network-bus:latest sleep 79200
+[00:00:00  +31ms] 4e5ba8bec6bdb63aea4baa8a11c86be48a5040c9c4f029f01292e6fab7c1c9f5
+[00:00:00 +214ms] exit code: 0, signal: 0, duration: 244ms
+[00:00:00  +44ms] $ docker pull orangeci/network-bus:latest
+[00:00:00   +1ms] $ docker run --rm --network host --pid=host --cap-add NET_ADMIN --cap-add SYS_ADMIN -v /var/run/docker.sock:/var/run/docker.sock --name cnb-pug-1jtvipioo-001-orange-tc orangeci/orange-tc:latest -c cnb-pug-1jtvipioo-001-network-bus -d default:56Mbps -d 10.200.254.0/24:3Gbps -d 169.254.0.0/16:8Gbps -u default:56Mbps -u 10.200.254.0/24:1Gbps -u 169.254.0.0/16:8Gbps -a nsenter -b
+[00:00:01 +158ms] container: cnb-pug-1jtvipioo-001-network-bus
+[00:00:01   +0ms] mode: 
+[00:00:01   +0ms] action: nsenter
+[00:00:01   +0ms] batch: true
+[00:00:01   +0ms] input downloads: [default:56Mbps 10.200.254.0/24:3Gbps 169.254.0.0/16:8Gbps]
+[00:00:01   +0ms] input uploads: [default:56Mbps 10.200.254.0/24:1Gbps 169.254.0.0/16:8Gbps]
+[00:00:01 +122ms] latest: Pulling from orangeci/network-bus
+[00:00:01  +10ms] Digest: sha256:88737276d46f4115fbce2c748dae79c83944e92254f9e64d1247d71f0cacbf08
+[00:00:01   +0ms] Status: Image is up to date for orangeci/network-bus:latest
+[00:00:01   +2ms] docker.io/orangeci/network-bus:latest
+[00:00:01   +2ms] exit code: 0, signal: 0, duration: 294ms
+[00:00:01  +88ms] done
+[00:00:01 +243ms] exit code: 0, signal: 0, duration: 625ms
+[00:00:01   +7ms] $ docker pull orangeci/orange-tc:latest
+[00:00:01   +6ms] $ mkdir -p $CNB_RUNNER_PIPELINE_CACHE && mkdir -p $CNB_RUNNER_WORKSPACE_PARENT
+[00:00:01   +2ms] exit code: 0, signal: 0, duration: 2ms
+[00:00:01   +5ms] $ docker run --rm -e TZ='Asia/Shanghai' -u root --network=host --privileged=true --ulimit nofile=65535:65535 --storage-opt size=256G --shm-size 32g -v /data/orange-ci/git/cnb.cool/2033217099692359680/cache/:/data/orange-ci/git/cnb.cool/2033217099692359680/cache/ -v /data/orange-ci/runner/2033217099692359680/:/yyds:rshared -v /data/orange-ci/runner/:/data/orange-ci/runner/:rshared $ORANGE_ENVS --init --name cnb-pug-1jtvipioo-001-git-clone-yyds cnbcool/git-clone-yyds:latest
+[00:00:01 +159ms] latest: Pulling from orangeci/orange-tc
+[00:00:01  +32ms] Digest: sha256:eeddbbb98defbd7db5175879b1fb72ab865c5f7de41ccd0bd1140933e6761132
+[00:00:01   +0ms] Status: Image is up to date for orangeci/orange-tc:latest
+[00:00:01   +4ms] docker.io/orangeci/orange-tc:latest
+[00:00:01   +2ms] exit code: 0, signal: 0, duration: 210ms
+[00:00:02 +369ms] use git username/password
+[00:00:02   +3ms] git version 2.39.5
+[00:00:02   +1ms] file:/etc/gitconfig	filter.lfs.process=git-lfs filter-process
+[00:00:02   +0ms] file:/etc/gitconfig	filter.lfs.required=true
+[00:00:02   +0ms] file:/etc/gitconfig	filter.lfs.clean=git-lfs clean -- %f
+[00:00:02   +0ms] file:/etc/gitconfig	filter.lfs.smudge=git-lfs smudge -- %f
+[00:00:02   +0ms] file:/root/.gitconfig	user.name=cnb
+[00:00:02   +0ms] file:/root/.gitconfig	user.email=cnb@noreply.cnb.cool
+[00:00:02   +0ms] file:/root/.gitconfig	credential.helper=/bin/git-credential
+[00:00:02   +0ms] file:/root/.gitconfig	credential.usehttppath=true
+[00:00:02   +0ms] file:/root/.gitconfig	url.https://cnb.cool/.insteadof=git@cnb.cool:
+[00:00:02   +0ms] file:/root/.gitconfig	url.https://cnb.cool/.insteadof=cnb.cool:
+[00:00:02   +0ms] file:/root/.gitconfig	url.https://cnb.cool/.insteadof=http://cnb.cool/
+[00:00:02   +0ms] file:/root/.gitconfig	core.quotepath=false
+[00:00:02   +0ms] file:/root/.gitconfig	core.autocrlf=false
+[00:00:02   +0ms] file:/root/.gitconfig	core.longpaths=true
+[00:00:02   +0ms] file:/root/.gitconfig	i18n.commitencoding=utf-8
+[00:00:02   +0ms] file:/root/.gitconfig	merge.directoryrenames=false
+[00:00:02   +0ms] file:/root/.gitconfig	gc.auto=0
+[00:00:02   +0ms] file:/root/.gitconfig	gc.pruneexpire=never
+[00:00:02   +0ms] file:/root/.gitconfig	lfs.concurrenttransfers=8
+[00:00:02   +5ms] [32m2026-07-20 18:57.51 $[0m lfs-progress-for-git
+[00:00:02   +1ms] [32m2026-07-20 18:57.51 $[0m flock -xn ${PLUGIN_GIT_CACHE} ${CUR_DIR}/git-clone
+[00:00:02   +0ms] [.git] show progress...
+[00:00:02  +10ms] [32m2026-07-20 18:57.51 $[0m find .git -name index.lock -delete -print -o -name config.lock -delete -print
+[00:00:02   +3ms] [32m2026-07-20 18:57.51 $[0m git remote set-url origin "https://cnb.cool/myt.vbb/xiaohongshu.git"
+[00:00:02   +2ms] [32m2026-07-20 18:57.51 $[0m git remote -v
+[00:00:02   +1ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (fetch)
+[00:00:02   +0ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (push)
+[00:00:02   +1ms] [32m2026-07-20 18:57.51 $[0m git for-each-ref refs/tags/ refs/heads/ refs/remotes/ |wc -l
+[00:00:02   +2ms] 2
+[00:00:02   +1ms] [32m2026-07-20 18:57.51 $[0m git for-each-ref --format="delete \"%(refname)\"" refs/tags/ refs/heads/ refs/remotes/ |git update-ref --stdin
+[00:00:02   +2ms] [32m2026-07-20 18:57.51 $[0m git fetch -v --force --no-recurse-submodules --refmap=+refs/heads/*:refs/remotes/origin/* origin "refs/heads/codex/aif-phone14-r48-capability"
+[00:00:02  +36ms] POST git-upload-pack (539 bytes)
+[00:00:02  +10ms] POST git-upload-pack (958 bytes)
+[00:00:02  +36ms] From https://cnb.cool/myt.vbb/xiaohongshu
+[00:00:02   +0ms]  * branch            codex/aif-phone14-r48-capability -> FETCH_HEAD
+[00:00:02   +1ms]  * [new branch]      codex/aif-phone14-r48-capability -> origin/codex/aif-phone14-r48-capability
+[00:00:02   +2ms] [32m2026-07-20 18:57.52 $[0m git update-ref refs/fetched/a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf FETCH_HEAD
+[00:00:02   +3ms] [32m2026-07-20 18:57.52 $[0m git checkout -f -B "codex/aif-phone14-r48-capability" "a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf"
+[00:00:02   +6ms] Reset branch 'codex/aif-phone14-r48-capability'
+[00:00:02   +0ms] Your branch is up to date with 'origin/codex/aif-phone14-r48-capability'.
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m git clean -ffdx
+[00:00:02   +2ms] [32m2026-07-20 18:57.52 $[0m git branch -u "origin/codex/aif-phone14-r48-capability"
+[00:00:02   +1ms] branch 'codex/aif-phone14-r48-capability' set up to track 'origin/codex/aif-phone14-r48-capability'.
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m git branch --show-current
+[00:00:02   +1ms] codex/aif-phone14-r48-capability
+[00:00:02  +27ms] [32m2026-07-20 18:57.52 $[0m flock -x ${PLUGIN_GIT_CACHE} echo done
+[00:00:02   +1ms] done
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m copy-on-write for /yyds/cnb-pug-1jtvipioo-001~qb7/workspace
+[00:00:02   +3ms] [32m2026-07-20 18:57.52 $[0m busybox mount -t overlay git-clone-yyds with extra_opts: 
+[00:00:02   +2ms] [32m2026-07-20 18:57.52 $[0m cd /yyds/cnb-pug-1jtvipioo-001~qb7/workspace && /bin/git-checkout
+[00:00:02   +4ms] [32m2026-07-20 18:57.52 $[0m git remote set-url origin "https://cnb.cool/myt.vbb/xiaohongshu.git"
+[00:00:02   +2ms] [32m2026-07-20 18:57.52 $[0m git remote -v
+[00:00:02   +0ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (fetch)
+[00:00:02   +0ms] origin	https://cnb.cool/myt.vbb/xiaohongshu.git (push)
+[00:00:02   +5ms] [32m2026-07-20 18:57.52 $[0m git branch --show-current
+[00:00:02   +1ms] codex/aif-phone14-r48-capability
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m git rev-parse HEAD
+[00:00:02   +0ms] a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m skip fetch due to fetched in clone
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m skip checkout due to checkouted in clone
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m skip checkout submodules due to checkouted in clone
+[00:00:02   +1ms] [32m2026-07-20 18:57.52 $[0m done
+[00:00:02  +71ms] exit code: 0, signal: 0, duration: 821ms
+[00:00:02   +8ms] $ docker pull cnbcool/git-clone-yyds:latest
+[00:00:02  +29ms] $ docker pull cnbcool/vscode-server:latest
+[00:00:02 +102ms] latest: Pulling from cnbcool/git-clone-yyds
+[00:00:02  +11ms] Digest: sha256:6677327c3513b0d2f4a9b80c4ad3e899db1fff6502980d8de1b8cbaa5de80dfc
+[00:00:02   +0ms] Status: Image is up to date for cnbcool/git-clone-yyds:latest
+[00:00:02   +2ms] docker.io/cnbcool/git-clone-yyds:latest
+[00:00:02   +2ms] exit code: 0, signal: 0, duration: 146ms
+[00:00:03 +774ms] latest: Pulling from cnbcool/vscode-server
+[00:00:03   +8ms] Digest: sha256:144ebecef87d88746b90a73b637a77d64a3a52bcf20aefd4f5ddbe90b4ce2d36
+[00:00:03   +0ms] Status: Image is up to date for cnbcool/vscode-server:latest
+[00:00:03   +2ms] docker.io/cnbcool/vscode-server:latest
+[00:00:03   +1ms] exit code: 0, signal: 0, duration: 902ms
+[00:00:05  +2.3s] $ docker pull orangeci/dockerproxy:latest
+[00:00:05   +1ms] $ docker pull docker:27.5.1-dind
+[00:00:05 +288ms] latest: Pulling from orangeci/dockerproxy
+[00:00:05   +2ms] 27.5.1-dind: Pulling from library/docker
+[00:00:05  +12ms] Digest: sha256:51671865d26e2eb099586dc9a447ea0e74c86894e9defaff31ae04b5488c3279
+[00:00:05   +0ms] Status: Image is up to date for orangeci/dockerproxy:latest
+[00:00:05   +7ms] docker.io/orangeci/dockerproxy:latest
+[00:00:05   +1ms] exit code: 0, signal: 0, duration: 310ms
+[00:00:05   +1ms] Digest: sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
+[00:00:05   +0ms] Status: Image is up to date for docker:27.5.1-dind
+[00:00:05   +3ms] docker.io/library/docker:27.5.1-dind
+[00:00:05   +1ms] exit code: 0, signal: 0, duration: 315ms
+[00:00:06 +749ms] $ docker pull cnbcool/cnb-gpgsign:latest
+[00:00:06  +96ms] $ docker pull orangeci/files-version-by-git:latest
+[00:00:06 +176ms] latest: Pulling from orangeci/files-version-by-git
+[00:00:06  +12ms] Digest: sha256:7b14e029b51228e88d80ee873e3fb97a98eebfce299d1bcd044f016c4d8f05a3
+[00:00:06   +0ms] Status: Image is up to date for orangeci/files-version-by-git:latest
+[00:00:06   +7ms] docker.io/orangeci/files-version-by-git:latest
+[00:00:06   +2ms] exit code: 0, signal: 0, duration: 196ms
+[00:00:07 +564ms] latest: Pulling from cnbcool/cnb-gpgsign
+[00:00:07  +13ms] $ docker pull cnbcool/code-server:latest
+[00:00:07   +2ms] Digest: sha256:645334b59135bd1b7d2e2af577adbeccbeb212ab90d5b7405be0886fe4251349
+[00:00:07   +0ms] Status: Image is up to date for cnbcool/cnb-gpgsign:latest
+[00:00:07   +5ms] docker.io/cnbcool/cnb-gpgsign:latest
+[00:00:07   +1ms] exit code: 0, signal: 0, duration: 878ms
+[00:00:07 +250ms] $ docker pull cnbcool/happy-cnb:latest
+[00:00:07  +53ms] $ docker run --rm -e TZ='Asia/Shanghai' $ORANGE_ENVS --network container:cnb-pug-1jtvipioo-001-network-bus --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-pug-1jtvipioo-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --storage-opt size=256G --name cnb-pug-1jtvipioo-001-image-job-ektvmo -v $CNB_RUNNER_WORKSPACE_FOR_SRC:/workspace/ -w /workspace/ --cap-add SYS_PTRACE cnbcool/git-stash-remote:latest
+[00:00:07 +165ms] use git username/password
+[00:00:07   +3ms] [32m2026-07-20 18:57.57 $[0m git fetch --no-tags --no-recurse-submodules origin "refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/commit":"refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/commit"
+[00:00:07  +49ms] fatal: couldn't find remote ref refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/commit
+[00:00:07   +1ms] [32m2026-07-20 18:57.57 $[0m no unpushed commits
+[00:00:07   +1ms] [32m2026-07-20 18:57.57 $[0m git fetch --no-tags --no-recurse-submodules origin "refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/stash/*":"refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/stash/*"
+[00:00:07  +12ms] latest: Pulling from cnbcool/happy-cnb
+[00:00:08  +18ms] Digest: sha256:0c43efa2f8035eed198bc8a44e0e15e2037744e3ab3809000631a9ed3feb6e6d
+[00:00:08   +0ms] Status: Image is up to date for cnbcool/happy-cnb:latest
+[00:00:08   +3ms] docker.io/cnbcool/happy-cnb:latest
+[00:00:08   +1ms] exit code: 0, signal: 0, duration: 306ms
+[00:00:08  +22ms] [32m2026-07-20 18:57.57 $[0m for sha in $(git rev-list --no-walk --reverse --glob="refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/stash/*"); do git stash store --message "$(git show --no-patch --format=format:%s $sha)" $sha; done
+[00:00:08   +1ms] [32m2026-07-20 18:57.57 $[0m git stash list
+[00:00:08   +2ms] Stash list is empty
+[00:00:08  +44ms] exit code: 0, signal: 0, duration: 348ms
+[00:00:08   +5ms] $ docker pull cnbcool/git-stash-remote:latest
+[00:00:08  +86ms] $ docker pull cnbcool/userdata:latest
+[00:00:08 +130ms] latest: Pulling from cnbcool/code-server
+[00:00:08  +15ms] Digest: sha256:5ff25a47c32cd82e899f714ab9d5b8f900609f2b264b70a6021eff5fa62b222d
+[00:00:08   +0ms] Status: Image is up to date for cnbcool/code-server:latest
+[00:00:08   +7ms] docker.io/cnbcool/code-server:latest
+[00:00:08   +1ms] exit code: 0, signal: 0, duration: 877ms
+[00:00:08  +22ms] latest: Pulling from cnbcool/userdata
+[00:00:08  +13ms] Digest: sha256:397129236601741cc385b0c7d4691aea37e3abc724bc38fd046f3c84ed401624
+[00:00:08   +0ms] Status: Image is up to date for cnbcool/userdata:latest
+[00:00:08   +4ms] docker.io/cnbcool/userdata:latest
+[00:00:08   +1ms] exit code: 0, signal: 0, duration: 193ms
+[00:00:08  +14ms] $ docker run --rm -e TZ='Asia/Shanghai' $ORANGE_ENVS --network container:cnb-pug-1jtvipioo-001-network-bus --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-pug-1jtvipioo-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --storage-opt size=256G --name cnb-pug-1jtvipioo-001-image-job-s0nm5p -v $CNB_RUNNER_WORKSPACE_FOR_SRC:/workspace/ -w /workspace/ --cap-add SYS_PTRACE cnbcool/git-backup:latest
+[00:00:08 +308ms] 备份文件存储目录： /root/.git-backups
+[00:00:08   +0ms] 待恢复备份目标仓库目录： /workspace
+[00:00:08   +1ms] {
+[00:00:08   +0ms]   targetDir: '/workspace',
+[00:00:08   +0ms]   mode: 'auto',
+[00:00:08   +0ms]   dryRun: undefined,
+[00:00:08   +0ms]   force: 'true'
+[00:00:08   +0ms] }
+[00:00:08   +0ms] 📥 开始从云端下载备份文件...
+[00:00:08  +66ms] 📭 没有待恢复的备份 404
+[00:00:08  +63ms] exit code: 0, signal: 0, duration: 437ms
+[00:00:08   +8ms] $ docker pull cnbcool/git-backup:latest
+[00:00:08   +1ms] $ docker pull orangeci/git-diff-save:latest
+[00:00:08 +138ms] latest: Pulling from cnbcool/git-stash-remote
+[00:00:09  +30ms] Digest: sha256:3ccdfcf5436cae046e304d2de6c8a43f217feb4dc0e751b7c5d1a73d694fbc75
+[00:00:09   +0ms] Status: Image is up to date for cnbcool/git-stash-remote:latest
+[00:00:09  +10ms] docker.io/cnbcool/git-stash-remote:latest
+[00:00:09   +1ms] exit code: 0, signal: 0, duration: 919ms
+[00:00:09   +5ms] latest: Pulling from cnbcool/git-backup
+[00:00:09  +13ms] Digest: sha256:74a4c6dcb1aa09529a9781797bfceffa1122398322b7024009ab33a1b3186154
+[00:00:09   +0ms] Status: Image is up to date for cnbcool/git-backup:latest
+[00:00:09   +3ms] docker.io/cnbcool/git-backup:latest
+[00:00:09   +2ms] exit code: 0, signal: 0, duration: 202ms
+[00:00:09 +105ms] latest: Pulling from orangeci/git-diff-save
+[00:00:09  +24ms] Digest: sha256:a3e33eda37a4f99c4fe394ea13152c7aac0d8e1b9e4f93fb8beaf04dfe0a69e8
+[00:00:09   +0ms] Status: Image is up to date for orangeci/git-diff-save:latest
+[00:00:09   +3ms] docker.io/orangeci/git-diff-save:latest
+[00:00:09   +2ms] exit code: 0, signal: 0, duration: 335ms
+[00:00:09 +176ms] $ docker run --rm -e TZ='Asia/Shanghai' $ORANGE_ENVS --network container:cnb-pug-1jtvipioo-001-network-bus --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-pug-1jtvipioo-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --storage-opt size=256G --name cnb-pug-1jtvipioo-001-image-job-6e9pro -v $CNB_RUNNER_WORKSPACE_FOR_SRC:/workspace/ -w /workspace/ --cap-add SYS_PTRACE cnbcool/git-save-meta:latest
+[00:00:09 +131ms] [32m2026-07-20 18:57.59 $[0m GIT_NOTES_REF=refs/notes/remote-stashes git notes add -f -m '{"id":"cnb-pug-1jtvipioo-001","vscode":true,"username":"cnb.cczA35DKwEA","status":"running","fileCount":0,"stashCount":0,"fileList":[],"url":"https://cnb.cool/myt.vbb/xiaohongshu/-/workspace/vscode-web/cnb-pug-1jtvipioo-001/","ssh":false,"sshEnabled":true,"startTimestamp":1784545069855,"jetbrains":false}' HEAD
+[00:00:09   +3ms] [32m2026-07-20 18:57.59 $[0m note_sha=22f123c3ebbecf37a7481fd69e8d1e2ae77de1e2
+[00:00:09   +2ms] [32m2026-07-20 18:57.59 $[0m git push --no-verify -f origin 22f123c3ebbecf37a7481fd69e8d1e2ae77de1e2:refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/meta
+[00:00:09 +134ms] To https://cnb.cool/myt.vbb/xiaohongshu.git
+[00:00:09   +0ms]  + 2205d04...22f123c 22f123c3ebbecf37a7481fd69e8d1e2ae77de1e2 -> refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/meta (forced update)
+[00:00:09  +66ms] exit code: 0, signal: 0, duration: 336ms
+[00:00:09  +10ms] $ docker pull cnbcool/git-save-meta:latest
+[00:00:09   +1ms] $ docker login -u ${CNB_TOKEN_USER_NAME} --password-stdin ${CNB_DOCKER_REGISTRY}
+[00:00:09  +84ms] WARNING! Your password will be stored unencrypted in /root/.docker/config.json.
+[00:00:09   +0ms] Configure a credential helper to remove this warning. See
+[00:00:09   +0ms] https://docs.docker.com/engine/reference/commandline/login/#credential-stores
+[00:00:09   +0ms] 
+[00:00:09   +0ms] Login Succeeded
+[00:00:09  +14ms] exit code: 0, signal: 0, duration: 98ms
+[00:00:09   +5ms] $ docker login -u ${CNB_TOKEN_USER_NAME} --password-stdin ${CNB_DOCKER_MODEL_REGISTRY}
+[00:00:09  +40ms] latest: Pulling from cnbcool/git-save-meta
+[00:00:09  +25ms] Digest: sha256:294c6d80ba3b05fa5228839fe6f1320a3c61f3a798cbb39f416034ad7fe8c61f
+[00:00:09   +0ms] Status: Image is up to date for cnbcool/git-save-meta:latest
+[00:00:09   +2ms] docker.io/cnbcool/git-save-meta:latest
+[00:00:09   +1ms] exit code: 0, signal: 0, duration: 172ms
+[00:00:09   +5ms] WARNING! Your password will be stored unencrypted in /root/.docker/config.json.
+[00:00:09   +0ms] Configure a credential helper to remove this warning. See
+[00:00:09   +0ms] https://docs.docker.com/engine/reference/commandline/login/#credential-stores
+[00:00:09   +0ms] 
+[00:00:09   +0ms] Login Succeeded
+[00:00:09   +3ms] exit code: 0, signal: 0, duration: 76ms
+[00:00:09   +5ms] $ addgroup render || groupadd render
+[00:00:09  +81ms] Adding group `render' (GID 1000) ...
+[00:00:09  +15ms] Done.
+[00:00:09   +3ms] exit code: 0, signal: 0, duration: 99ms
+[00:00:09   +5ms] $ command -v helm > /dev/null && helm registry login -u ${CNB_TOKEN_USER_NAME} --password-stdin ${CNB_HELM_REGISTRY} || true
+[00:00:10  +65ms] exit code: 0, signal: 0, duration: 64ms
+[00:00:10 +150ms] $ set -eu
+                  stage0_gate() {
+                    gate_name="$1"
+                    shift
+                    if "$@"; then
+                      printf 'AIF_STAGE0_GATE {"gate":"%s","result":"Passed","status":"Confirmed"}\n' \
+                        "${gate_name}"
+                    else
+                      printf 'AIF_STAGE0_GATE {"gate":"%s","result":"Failed","status":"Confirmed"}\n' \
+                        "${gate_name}" >&2
+                      return 1
+                    fi
+                  }
+                  stage0_gate build_authorization test \
+                    "${AIF_BUILD_AUTHORIZATION:-}" = \
+                    "CONFIRMED-AIF-PHONE14-REDROID-R45"
+                  case "${AIF_BUILD_SCOPE:-}" in
+                    component|smoke)
+                      printf 'AIF_STAGE0_GATE {"gate":"build_scope","result":"Passed","status":"Confirmed"}\n'
+                      ;;
+                    *)
+                      printf 'AIF_STAGE0_GATE {"gate":"build_scope","result":"Failed","status":"Confirmed"}\n' >&2
+                      echo "AIF_BUILD_SCOPE must be component or smoke" >&2
+                      exit 1
+                      ;;
+                  esac
+                  stage0_gate expected_pipeline_commit_present test -n \
+                    "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+                  stage0_gate pipeline_commit_match test "${CNB_COMMIT}" = \
+                    "${AIF_EXPECTED_PIPELINE_COMMIT}"
+                  stage0_gate builder_architecture test "$(uname -m)" = "x86_64"
+                  stage0_gate root_identity test "$(id -u)" -eq 0
+                  stage0_gate execution_surface test \
+                    "${AIF_EXECUTION_SURFACE:-}" = "CNB_WORKSPACE"
+                  stage0_gate workspace_config_sha_present test -n \
+                    "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256:-}"
+                  workspace_config="$(mktemp)"
+                  python3 image_factory/build/aif_phone14_redroid/render_workspace_config.py \
+                    --source .cnb/aif_redroid_build.yml \
+                    --output "${workspace_config}" > "${workspace_config}.sha256"
+                  stage0_gate workspace_config_reported_sha test \
+                    "$(cat "${workspace_config}.sha256")" = \
+                    "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256}"
+                  stage0_gate workspace_config_bytes_sha test \
+                    "$(sha256sum "${workspace_config}" | cut -d ' ' -f 1)" = \
+                    "${AIF_EXPECTED_WORKSPACE_CONFIG_SHA256}"
+                  rm -f "${workspace_config}" "${workspace_config}.sha256"
+                  observed_cpus="$(nproc)"
+                  observed_mem_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
+                  observed_volume_free_kib="$(df -Pk /aif | awk 'NR == 2 {print $4}')"
+                  required_cpus=24
+                  required_mem_kib=$((60 * 1024 * 1024))
+                  required_volume_free_150g_kib=$((150 * 1024 * 1024))
+                  required_volume_free_400g_kib=$((400 * 1024 * 1024))
+                  printf 'AIF_STAGE0_OBSERVATION {"cpus":%s,"mem_kib":%s,"volume_free_kib":%s,"required_cpus":%s,"required_mem_kib":%s,"required_volume_free_150g_kib":%s,"required_volume_free_400g_kib":%s}\n' \
+                    "${observed_cpus}" "${observed_mem_kib}" \
+                    "${observed_volume_free_kib}" "${required_cpus}" \
+                    "${required_mem_kib}" "${required_volume_free_150g_kib}" \
+                    "${required_volume_free_400g_kib}"
+                  stage0_gate minimum_cpu test "${observed_cpus}" -ge \
+                    "${required_cpus}"
+                  stage0_gate minimum_memory test "${observed_mem_kib}" -ge \
+                    "${required_mem_kib}"
+                  stage0_gate minimum_volume_free_150g test \
+                    "${observed_volume_free_kib}" -ge \
+                    "${required_volume_free_150g_kib}"
+                  stage0_gate docker_import_platform sh -c \
+                    'docker import --help | grep -q -- "--platform"'
+                  initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"
+                  fresh_empty_report=""
+                  case "${initialization_mode}" in
+                    predecessor_upgrade)
+                      printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Passed","status":"Confirmed"}\n'
+                      stage0_gate predecessor_volume_group test \
+                        "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                        "aif-phone14-redroid-r45"
+                      stage0_gate predecessor_empty_authorization_absent test -z \
+                        "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}"
+                      provenance="image_factory/build/aif_phone14_redroid/provenance"
+                      out_predecessor_receipt="${provenance}/cnb-1go-1jtsv8n9q-terminal-receipt.json"
+                      out_predecessor_status="${provenance}/cnb-1go-1jtsv8n9q-build-status.json"
+                      out_predecessor_workspaces="${provenance}/cnb-running-workspaces-20260720T124511+0800.json"
+                      test "$(sha256sum "${out_predecessor_receipt}" | awk '{print $1}')" = \
+                        "a9c7eaf35af3b2b710455a9edcc817032329c1246f2a0f080c224906ad98db51"
+                      test "$(sha256sum "${out_predecessor_status}" | awk '{print $1}')" = \
+                        "b2107b90c0a878b6212c84eed21b396d734ea0e5af8e0d5ffe8fdd201517df69"
+                      test "$(sha256sum "${out_predecessor_workspaces}" | awk '{print $1}')" = \
+                        "c8e3d26d9f9a3fd18d56b343a9c7f9acfd4120d02b4f6d3a212c00d775a908b4"
+                      test "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_status}")" = \
+                        "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
+                      test "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_workspaces}")" = \
+                        "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
+                      test "$(jq -r .schema_version "${out_predecessor_receipt}")" = \
+                        "aif.cnb-successful-workspace-receipt/v1"
+                      test "$(jq -r .build_id "${out_predecessor_receipt}")" = \
+                        "cnb-1go-1jtsv8n9q"
+                      test "$(jq -r .pipeline_commit "${out_predecessor_receipt}")" = \
+                        "b80c7db19635774b99fec38efe3e6a769759429d"
+                      test "$(jq -r .previous_build.terminal_status "${out_predecessor_receipt}")" = \
+                        "success"
+                      test "$(jq -r .previous_build.artifact_push_status "${out_predecessor_receipt}")" = \
+                        "success"
+                      test "$(jq -r .workspace_active "${out_predecessor_receipt}")" = "false"
+                      test "$(jq -r .out_seal_upgrade_precondition.result "${out_predecessor_receipt}")" = \
+                        "Passed"
+                      test "$(jq -r .sources.build_status.raw_response_sha256 "${out_predecessor_receipt}")" = \
+                        "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
+                      test "$(jq -r .sources.running_workspaces.raw_response_sha256 "${out_predecessor_receipt}")" = \
+                        "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
+                      test "$(jq -r .status "${out_predecessor_status}")" = "success"
+                      test "$(jq -r '.pipelinesStatus["cnb-1go-1jtsv8n9q-001"].stages[5].status' "${out_predecessor_status}")" = \
+                        "success"
+                      test "$(jq -r .total "${out_predecessor_workspaces}")" = "0"
+                      test "$(jq -r '.list | length' "${out_predecessor_workspaces}")" = "0"
+                      predecessor_out="/aif/out/android-14.0.0_r45-redroid-r47-dev-b386"
+                      predecessor_seal="$(jq -r .source_seal_sha256 "${out_predecessor_receipt}")"
+                      test "${predecessor_seal}" = \
+                        "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a"
+                      test -d "${predecessor_out}"
+                      test ! -L "${predecessor_out}"
+                      test -f "${predecessor_out}/.aif_source_seal"
+                      test ! -L "${predecessor_out}/.aif_source_seal"
+                      test "$(cat "${predecessor_out}/.aif_source_seal")" = \
+                        "${predecessor_seal}"
+                      test -L /aif/aosp/android-14.0.0_r45-redroid/out
+                      test "$(readlink /aif/aosp/android-14.0.0_r45-redroid/out)" = \
+                        "${predecessor_out}"
+                      test "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}" = \
+                        "cnb-1go-1jtsv8n9q"
+                      test "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}" = \
+                        "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
+                      ;;
+                    empty_volume_fresh)
+                      printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Passed","status":"Confirmed"}\n'
+                      stage0_gate fresh_scope test "${AIF_BUILD_SCOPE}" = "smoke"
+                      stage0_gate minimum_volume_free_400g test \
+                        "${observed_volume_free_kib}" -ge \
+                        "${required_volume_free_400g_kib}"
+                      stage0_gate fresh_volume_group test \
+                        "${AIF_BUILD_VOLUME_GROUP:-}" = \
+                        "aif-phone14-redroid-r48-fresh-v2"
+                      stage0_gate fresh_volume_authorization test \
+                        "${AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION:-}" = \
+                        "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2"
+                      stage0_gate predecessor_build_id_absent test -z \
+                        "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}"
+                      stage0_gate predecessor_status_evidence_absent test -z \
+                        "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}"
+                      if fresh_empty_report="$(python3 \
+                        image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py \
+                        --root /aif 2>&1)"; then
+                        printf '%s\n' "${fresh_empty_report}"
+                      else
+                        printf 'AIF_STAGE0_GATE {"gate":"fresh_empty_volume","result":"Failed","status":"Confirmed"}\n' >&2
+                        printf '%s\n' "${fresh_empty_report}" >&2
+                        exit 1
+                      fi
+                      stage0_gate fresh_empty_volume test \
+                        "$(printf '%s\n' "${fresh_empty_report}" | jq -r .result)" = \
+                        "Passed"
+                      ;;
+                    *)
+                      printf 'AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Failed","status":"Confirmed"}\n' >&2
+                      echo "AIF_OUT_INITIALIZATION_MODE must be predecessor_upgrade or empty_volume_fresh" >&2
+                      exit 1
+                      ;;
+                  esac
+                  contract="image_factory/build/aif_phone14_redroid/build_contract.json"
+                  python3 -m json.tool "${contract}" >/dev/null
+                  python3 -m unittest -v image_factory.build.aif_phone14_redroid.test_redroid_lane
+                  python3 -m unittest -v \
+                    image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out
+                  python3 -m unittest -v \
+                    image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr
+                  python3 -m unittest -v \
+                    image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume
+                  python3 -m unittest -v image_factory.build.aif_phone14_redroid.g7_g12_test
+                  python3 -m unittest discover -v \
+                    -s image_factory/build/aif_phone14 -p 'test_*.py'
+                  python3 -m unittest discover -v \
+                    -s image_factory/profiles -p 'test_*.py'
+                  python3 -m unittest discover -v \
+                    -s image_factory/runtime -p 'test_*.py'
+                  python3 \
+                    image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/camera/test_camera_provider.py
+                  python3 \
+                    image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/gnss/tests/test_contract.py
+                  python3 \
+                    image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/power_thermal/tests/test_contract.py
+                  python3 \
+                    image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/providers/power/tests/test_contract.py
+                  python3 \
+                    image_factory/build/aif_phone14_redroid/device_tree/device/aif/aif_phone14_redroid/probes/r48_capability/test_probe_contract.py
+                  lock="/aif/locks/aif-phone14-redroid-r45"
+                  if [ "${initialization_mode}" = empty_volume_fresh ]; then
+                    fresh_claim_report="$(python3 \
+                      image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py \
+                      --root /aif \
+                      --claim-build-id "${CNB_BUILD_ID}" \
+                      --claim-commit "${CNB_COMMIT}")"
+                    test "$(cat "${lock}/build_id")" = "${CNB_BUILD_ID}"
+                    test "$(cat "${lock}/commit")" = "${CNB_COMMIT}"
+                  else
+                    mkdir -p "$(dirname "${lock}")"
+                    if mkdir "${lock}" 2>/dev/null; then
+                      printf '%s\n' "${CNB_BUILD_ID}" > "${lock}/build_id"
+                      printf '%s\n' "${CNB_COMMIT}" > "${lock}/commit"
+                    else
+                      lock_build_id="$(cat "${lock}/build_id")"
+                      lock_commit="$(cat "${lock}/commit")"
+                      if [ "${lock_build_id}" != "${CNB_BUILD_ID}" ] || \
+                         [ "${lock_commit}" != "${CNB_COMMIT}" ]; then
+                        printf 'AIF_REDROID_BUILD_LOCKED owner_build=%s owner_commit=%s\n' \
+                          "${lock_build_id}" "${lock_commit}" >&2
+                        exit 1
+                      fi
+                    fi
+                  fi
+                  evidence="/aif/evidence/${CNB_BUILD_ID}"
+                  mkdir -p "${evidence}"
+                  printf '%s\n' "${initialization_mode}" > \
+                    "${evidence}/out_initialization_mode.txt"
+                  if [ "${initialization_mode}" = empty_volume_fresh ]; then
+                    printf '%s\n' "${fresh_claim_report}" > \
+                      "${evidence}/fresh_volume_claim.json"
+                    test "$(jq -r .result "${evidence}/fresh_volume_claim.json")" = \
+                      "Passed"
+                  fi
+                  python3 image_factory/build/aif_phone14_redroid/g7_g12_gate.py \
+                    --mode contract \
+                    --contract "${contract}" \
+                    --output "${evidence}/G7_G12_CONTRACT_GATE.json"
+                  test "$(python3 -c 'import json; print(json.load(open("image_factory/build/aif_phone14_redroid/build_contract.json"))["source"]["revision"])')" = "android-14.0.0_r45"
+                  printf '%s\n' "${AIF_BUILD_SCOPE}" > "${evidence}/build_scope.txt"
+                  find \
+                    image_factory/build/aif_phone14 \
+                    image_factory/profiles \
+                    image_factory/capability \
+                    image_factory/runtime \
+                    image_factory/userdata/install_redroid_modem_inputs.sh \
+                    image_factory/real_device_dataset/redmi13r5g/device.json \
+                    image_factory/real_device_dataset/zflip4/device.json \
+                    -type f ! -path '*/__pycache__/*' -print0 | \
+                    sort -z | xargs -0 sha256sum > \
+                    "${evidence}/factory_inputs.sha256"
+                  find image_factory/build/aif_phone14_redroid \
+                    -type f ! -path '*/__pycache__/*' -print0 | \
+                    sort -z | xargs -0 sha256sum >> \
+                    "${evidence}/factory_inputs.sha256"
+[00:00:10  +67ms] AIF_STAGE0_GATE {"gate":"build_authorization","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"build_scope","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"expected_pipeline_commit_present","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"pipeline_commit_match","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"builder_architecture","result":"Passed","status":"Confirmed"}
+[00:00:10   +1ms] AIF_STAGE0_GATE {"gate":"root_identity","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"execution_surface","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"workspace_config_sha_present","result":"Passed","status":"Confirmed"}
+[00:00:10  +25ms] AIF_STAGE0_GATE {"gate":"workspace_config_reported_sha","result":"Passed","status":"Confirmed"}
+[00:00:10   +1ms] AIF_STAGE0_GATE {"gate":"workspace_config_bytes_sha","result":"Passed","status":"Confirmed"}
+[00:00:10  +11ms] AIF_STAGE0_OBSERVATION {"cpus":32,"mem_kib":67108864,"volume_free_kib":295333852,"required_cpus":24,"required_mem_kib":62914560,"required_volume_free_150g_kib":157286400,"required_volume_free_400g_kib":419430400}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"minimum_cpu","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"minimum_memory","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"minimum_volume_free_150g","result":"Passed","status":"Confirmed"}
+[00:00:10  +23ms] AIF_STAGE0_GATE {"gate":"docker_import_platform","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"initialization_mode","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"predecessor_volume_group","result":"Passed","status":"Confirmed"}
+[00:00:10   +0ms] AIF_STAGE0_GATE {"gate":"predecessor_empty_authorization_absent","result":"Passed","status":"Confirmed"}
+[00:00:10 +188ms] exit code: 1, signal: -1, duration: 316ms
+[00:00:10  +10ms] $ docker pull orangeci/check-is-remote-connections:latest
+[00:00:10   +0ms] $ docker pull cnbcool/git-save-meta:latest
+[00:00:10 +163ms] latest: Pulling from orangeci/check-is-remote-connections
+[00:00:10  +11ms] latest: Pulling from cnbcool/git-save-meta
+[00:00:10  +17ms] Digest: sha256:9ee7b95a7342afd5eeec58c4a78d9a2f3ba253c22f57df0786a667ecfd7217c8
+[00:00:10   +0ms] Status: Image is up to date for orangeci/check-is-remote-connections:latest
+[00:00:10   +2ms] docker.io/orangeci/check-is-remote-connections:latest
+[00:00:10   +1ms] exit code: 0, signal: 0, duration: 194ms
+[00:00:10   +6ms] Digest: sha256:294c6d80ba3b05fa5228839fe6f1320a3c61f3a798cbb39f416034ad7fe8c61f
+[00:00:10   +0ms] Status: Image is up to date for cnbcool/git-save-meta:latest
+[00:00:10   +5ms] docker.io/cnbcool/git-save-meta:latest
+[00:00:10   +1ms] exit code: 0, signal: 0, duration: 206ms
+[00:00:10  +16ms] $ docker run --rm -e TZ='Asia/Shanghai' $ORANGE_ENVS --network container:cnb-pug-1jtvipioo-001-network-bus --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-pug-1jtvipioo-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --storage-opt size=256G --name cnb-pug-1jtvipioo-001-image-job-vcvr5u -v $CNB_RUNNER_WORKSPACE_FOR_SRC:/workspace/ -w /workspace/ --cap-add SYS_PTRACE cnbcool/git-save-meta:latest
+[00:00:10 +144ms] [32m2026-07-20 18:58.00 $[0m GIT_NOTES_REF=refs/notes/remote-stashes git notes add -f -m '{"id":"cnb-pug-1jtvipioo-001","vscode":true,"username":"cnb.cczA35DKwEA","status":"running","fileCount":0,"stashCount":0,"fileList":[],"url":"https://cnb.cool/myt.vbb/xiaohongshu/-/workspace/vscode-web/cnb-pug-1jtvipioo-001/","ssh":false,"sshEnabled":true,"startTimestamp":1784545069855,"jetbrains":false}' HEAD
+[00:00:10   +1ms] Overwriting existing notes for object a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf
+[00:00:10   +2ms] [32m2026-07-20 18:58.00 $[0m note_sha=22f123c3ebbecf37a7481fd69e8d1e2ae77de1e2
+[00:00:10   +1ms] [32m2026-07-20 18:58.00 $[0m git push --no-verify -f origin 22f123c3ebbecf37a7481fd69e8d1e2ae77de1e2:refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/meta
+[00:00:10  +90ms] Everything up-to-date
+[00:00:11  +53ms] exit code: 0, signal: 0, duration: 291ms
+[00:00:11  +10ms] $ docker pull cnbcool/git-save-meta:latest
+[00:00:11 +163ms] latest: Pulling from cnbcool/git-save-meta
+[00:00:11   +8ms] Digest: sha256:294c6d80ba3b05fa5228839fe6f1320a3c61f3a798cbb39f416034ad7fe8c61f
+[00:00:11   +0ms] Status: Image is up to date for cnbcool/git-save-meta:latest
+[00:00:11   +3ms] docker.io/cnbcool/git-save-meta:latest
+[00:00:11   +1ms] exit code: 0, signal: 0, duration: 175ms
+[00:02:34  +2.4m] $ docker run --rm -e TZ='Asia/Shanghai' $ORANGE_ENVS --network container:cnb-pug-1jtvipioo-001-network-bus --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-pug-1jtvipioo-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --storage-opt size=256G --name cnb-pug-1jtvipioo-001-image-job-1a9af8 -v $CNB_RUNNER_WORKSPACE_FOR_SRC:/workspace/ -w /workspace/ --cap-add SYS_PTRACE cnbcool/git-save-meta:latest
+[00:02:34 +152ms] [32m2026-07-20 19:00.24 $[0m GIT_NOTES_REF=refs/notes/remote-stashes git notes add -f -m '{"id":"cnb-pug-1jtvipioo-001","vscode":true,"username":"cnb.cczA35DKwEA","status":"closed","fileCount":0,"stashCount":0,"fileList":[],"url":"https://cnb.cool/myt.vbb/xiaohongshu/-/workspace/vscode-web/cnb-pug-1jtvipioo-001/","ssh":false,"sshEnabled":true,"startTimestamp":1784545069855,"jetbrains":false}' HEAD
+[00:02:34   +1ms] Overwriting existing notes for object a7ad71c49f80f2ee5cbe74ca445b5ab854a009cf
+[00:02:34   +2ms] [32m2026-07-20 19:00.24 $[0m note_sha=54e090f04f22ca51919061218c88acfd34555f0c
+[00:02:34   +2ms] [32m2026-07-20 19:00.24 $[0m git push --no-verify -f origin 54e090f04f22ca51919061218c88acfd34555f0c:refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/meta
+[00:02:34 +128ms] To https://cnb.cool/myt.vbb/xiaohongshu.git
+[00:02:34   +0ms]  + 22f123c...54e090f 54e090f04f22ca51919061218c88acfd34555f0c -> refs/stashes/2033097567459880960/codex/aif-phone14-r48-capability/meta (forced update)
+[00:02:35  +56ms] exit code: 0, signal: 0, duration: 340ms
+[00:02:35  +21ms] $ docker pull cnbcool/git-save-meta:latest
+[00:02:35  +86ms] $ docker run --rm -e TZ='Asia/Shanghai' $ORANGE_ENVS --network container:cnb-pug-1jtvipioo-001-network-bus --ulimit nofile=65535:65535 --sysctl net.ipv4.ping_group_range="0 2147483647"  --cap-drop CAP_NET_RAW --cgroup-parent=/cnb-pug-1jtvipioo-001/ --cpus 32 --cpu-shares 34 -m 64g --memory-swap 64g --storage-opt size=256G --name cnb-pug-1jtvipioo-001-image-job-tbfmhv -v $CNB_RUNNER_WORKSPACE_FOR_SRC:/workspace/ -w /workspace/ --cap-add SYS_PTRACE cnbcool/git-backup:latest
+[00:02:35  +55ms] latest: Pulling from cnbcool/git-save-meta
+[00:02:35  +13ms] Digest: sha256:294c6d80ba3b05fa5228839fe6f1320a3c61f3a798cbb39f416034ad7fe8c61f
+[00:02:35   +0ms] Status: Image is up to date for cnbcool/git-save-meta:latest
+[00:02:35   +6ms] docker.io/cnbcool/git-save-meta:latest
+[00:02:35   +1ms] exit code: 0, signal: 0, duration: 161ms
+[00:02:35 +119ms] 是否上传 true
+[00:02:35   +0ms] 🚀 执行完整备份（bundle）...
+[00:02:35  +11ms] 🔍 分析仓库状态:
+[00:02:35   +0ms]   未push提交: 0 个
+[00:02:35   +0ms]   修改文件: 0 个
+[00:02:35   +0ms]   总修改行数: 0 行
+[00:02:35   +0ms]   stash数量: 0 个
+[00:02:35   +0ms]   未跟踪文件: 0 个
+[00:02:35   +0ms]   远程最新提交: a7ad71c4
+[00:02:35   +0ms] ℹ️  没有需要备份的内容，跳过备份
+[00:02:35  +58ms] exit code: 0, signal: 0, duration: 263ms
+[00:02:35  +11ms] $ docker pull cnbcool/git-backup:latest
+[00:02:35 +173ms] $ docker pull cnbcool/userdata:latest
+[00:02:35  +91ms] exit code: 0, signal: 0, duration: 91ms
+[00:02:35  +52ms] $ docker kill cnb-pug-1jtvipioo-001-dind
+[00:02:35  +80ms] cnb-pug-1jtvipioo-001-dind
+[00:02:35   +1ms] exit code: 0, signal: 0, duration: 81ms
+[00:02:35   +5ms] $ docker kill cnb-pug-1jtvipioo-001-dind-proxy
+[00:02:35  +69ms] cnb-pug-1jtvipioo-001-dind-proxy
+[00:02:35   +1ms] exit code: 0, signal: 0, duration: 69ms
+[00:02:35  +24ms] $ docker kill cnb-pug-1jtvipioo-001-vscode
+[00:02:35  +87ms] cnb-pug-1jtvipioo-001-vscode
+[00:02:35   +1ms] exit code: 0, signal: 0, duration: 88ms
+[00:02:36  +11ms] $ docker run --rm --network host --pid=host --cap-add NET_ADMIN --cap-add SYS_ADMIN -v /var/run/docker.sock:/var/run/docker.sock --name cnb-pug-1jtvipioo-001-orange-tc-clean orangeci/orange-tc:latest -c cnb-pug-1jtvipioo-001-network-bus -m clean -d default:56Mbps -d 10.200.254.0/24:3Gbps -d 169.254.0.0/16:8Gbps -u default:56Mbps -u 10.200.254.0/24:1Gbps -u 169.254.0.0/16:8Gbps -a nsenter -b
+[00:02:36 +177ms] container: cnb-pug-1jtvipioo-001-network-bus
+[00:02:36   +0ms] mode: clean
+[00:02:36   +0ms] action: nsenter
+[00:02:36   +0ms] batch: true
+[00:02:36  +71ms] clean done
+[00:02:36  +58ms] exit code: 0, signal: 0, duration: 306ms
+[00:02:36   +6ms] $ docker kill cnb-pug-1jtvipioo-001-network-bus
+[00:02:36  +13ms] latest: Pulling from cnbcool/git-backup
+[00:02:36  +11ms] Digest: sha256:74a4c6dcb1aa09529a9781797bfceffa1122398322b7024009ab33a1b3186154
+[00:02:36   +0ms] Status: Image is up to date for cnbcool/git-backup:latest
+[00:02:36   +3ms] docker.io/cnbcool/git-backup:latest
+[00:02:36   +1ms] exit code: 0, signal: 0, duration: 935ms
+[00:02:36 +164ms] cnb-pug-1jtvipioo-001-network-bus
+[00:02:36   +2ms] exit code: 0, signal: 0, duration: 193ms
+[00:02:36 +146ms] $ docker pull cnbcool/clear-containers
+[00:02:36  +11ms] Using default tag: latest
+[00:02:36 +149ms] latest: Pulling from cnbcool/clear-containers
+[00:02:36  +22ms] Digest: sha256:812510bd6314d37a8a8e3281caf12fbc0c6bd064fb2fe9218d5eced545cf22a1
+[00:02:36   +0ms] Status: Image is up to date for cnbcool/clear-containers:latest
+[00:02:36   +3ms] docker.io/cnbcool/clear-containers:latest
+[00:02:36   +1ms] exit code: 0, signal: 0, duration: 186ms
