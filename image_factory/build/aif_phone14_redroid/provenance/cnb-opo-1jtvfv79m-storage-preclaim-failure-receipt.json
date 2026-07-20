@@ -1,0 +1,113 @@
+{
+  "schema_version": "aif.cnb-workspace-storage-preclaim-failure-receipt/v1",
+  "build_id": "cnb-opo-1jtvfv79m",
+  "pipeline_id": "cnb-opo-1jtvfv79m-001",
+  "pipeline_commit": "5301e31d8ef8058c602957ac8eec00c5f37065d2",
+  "branch": "codex/aif-phone14-r48-capability",
+  "event": "api_trigger_aif_redroid_phone14_workspace",
+  "title": "AIF Phone14 R48 fresh-v2 workspace 5301e31d8ef8 once",
+  "runner": "10.235.16.13",
+  "result": "Failed",
+  "status": "Confirmed",
+  "trigger": {
+    "request_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-opo-1jtvfv79m/request.canonical.json",
+    "request_raw_sha256": "bf35a204322d432574521b130f29e8468f9f47294e94bb00d6e75bde77089d7f",
+    "request_canonical_without_trailing_lf_sha256": "45211a6f8479a745d685f7b07e415e46d027c7934518b8a6fd0f16bf99906beb",
+    "workspace_config_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-opo-1jtvfv79m/workspace-config.yml",
+    "workspace_config_sha256": "30e1894462743a7603d93a904cfa454c4b31c00201d4861b7d16ccfe46e92afc",
+    "start_response_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-opo-1jtvfv79m/start-response.json",
+    "start_response_sha256": "a62cb3019ac0738a99c39b56eacd585f878fff5e27d648e3133f2cec27ae554b",
+    "accepted": true
+  },
+  "failure_boundary": {
+    "prepare_status": "success",
+    "prepare_duration_ms": 11141,
+    "stage0_status": "error",
+    "stage0_duration_ms": 267,
+    "failed_gate": "minimum_volume_free_400g",
+    "gates_before_failure": {
+      "build_authorization": "Passed",
+      "build_scope": "Passed",
+      "pipeline_commit_match": "Passed",
+      "builder_architecture": "Passed",
+      "root_identity": "Passed",
+      "execution_surface": "Passed",
+      "workspace_config_sha": "Passed",
+      "minimum_cpu": "Passed",
+      "minimum_memory": "Passed",
+      "minimum_volume_free_150g": "Passed",
+      "docker_import_platform": "Passed",
+      "initialization_mode": "Passed",
+      "fresh_scope": "Passed"
+    },
+    "observation": {
+      "cpus": 32,
+      "mem_kib": 67108864,
+      "volume_free_kib": 184973696,
+      "volume_free_gib": 176.404663,
+      "required_volume_free_kib": 419430400,
+      "shortfall_kib": 234456704,
+      "shortfall_gib": 223.595337
+    },
+    "runner_local_tests_started": false,
+    "empty_volume_validator_started": false,
+    "volume_claim_started": false,
+    "source_sync_status": "skipped",
+    "source_patch_status": "skipped",
+    "image_build_status": "skipped",
+    "artifact_push_status": "skipped"
+  },
+  "lineage": {
+    "volume_group": "aif-phone14-redroid-r48-fresh-v2",
+    "volume_mounted": true,
+    "volume_empty_state": "Unknown",
+    "volume_claimed": false,
+    "artifact_created": false,
+    "local_pretrigger_tests": {
+      "result": "Passed",
+      "status": "Confirmed",
+      "count": 247,
+      "path": "image_factory/build/aif_phone14_redroid/provenance/cnb-opo-1jtvfv79m/local-tests.log",
+      "sha256": "bdde6d45a39a5a059e31bddbaa201711f2fa87ef9053b4771841604363179860"
+    }
+  },
+  "evidence_archive": {
+    "directory": "image_factory/build/aif_phone14_redroid/provenance/cnb-opo-1jtvfv79m",
+    "manifest_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-opo-1jtvfv79m/evidence-manifest.sha256",
+    "manifest_sha256": "bee68acaa8a1432de8942f87a137ed1974c4508bb1214488ed757a1e049e9a4b",
+    "build_metadata_sha256": "c8ab4f96136a7e850119d2bd8e958a1f5c5f83131991c7bb3a4cc0a3657a04f1",
+    "build_status_sha256": "088bb674a3cda249476cfb86359f4da6578da918df42c80d6c037baceb5678f3",
+    "prepare_stage_sha256": "cb3c8925745870c8fb312f0c4d2fc2a7c2e0317be69f41b73b54d06937d29ed4",
+    "stage0_sha256": "422da8fc4193f767c1ab4c5261b7901bf7e9b3b49c7f835222bb7ffd267c657f",
+    "runner_log_sha256": "cb7f3c49d15fa4285c2e5251dc3099caca3e0af16600686a19b153b6db6b5466",
+    "running_workspaces_sha256": "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
+  },
+  "predecessor_route": {
+    "candidate_build_id": "cnb-1go-1jtsv8n9q",
+    "candidate_runner": "10.235.16.13",
+    "terminal_status": "success",
+    "build_stage_status": "success",
+    "artifact_push_status": "success",
+    "source_seal_sha256": "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a",
+    "receipt_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-1go-1jtsv8n9q-terminal-receipt.json",
+    "status_path": "image_factory/build/aif_phone14_redroid/provenance/cnb-1go-1jtsv8n9q-build-status.json",
+    "status_raw_response_sha256": "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca",
+    "same_runner_as_failed_fresh_workspace": true,
+    "volume_presence_for_next_run": "Unknown"
+  },
+  "decision": {
+    "lower_400_gib_gate_allowed": false,
+    "repeat_fresh_seed_allowed": false,
+    "preferred_next_mode": "predecessor_upgrade",
+    "preferred_next_mode_requires_exact_stage0_evidence": true,
+    "retry_without_new_review_allowed": false
+  },
+  "workspace_terminal": {
+    "build_status": "error",
+    "running_workspace_count_after_terminal": 0,
+    "stop_request_result": "RejectedBecauseAlreadyEnded",
+    "stop_request_changed_state": false
+  },
+  "observed_at": "2026-07-20T18:24:28+08:00",
+  "assertion_boundary": "This receipt proves that the reviewed Workspace request reached Stage 0 and failed only because the fresh Runner-local volume had 176.404663 GiB free, below the unchanged 400 GiB cold-seed gate. It does not prove that fresh-v2 is empty, that the R47 predecessor volume is still present, that compilation ran, that an artifact exists, or that any runtime capability passed."
+}

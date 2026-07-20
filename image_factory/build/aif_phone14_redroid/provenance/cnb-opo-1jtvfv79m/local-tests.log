@@ -1,0 +1,300 @@
+test_exact_managed_patch_can_be_restored (image_factory.build.aif_phone14_redroid.test_redroid_lane.CachedSourceTests) ... ok
+test_previous_misc_identity_patch_is_migrated_to_combined_contract (image_factory.build.aif_phone14_redroid.test_redroid_lane.CachedSourceTests) ... ok
+test_previous_network_patch_is_migrated_without_accepting_unknown_changes (image_factory.build.aif_phone14_redroid.test_redroid_lane.CachedSourceTests) ... ok
+test_ref_radio_modem_and_blueprint_managed_patches_can_be_restored (image_factory.build.aif_phone14_redroid.test_redroid_lane.CachedSourceTests) ... ok
+test_unknown_cached_change_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.CachedSourceTests) ... ok
+test_checkout_root_symlink_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.ClangCheckoutRecoveryTests) ... ok
+test_dangling_index_lock_is_not_healthy (image_factory.build.aif_phone14_redroid.test_redroid_lane.ClangCheckoutRecoveryTests) ... ok
+test_exact_interrupted_checkout_is_reset_and_sealed (image_factory.build.aif_phone14_redroid.test_redroid_lane.ClangCheckoutRecoveryTests) ... HEAD is now at 913d6e9 fixture
+ok
+test_missing_and_healthy_checkouts_are_non_destructive (image_factory.build.aif_phone14_redroid.test_redroid_lane.ClangCheckoutRecoveryTests) ... ok
+test_unapproved_head_is_never_reset (image_factory.build.aif_phone14_redroid.test_redroid_lane.ClangCheckoutRecoveryTests) ... ok
+test_unknown_dirty_state_is_never_reset (image_factory.build.aif_phone14_redroid.test_redroid_lane.ClangCheckoutRecoveryTests) ... ok
+test_cached_misc_recovery_composes_timezone_and_identity_patches (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_cached_source_recovery_covers_every_g11_upstream_patch (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_camera_provider_has_an_enforcing_selinux_domain_mapping (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_cnb_heredoc_terminators_survive_yaml_indentation (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_cnb_pipeline_keeps_build_and_runtime_assertions_separate (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_contract_is_validation_only_and_fully_pinned (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_g11_carrier_contract_is_image_native_and_fail_closed (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_g11_carrier_dns_accepts_only_unicast_ipv4 (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_g14_product_and_enforcing_policy_are_integrated (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_local_launcher_uses_digest_fresh_userdata_and_two_planes (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_modem_transport_binds_loopback_only (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_product_contains_no_baked_identifiers_or_business_app (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_re_droid_artifact_binding_requires_live_registry_readback (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_restricted_re_droid_instance_input_is_reproducible (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_rild_port_argument_is_one_make_property_token (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_sensor_and_camera_providers_are_dynamic_and_feature_bounded (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_upstream_modem_sign_compare_is_not_promoted_to_error (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_userdata_installer_is_fail_closed_and_preserves_readonly_radio_metadata (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_workspace_config_digest_is_of_exact_output_bytes (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_workspace_config_is_a_deterministic_strict_derivative (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_workspace_config_refuses_source_anchor_drift (image_factory.build.aif_phone14_redroid.test_redroid_lane.ContractTests) ... ok
+test_lfs_pointer_is_never_accepted_as_an_apk (image_factory.build.aif_phone14_redroid.test_redroid_lane.LfsPrebuiltTests) ... ok
+test_materialize_repairs_only_the_pinned_lfs_artifact (image_factory.build.aif_phone14_redroid.test_redroid_lane.LfsPrebuiltTests) ... AIF_LFS_MATERIALIZE_START artifact=webview.apk pointer=True declared_size=123456789
+AIF_LFS_APK_CRC_START artifact=webview.apk
+AIF_LFS_APK_CRC_DONE valid=True size=1048832 sha256=d8cf0a1cbc05bb0ad3e0801f9b5a1461dbe58981a03e7e8c9527eb0c6ca47aaf
+ok
+test_valid_apk_requires_manifest_and_clean_zip_crc (image_factory.build.aif_phone14_redroid.test_redroid_lane.LfsPrebuiltTests) ... ok
+test_zip_without_android_manifest_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.LfsPrebuiltTests) ... ok
+test_missing_platform_or_wrong_architecture_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OciDescriptorTests) ... ok
+test_multi_platform_or_wrong_digest_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OciDescriptorTests) ... ok
+test_single_arm64_descriptor_passes (image_factory.build.aif_phone14_redroid.test_redroid_lane.OciDescriptorTests) ... ok
+test_example_or_second_power_owner_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OutputAuditTests) ... ok
+test_legacy_environment_owner_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OutputAuditTests) ... ok
+test_missing_gralloc_ycbcr_symbol_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OutputAuditTests) ... ok
+test_output_audit_separates_build_from_runtime (image_factory.build.aif_phone14_redroid.test_redroid_lane.OutputAuditTests) ... ok
+test_property_identity_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OutputAuditTests) ... ok
+test_unknown_second_environment_vintf_owner_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OutputAuditTests) ... ok
+test_upstream_literal_imei_or_missing_reader_path_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.OutputAuditTests) ... ok
+test_composition_rejects_untrusted_init_symlink_target (image_factory.build.aif_phone14_redroid.test_redroid_lane.RootfsPackagingTests) ... ok
+test_composition_replaces_vendor_mountpoint_with_extracted_partition (image_factory.build.aif_phone14_redroid.test_redroid_lane.RootfsPackagingTests) ... ok
+test_packaging_refuses_non_root_metadata_extraction (image_factory.build.aif_phone14_redroid.test_redroid_lane.RootfsPackagingTests) ... ok
+test_bounded_patch_is_idempotent (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_g11_cmcc_apn_locale_and_timezone_are_consistent (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_g11_operator_and_timezone_source_drift_fail_closed (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_g11_partial_marker_is_rejected (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_g11_physical_channel_source_drift_fails_closed (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_g11_reference_ril_source_drift_fails_closed (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_legacy_shared_carrier_patch_upgrades_without_thin_adapter (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_mixed_no_ril_state_fails_closed (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_modem_identity_reader_enforces_canonical_file_contract (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_ref_radio_modem_patch_is_fail_closed_and_rejects_drift (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_reference_libril_blueprint_patch_is_exact_and_idempotent (image_factory.build.aif_phone14_redroid.test_redroid_lane.SourcePatchTests) ... ok
+test_stage_is_atomic_and_refuses_nonidentical_destination (image_factory.build.aif_phone14_redroid.test_redroid_lane.StageTests) ... ok
+test_stage_recovers_interrupted_upgrade_and_rejects_root_symlink (image_factory.build.aif_phone14_redroid.test_redroid_lane.StageTests) ... ok
+test_stage_upgrades_only_an_explicit_known_digest (image_factory.build.aif_phone14_redroid.test_redroid_lane.StageTests) ... ok
+test_strict_patch_application_and_idempotence (image_factory.build.aif_phone14_redroid.test_redroid_lane.StrictPatchTests) ... ok
+
+----------------------------------------------------------------------
+Ran 64 tests in 10.516s
+
+OK
+test_allowlist_exactly_matches_the_post_build_forbidden_gate (image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out.StalePowerProductOutCleanupTests) ... ok
+test_preflight_rejects_symlink_before_removing_any_file (image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out.StalePowerProductOutCleanupTests) ... ok
+test_rejects_directory_and_fifo_targets (image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out.StalePowerProductOutCleanupTests) ... ok
+test_rejects_symlink_parent_escape_and_product_out_symlink (image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out.StalePowerProductOutCleanupTests) ... ok
+test_removes_only_allowlisted_regular_files_and_records_evidence (image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out.StalePowerProductOutCleanupTests) ... ok
+test_scope_and_evidence_overwrite_are_fail_closed (image_factory.build.aif_phone14_redroid.test_clean_stale_power_product_out.StalePowerProductOutCleanupTests) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.047s
+
+OK
+test_allocator_adds_planar_format35_with_checked_arithmetic (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_apply_is_atomic_and_reports_runtime_unknown (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_cached_checkout_restores_exact_gralloc_patch_to_head (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_cached_source_restore_owns_all_three_gralloc_files (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_camera_format35_requests_declared_cpu_write_usage (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_cnb_integration_contract_covers_build_seal_and_runtime (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_extended_handle_keeps_legacy_prefix_and_validation (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_layout_and_legacy_handle_model_compiles_and_runs (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_mapper_uses_serialized_plane_metadata_and_cpu_usage (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_partial_marker_and_source_drift_fail_closed (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+test_pinned_source_identity_is_frozen (image_factory.build.aif_phone14_redroid.test_redroid_gralloc_ycbcr.GrallocPatchTests) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 7.955s
+
+OK
+test_accepts_only_an_empty_writable_mount (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_accepts_only_the_exact_fresh_owner_lock (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_atomic_claim_creates_only_the_reviewed_owner (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_claim_fsync_uncertainty_is_machine_readable (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_claim_never_replaces_a_concurrent_owner_directory (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_claim_rejects_extra_entries_and_symlink_owners (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_fresh_out_fsync_uncertainty_requires_recovery (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_fresh_out_is_created_and_sealed_without_overwrite (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_fresh_out_never_replaces_a_concurrent_target (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_fresh_out_rejects_preexisting_parent_and_path_escape (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_fresh_out_suffix_must_match_owner_commit (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_interrupted_fresh_out_initialization_is_cleanly_retryable (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_invalid_or_interrupted_claim_leaves_the_volume_empty (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_rejects_a_symlink_root (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_rejects_every_nonempty_shape (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_rejects_missing_duplicate_and_readonly_mount_entries (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+test_rejects_statvfs_readonly_flag (image_factory.build.aif_phone14_redroid.test_validate_empty_build_volume.EmptyBuildVolumeTests) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.367s
+
+OK
+test_canonical_g7_requirements_fail_closed (image_factory.build.aif_phone14_redroid.g7_g12_test.GateContractTests) ... ok
+test_redroid_cannot_claim_g7 (image_factory.build.aif_phone14_redroid.g7_g12_test.GateContractTests) ... ok
+test_repository_contract_separates_g7_and_g12 (image_factory.build.aif_phone14_redroid.g7_g12_test.GateContractTests) ... ok
+test_30hz_or_missing_render_node_fails_g12 (image_factory.build.aif_phone14_redroid.g7_g12_test.RuntimeEvidenceTests) ... ok
+test_cuttlefish_g7_evidence_passes_only_complete_contract (image_factory.build.aif_phone14_redroid.g7_g12_test.RuntimeEvidenceTests) ... ok
+test_host_gpu_60hz_passes_g12 (image_factory.build.aif_phone14_redroid.g7_g12_test.RuntimeEvidenceTests) ... ok
+test_swiftshader_never_passes_g12 (image_factory.build.aif_phone14_redroid.g7_g12_test.RuntimeEvidenceTests) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.020s
+
+OK
+test_carrier_source_audit_binds_operator_and_default_apn (test_build_lane.CandidateSealingTests) ... ok
+test_forged_carrier_audit_prevents_candidate_seal (test_build_lane.CandidateSealingTests) ... ok
+test_missing_partition_prevents_candidate_seal (test_build_lane.CandidateSealingTests) ... ok
+test_signed_candidate_seals_but_runtime_gates_remain_not_run (test_build_lane.CandidateSealingTests) ... ok
+test_source_or_image_provenance_drift_prevents_candidate_seal (test_build_lane.CandidateSealingTests) ... ok
+test_support_archives_are_not_duplicated_as_partition_outputs (test_build_lane.CandidateSealingTests) ... ok
+test_target_files_scanner_rejects_default_test_key (test_build_lane.CandidateSealingTests) ... ok
+test_canonical_partition_model_does_not_fake_runtime_outputs (test_build_lane.CnbBuildOutputTests) ... ok
+test_complete_bringup_package_is_hashed_but_never_promoted (test_build_lane.CnbBuildOutputTests) ... ok
+test_elf_architecture_reads_aarch64 (test_build_lane.CnbBuildOutputTests) ... ok
+test_missing_partition_is_reported_without_false_pass (test_build_lane.CnbBuildOutputTests) ... ok
+test_check_is_non_mutating_and_stage_is_reproducible (test_build_lane.DeviceTreeStageTests) ... ok
+test_copy_failure_leaves_no_partial_destination (test_build_lane.DeviceTreeStageTests) ... ok
+test_identical_legacy_directory_is_atomically_migrated (test_build_lane.DeviceTreeStageTests) ... ok
+test_nonidentical_destination_is_never_overwritten (test_build_lane.DeviceTreeStageTests) ... ok
+test_nonidentical_legacy_directory_is_never_migrated (test_build_lane.DeviceTreeStageTests) ... ok
+test_cross_instance_collision_is_rejected (test_build_lane.IdentityCollisionIndexTests) ... ok
+test_reservation_is_atomic_idempotent_and_raw_free (test_build_lane.IdentityCollisionIndexTests) ... ok
+test_canonical_contract_is_immutable_and_cross_bound (test_build_lane.InstanceCompilerTests) ... ok
+test_cli_writes_restricted_file_without_raw_stdout (test_build_lane.InstanceCompilerTests) ... ok
+test_instance_input_is_byte_deterministic_for_same_inputs (test_build_lane.InstanceCompilerTests) ... ok
+test_profile_recipe_mismatch_is_rejected (test_build_lane.InstanceCompilerTests) ... ok
+test_bcd_encoders_are_expected_shape (test_build_lane.ModemIdentityTests) ... ok
+test_invalid_sim_template_leaves_no_partial_output (test_build_lane.ModemIdentityTests) ... ok
+test_marker_only_sources_are_rejected (test_build_lane.ModemIdentityTests) ... ok
+test_modem_source_patch_is_idempotent_and_removes_hardcoded_imei (test_build_lane.ModemIdentityTests) ... ok
+test_nvram_source_patch_requires_external_state_without_fallback (test_build_lane.ModemIdentityTests) ... ok
+test_pair_validation_never_partially_patches_on_source_drift (test_build_lane.ModemIdentityTests) ... ok
+test_rendered_sim_profile_contains_factory_identity (test_build_lane.ModemIdentityTests) ... ok
+test_sim_source_patch_prefers_required_external_profile (test_build_lane.ModemIdentityTests) ... ok
+test_macos_builder_fails_honestly (test_build_lane.PreflightTests) ... ok
+test_synthetic_arm64_kvm_runtime_passes (test_build_lane.PreflightTests) ... ok
+test_synthetic_builder_passes (test_build_lane.PreflightTests) ... ok
+test_config_body_tamper_fails_before_config_is_parsed (test_build_lane.RegistryReadbackTests) ... ok
+test_label_or_manifest_digest_drift_fails (test_build_lane.RegistryReadbackTests) ... ok
+test_live_manifest_config_and_labels_are_bound (test_build_lane.RegistryReadbackTests) ... ok
+test_manifest_body_tamper_fails_even_when_header_is_unchanged (test_build_lane.RegistryReadbackTests) ... ok
+test_cross_slot_imei_collision_is_rejected (test_identity_integrity.CollisionIndexTests) ... ok
+test_index_is_v2_idempotent_and_contains_no_raw_identity (test_identity_integrity.CollisionIndexTests) ... ok
+test_malformed_v2_index_is_rejected (test_identity_integrity.CollisionIndexTests) ... ok
+test_v1_index_is_rejected_without_implicit_migration (test_identity_integrity.CollisionIndexTests) ... ok
+test_imsi_prefix_mismatch_is_rejected_with_refreshed_hash (test_identity_integrity.IdentityValidationTests) ... ok
+test_invalid_iccid_luhn_is_rejected_even_with_refreshed_hash (test_identity_integrity.IdentityValidationTests) ... ok
+test_invalid_imei_luhn_is_rejected_even_with_refreshed_hash (test_identity_integrity.IdentityValidationTests) ... ok
+test_non_recipe_serial_is_rejected_with_refreshed_hash (test_identity_integrity.IdentityValidationTests) ... ok
+test_non_recipe_tac_is_rejected_with_valid_luhn_and_refreshed_hash (test_identity_integrity.IdentityValidationTests) ... ok
+test_operator_and_imsi_mismatch_is_rejected (test_identity_integrity.IdentityValidationTests) ... ok
+test_renderer_emits_the_r45_lte_profile_without_runtime_rewrite (test_identity_integrity.IdentityValidationTests) ... ok
+test_renderer_rejects_tampered_identity_before_creating_output (test_identity_integrity.IdentityValidationTests) ... ok
+test_tampered_identity_hash_is_rejected (test_identity_integrity.IdentityValidationTests) ... ok
+test_tampered_operator_name_is_rejected_with_unchanged_hash (test_identity_integrity.IdentityValidationTests) ... ok
+test_valid_deployment_is_accepted (test_identity_integrity.IdentityValidationTests) ... ok
+test_wrong_allowed_environment_is_rejected (test_identity_integrity.IdentityValidationTests) ... ok
+
+----------------------------------------------------------------------
+Ran 53 tests in 3.269s
+
+OK
+test_business_app_bundling_is_rejected (test_aif_phone14_profile.AifPhone14ProfileTests) ... ok
+test_dependency_path_cannot_escape_repository (test_aif_phone14_profile.AifPhone14ProfileTests) ... ok
+test_frozen_profile_and_contracts_validate (test_aif_phone14_profile.AifPhone14ProfileTests) ... ok
+test_missing_integrity_image_is_rejected (test_aif_phone14_profile.AifPhone14ProfileTests) ... ok
+test_oem_identity_claim_is_rejected (test_aif_phone14_profile.AifPhone14ProfileTests) ... ok
+test_profile_metadata_cannot_self_assert_runtime_pass (test_aif_phone14_profile.AifPhone14ProfileTests) ... ok
+test_schema_rejects_unknown_profile_and_nested_fields (test_aif_phone14_profile.AifPhone14ProfileTests) ... ok
+test_app_scope_changes_only_aaid_for_same_signer (test_generate_app_identity.AppIdentityTests) ... ok
+test_framework_and_gms_boundaries_are_explicit (test_generate_app_identity.AppIdentityTests) ... ok
+test_reset_scopes_are_enforced (test_generate_app_identity.AppIdentityTests) ... ok
+test_signer_and_user_scopes_are_isolated (test_generate_app_identity.AppIdentityTests) ... ok
+test_values_are_deterministic_and_distinct (test_generate_app_identity.AppIdentityTests) ... ok
+test_claims_and_runtime_status_do_not_overstate_implementation (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_cn_operator_imsi_iccid_and_msisdn_are_consistent (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_dual_imeis_are_distinct_and_luhn_valid (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_invalid_tac_and_operator_mismatch_are_rejected (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_legacy_recipe_keeps_stable_valid_primary_imei (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_luhn_check_digit_round_trip (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_msisdn_is_explicitly_internal_only (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_recipe_profile_instance_and_generation_are_derivation_inputs (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_same_recipe_profile_instance_and_generation_are_reproducible (test_generate_ctf_identity.CtfIdentityTests) ... ok
+test_serial_and_macs_are_stable_valid_local_device_values (test_generate_ctf_identity.CtfIdentityTests) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.486s
+
+OK
+test_cleanup_inspect_failures_are_reported (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_contract_mode_requires_render_node_and_declares_host_gpu_contract (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_degraded_launch_binds_compiled_inputs_without_identity_output (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_failures_roll_back_every_resource_owned_by_this_launch (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_foreign_volume_won_by_a_concurrent_launch_is_never_removed (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_helper_create_output_loss_uses_scoped_fallback_cleanup (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_installer_cleanup_failure_preserves_error_and_emits_marker (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_instance_artifact_hash_and_serial_mismatches_fail_before_docker (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_local_repo_digest_mismatch_fails_before_userdata_creation (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_manifest_icc_and_nvram_tampering_fail_before_docker (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_modem_install_failure_removes_only_the_new_volume (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_rendered_modem_identity_hash_must_match (test_run_aif_phone14_redroid.LauncherContractTests) ... ok
+test_complete_fixture_passes_and_uses_only_allowed_statuses (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_connectivity_endpoint_port_boundaries (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_connectivity_endpoint_rejects_non_https_and_credentials (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_continuity_records_every_sample (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_custom_https_endpoint_drives_dns_tcp_probes_and_is_recorded (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_default_connectivity_endpoint_is_cnb_https (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_execute_records_default_connectivity_endpoint (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_missing_apn_and_disconnected_data_fail (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_missing_nitz_is_unknown_not_falsely_passed (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_nonlocal_serial_cannot_claim_digest_binding (test_validate_aif_phone14_runtime.RuntimeGateTests) ... ok
+test_duplicate_external_and_probe_gate_evidence_is_rejected (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_framework_imei_parser_accepts_real_device_imei_output (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g10_metadata_without_frame_evidence_is_notrun (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g10_passes_only_with_raw_front_back_yuv_and_jpeg_frames (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g10_rejects_r46_format35_allocation_failure (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g10_rejects_static_or_short_frame_series (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g11_compares_deployment_modem_runtime_framework_and_radio (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g11_controlled_radio_hash_can_prove_active_imei_response (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g11_manifest_or_framework_mismatch_fails (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g11_missing_privileged_framework_evidence_is_notrun (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g11_unbound_radio_response_boolean_cannot_pass (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g14_declared_power_hal_without_functional_probe_is_notrun (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g14_duplicate_or_legacy_owner_fails (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g14_example_power_owner_prevents_complete_gate_pass (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g14_missing_wifi_or_failed_network_time_is_confirmed_failure (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g14_passes_dynamic_gnss_environment_owner_and_selinux_evidence (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_g14_static_environment_and_relevant_avc_fail (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_probe_apk_grants_checks_and_cleans_camera_permission (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+test_verdict_vocabulary_is_strict (test_validate_r48_capabilities.R48CapabilityValidatorTests) ... ok
+
+----------------------------------------------------------------------
+Ran 41 tests in 126.654s
+
+OK
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 6.820s
+
+OK
+test_pinned_upstream_patch_contract (__main__.GnssProviderContractTest) ... ok
+test_reproducible_integration_contract (__main__.GnssProviderContractTest) ... ok
+test_route_model_compiles_and_runs (__main__.GnssProviderContractTest) ... ok
+test_upstream_stable_aidl_contract (__main__.GnssProviderContractTest) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 8.206s
+
+OK
+test_aidl_and_dynamic_input_contract (__main__.PowerThermalProviderContractTest) ... ok
+test_legacy_services_must_be_replaced (__main__.PowerThermalProviderContractTest) ... ok
+test_model_compiles_and_runs (__main__.PowerThermalProviderContractTest) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.047s
+
+OK
+test_all_v5_methods_are_implemented_without_fake_capabilities (__main__.AifPowerProviderContractTest) ... ok
+test_contract_keeps_runtime_and_vts_unpassed (__main__.AifPowerProviderContractTest) ... ok
+test_v5_service_and_binary_contract (__main__.AifPowerProviderContractTest) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.006s
+
+OK
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.012s
+
+OK
