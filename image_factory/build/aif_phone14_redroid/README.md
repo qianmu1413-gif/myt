@@ -93,6 +93,62 @@ Camera2 IDs, preserve the emitted evidence, and uninstall it. GNSS,
 Health/Thermal and Power likewise remain `NotRun / Unknown` until their runtime
 events, singleton ownership and lifecycle behavior are observed.
 
+## Cache modes and the R48 cold seed
+
+CNB `/aif` cache groups are Runner-node-local, not cross-Runner global
+volumes. The successful R47 OUT was observed on Runner `10.235.16.13`; the R48
+Workspace audit on `10.235.16.9` mounted an empty volume with about 512 GiB
+free. Reusing the same group name on another Runner does not restore the R47
+bytes.
+
+There is no recoverable R47 build archive. The R47 OCI contains only the
+runtime rootfs, not `.repo`, AOSP source, Soong/Ninja OUT or object files.
+Workspace backup does not include `/aif`, and this lane did not publish a
+source or OUT archive. These are build-cache facts only; they do not change
+the R47 runtime artifact.
+
+The pipeline therefore has two explicit and mutually exclusive modes:
+
+- `predecessor_upgrade` accepts only group `aif-phone14-redroid-r45` and the
+  frozen R47 receipt, source seal and upgrade evidence;
+- `empty_volume_fresh` accepts only group
+  `aif-phone14-redroid-r48-fresh-v1`, `smoke` scope, at least 400 GiB free and
+  the reviewed empty-volume authorization. R47 upgrade variables must be
+  absent.
+
+Fresh mode runs all repository-local tests before modifying `/aif`. It then
+revalidates and atomically claims a completely empty mount, records exact
+build/commit ownership, syncs and seals source, and atomically publishes an
+OUT directory whose suffix is the current commit's first 12 hex characters.
+The final directory publish is no-replace and never adopts a pre-existing OUT
+or seal. If the rename succeeds but a durability `fsync` fails, evidence is
+reported as `Blocked / Confirmed` with an uncertain-commit marker. An
+interrupted run leaves its owner lock in place and must be recovered by a
+separately reviewed receipt; do not blindly rerun against residue.
+
+The one reviewed cold seed is expected to take about 2.5-4.5 hours
+(`Probable`): historical cold source sync was about 59 minutes and smoke image
+builds were about 43-47 minutes, but a clean Soong/Ninja seed can take longer.
+Whether a later build is scheduled onto the same cache-bearing Runner remains
+`Unknown` until CNB supplies that scheduling evidence.
+
+After the final commit and rendered Workspace SHA-256 are frozen, the fresh
+run requires:
+
+```text
+AIF_BUILD_AUTHORIZATION=CONFIRMED-AIF-PHONE14-REDROID-R45
+AIF_BUILD_SCOPE=smoke
+AIF_EXPECTED_PIPELINE_COMMIT=<reviewed commit>
+AIF_OUT_INITIALIZATION_MODE=empty_volume_fresh
+AIF_BUILD_VOLUME_GROUP=aif-phone14-redroid-r48-fresh-v1
+AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION=CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME
+AIF_EXECUTION_SURFACE=CNB_WORKSPACE
+AIF_EXPECTED_WORKSPACE_CONFIG_SHA256=<rendered config sha256>
+```
+
+Do not set `AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID` or
+`AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256` in fresh mode.
+
 The persistent `/aif` source and OUT cache are protected by a build-ID and
 commit owner lock across every stage. A failed run intentionally leaves the
 lock in place. Reclaim it only after the recorded CNB build is confirmed

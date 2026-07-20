@@ -73,6 +73,28 @@
         ],
         "post_build_forbidden_gate_retained": true
       }
+    },
+    "fresh_volume_initialization": {
+      "mode": "empty_volume_fresh",
+      "volume_group": "aif-phone14-redroid-r48-fresh-v1",
+      "minimum_free_gib": 400,
+      "required_scope": "smoke",
+      "authorization": "CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME",
+      "validator": {
+        "path": "image_factory/build/aif_phone14_redroid/validate_empty_build_volume.py",
+        "empty_schema_version": "aif.redroid-empty-build-volume/v1",
+        "claimed_schema_version": "aif.redroid-claimed-build-volume/v1",
+        "claim_schema_version": "aif.redroid-fresh-volume-claim/v1",
+        "out_initialization_schema_version": "aif.redroid-fresh-out-initialization/v1"
+      },
+      "out_path_template": "/aif/out/android-14.0.0_r45-redroid-r48-fresh-${pipeline_commit_12}",
+      "cache_scope": "cnb_runner_node_local",
+      "cross_runner_restore_available": false,
+      "claim_after_local_validation": true,
+      "out_publication": "atomic_noreplace_directory_rename_after_source_seal",
+      "post_publish_durability_failure": "blocked_confirmed_manual_audit_required",
+      "predecessor_artifact_restore_available": false,
+      "runtime_evidence_inheritance_allowed": false
     }
   },
   "staging": {

@@ -107,6 +107,32 @@ class ContractTests(unittest.TestCase):
             incremental_cache["terminal_receipt"]["sha256"],
         )
         self.assertFalse(incremental_cache["runtime_evidence_inheritance_allowed"])
+        fresh = contract["builder"]["fresh_volume_initialization"]
+        self.assertEqual(fresh["mode"], "empty_volume_fresh")
+        self.assertEqual(
+            fresh["volume_group"], "aif-phone14-redroid-r48-fresh-v1"
+        )
+        self.assertEqual(fresh["minimum_free_gib"], 400)
+        self.assertEqual(fresh["required_scope"], "smoke")
+        self.assertEqual(fresh["cache_scope"], "cnb_runner_node_local")
+        self.assertFalse(fresh["cross_runner_restore_available"])
+        self.assertTrue(fresh["claim_after_local_validation"])
+        self.assertEqual(
+            fresh["out_publication"],
+            "atomic_noreplace_directory_rename_after_source_seal",
+        )
+        self.assertEqual(
+            fresh["post_publish_durability_failure"],
+            "blocked_confirmed_manual_audit_required",
+        )
+        self.assertFalse(fresh["predecessor_artifact_restore_available"])
+        self.assertFalse(fresh["runtime_evidence_inheritance_allowed"])
+        validator = PROJECT / fresh["validator"]["path"]
+        self.assertTrue(validator.is_file())
+        validator_source = validator.read_text(encoding="utf-8")
+        self.assertIn("RENAME_NOREPLACE", validator_source)
+        self.assertIn("renameat2", validator_source)
+        self.assertIn("uncertain_after_atomic_publish", validator_source)
         self.assertEqual(contract["assertion"]["result"], "NotRun")
         workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
         stage_section = workflow[
@@ -624,8 +650,32 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn("aif.redroid-legacy-out-adoption/v1", workflow)
         self.assertIn("AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID", workflow)
         self.assertIn("AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256", workflow)
+        self.assertIn("AIF_OUT_INITIALIZATION_MODE", workflow)
+        self.assertIn("predecessor_upgrade", workflow)
+        self.assertIn("empty_volume_fresh", workflow)
+        self.assertIn("AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION", workflow)
+        self.assertIn("CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME", workflow)
+        self.assertIn("${AIF_BUILD_VOLUME_GROUP}:/aif:read-write", workflow)
+        self.assertIn("aif-phone14-redroid-r48-fresh-v1", workflow)
+        self.assertIn("validate_empty_build_volume.py", workflow)
+        self.assertIn("test_validate_empty_build_volume", workflow)
+        self.assertNotIn("fresh_volume_initialization.json", workflow)
+        self.assertIn("fresh_volume_claim.json", workflow)
+        self.assertIn("aif.redroid-fresh-out-initialization/v1", workflow)
+        self.assertIn("fresh_out_initialization.json", workflow)
+        self.assertIn("--initialize-out-cache", workflow)
+        self.assertNotIn('mkdir -p "${out_cache}"', workflow)
+        self.assertLess(
+            workflow.index("test_redroid_lane"),
+            workflow.index('--claim-build-id "${CNB_BUILD_ID}"'),
+        )
+        self.assertIn('$((400 * 1024 * 1024))', workflow)
         self.assertIn(
             "/aif/out/android-14.0.0_r45-redroid-r47-dev-b386", workflow
+        )
+        self.assertIn(
+            "/aif/out/android-14.0.0_r45-redroid-r48-fresh-${short_commit}",
+            workflow,
         )
         self.assertIn("cnb-1go-1jtsv8n9q-terminal-receipt.json", workflow)
         self.assertIn(
