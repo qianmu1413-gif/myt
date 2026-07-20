@@ -74,6 +74,80 @@
         "post_build_forbidden_gate_retained": true
       }
     },
+    "runner_acquisition": {
+      "schema_version": "aif.cnb-bounded-runner-acquisition/v1",
+      "strategy": "bounded_predecessor_runner_acquisition",
+      "initialization_mode": "predecessor_upgrade",
+      "volume_group": "aif-phone14-redroid-r45",
+      "expected_runner": "10.235.16.13",
+      "public_exact_runner_affinity_available": false,
+      "runner_selection": "observe_after_assignment_only",
+      "max_total_attempts": 3,
+      "consumed_attempts": [
+        {
+          "attempt": 1,
+          "build_id": "cnb-pug-1jtvipioo",
+          "assigned_runner": "10.235.16.9",
+          "result": "Failed",
+          "status": "Confirmed",
+          "stage0_duration_ms": 395,
+          "later_stages": "skipped",
+          "workspace_stop": "Passed / Confirmed",
+          "receipt": {
+            "path": "image_factory/build/aif_phone14_redroid/provenance/cnb-pug-1jtvipioo-predecessor-lineage-failure-receipt.json",
+            "sha256": "8c32c7adea087ca3a9c8eefe3229bf15f528bec19948d8b28ef27cfefb3a2a9b"
+          }
+        }
+      ],
+      "permitted_remaining_attempts": [
+        2,
+        3
+      ],
+      "required_request_variables": {
+        "AIF_OUT_INITIALIZATION_MODE": "predecessor_upgrade",
+        "AIF_BUILD_VOLUME_GROUP": "aif-phone14-redroid-r45",
+        "AIF_EXPECTED_PREDECESSOR_RUNNER": "10.235.16.13",
+        "AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS": "3"
+      },
+      "attempt_variable": "AIF_RUNNER_ACQUISITION_ATTEMPT",
+      "allowed_attempt_variable_values": [
+        "2",
+        "3"
+      ],
+      "forbidden_request_variables": [
+        "AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION"
+      ],
+      "stage0_runner_gate": "predecessor_runner_match",
+      "runner_miss_policy": {
+        "result": "Failed",
+        "status": "Confirmed",
+        "source_sync": "skipped",
+        "compilation": "skipped",
+        "packaging": "skipped",
+        "artifact_push": "skipped",
+        "control_plane_evidence_required": [
+          "build_status_json",
+          "stage0_log_json",
+          "runner_log"
+        ],
+        "explicit_workspace_stop_required": true
+      },
+      "after_attempt_3_miss": "exhausted_blocked_no_automatic_retry",
+      "automatic_attempt_4_allowed": false,
+      "adaptive_fresh_fallback_allowed": false,
+      "storage_observation_policy": {
+        "df_scope": "single_runner_filesystem_snapshot_only",
+        "cross_runner_subtraction_allowed": false,
+        "source_tree_exclusive_size_gib": {
+          "result": null,
+          "status": "Unknown"
+        },
+        "out_exclusive_size_gib": {
+          "result": null,
+          "status": "Unknown"
+        }
+      }
+    },
     "fresh_volume_initialization": {
       "mode": "empty_volume_fresh",
       "volume_group": "aif-phone14-redroid-r48-fresh-v2",
@@ -99,6 +173,8 @@
       "post_publish_durability_failure": "blocked_confirmed_manual_audit_required",
       "predecessor_artifact_restore_available": false,
       "runtime_evidence_inheritance_allowed": false,
+      "adaptive_selection_allowed": false,
+      "current_bounded_acquisition_fallback_allowed": false,
       "stage0_evidence": {
         "format": "prefixed_jsonl_in_cnb_stage_log",
         "prefixes": [

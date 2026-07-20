@@ -50,6 +50,26 @@
               "${AIF_EXPECTED_PIPELINE_COMMIT}"
             stage0_gate builder_architecture test "$(uname -m)" = "x86_64"
             stage0_gate root_identity test "$(id -u)" -eq 0
+            initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"
+            if [ "${initialization_mode}" = predecessor_upgrade ]; then
+              stage0_gate predecessor_runner_expectation_present test -n \
+                "${AIF_EXPECTED_PREDECESSOR_RUNNER:-}"
+              stage0_gate predecessor_runner_expectation_frozen test \
+                "${AIF_EXPECTED_PREDECESSOR_RUNNER}" = "10.235.16.13"
+              case "${AIF_RUNNER_ACQUISITION_ATTEMPT:-}" in
+                2|3)
+                  printf 'AIF_STAGE0_GATE {"gate":"runner_acquisition_attempt","result":"Passed","status":"Confirmed"}\n'
+                  ;;
+                *)
+                  printf 'AIF_STAGE0_GATE {"gate":"runner_acquisition_attempt","result":"Failed","status":"Confirmed"}\n' >&2
+                  exit 1
+                  ;;
+              esac
+              stage0_gate runner_acquisition_max_attempts test \
+                "${AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS:-}" = "3"
+              stage0_gate predecessor_runner_match test \
+                "${CNB_RUNNER_IP:-}" = "${AIF_EXPECTED_PREDECESSOR_RUNNER}"
+            fi
             observed_cpus="$(nproc)"
             observed_mem_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
             observed_volume_free_kib="$(df -Pk /aif | awk 'NR == 2 {print $4}')"
@@ -71,7 +91,6 @@
               "${required_volume_free_150g_kib}"
             stage0_gate docker_import_platform sh -c \
               'docker import --help | grep -q -- "--platform"'
-            initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"
             fresh_empty_report=""
             case "${initialization_mode}" in
               predecessor_upgrade)
@@ -85,54 +104,80 @@
                 out_predecessor_receipt="${provenance}/cnb-1go-1jtsv8n9q-terminal-receipt.json"
                 out_predecessor_status="${provenance}/cnb-1go-1jtsv8n9q-build-status.json"
                 out_predecessor_workspaces="${provenance}/cnb-running-workspaces-20260720T124511+0800.json"
-                test "$(sha256sum "${out_predecessor_receipt}" | awk '{print $1}')" = \
+                stage0_gate predecessor_receipt_file_sha test \
+                  "$(sha256sum "${out_predecessor_receipt}" | awk '{print $1}')" = \
                   "a9c7eaf35af3b2b710455a9edcc817032329c1246f2a0f080c224906ad98db51"
-                test "$(sha256sum "${out_predecessor_status}" | awk '{print $1}')" = \
+                stage0_gate predecessor_status_file_sha test \
+                  "$(sha256sum "${out_predecessor_status}" | awk '{print $1}')" = \
                   "b2107b90c0a878b6212c84eed21b396d734ea0e5af8e0d5ffe8fdd201517df69"
-                test "$(sha256sum "${out_predecessor_workspaces}" | awk '{print $1}')" = \
+                stage0_gate predecessor_workspaces_file_sha test \
+                  "$(sha256sum "${out_predecessor_workspaces}" | awk '{print $1}')" = \
                   "c8e3d26d9f9a3fd18d56b343a9c7f9acfd4120d02b4f6d3a212c00d775a908b4"
-                test "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_status}")" = \
+                stage0_gate predecessor_status_raw_sha test \
+                  "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_status}")" = \
                   "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
-                test "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_workspaces}")" = \
+                stage0_gate predecessor_workspaces_raw_sha test \
+                  "$(python3 -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes().removesuffix(b"\n")).hexdigest())' "${out_predecessor_workspaces}")" = \
                   "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
-                test "$(jq -r .schema_version "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_receipt_schema test \
+                  "$(jq -r .schema_version "${out_predecessor_receipt}")" = \
                   "aif.cnb-successful-workspace-receipt/v1"
-                test "$(jq -r .build_id "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_receipt_build_id test \
+                  "$(jq -r .build_id "${out_predecessor_receipt}")" = \
                   "cnb-1go-1jtsv8n9q"
-                test "$(jq -r .pipeline_commit "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_receipt_commit test \
+                  "$(jq -r .pipeline_commit "${out_predecessor_receipt}")" = \
                   "b80c7db19635774b99fec38efe3e6a769759429d"
-                test "$(jq -r .previous_build.terminal_status "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_terminal_status test \
+                  "$(jq -r .previous_build.terminal_status "${out_predecessor_receipt}")" = \
                   "success"
-                test "$(jq -r .previous_build.artifact_push_status "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_artifact_push_status test \
+                  "$(jq -r .previous_build.artifact_push_status "${out_predecessor_receipt}")" = \
                   "success"
-                test "$(jq -r .workspace_active "${out_predecessor_receipt}")" = "false"
-                test "$(jq -r .out_seal_upgrade_precondition.result "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_workspace_inactive test \
+                  "$(jq -r .workspace_active "${out_predecessor_receipt}")" = "false"
+                stage0_gate predecessor_upgrade_precondition test \
+                  "$(jq -r .out_seal_upgrade_precondition.result "${out_predecessor_receipt}")" = \
                   "Passed"
-                test "$(jq -r .sources.build_status.raw_response_sha256 "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_receipt_status_source test \
+                  "$(jq -r .sources.build_status.raw_response_sha256 "${out_predecessor_receipt}")" = \
                   "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
-                test "$(jq -r .sources.running_workspaces.raw_response_sha256 "${out_predecessor_receipt}")" = \
+                stage0_gate predecessor_receipt_workspaces_source test \
+                  "$(jq -r .sources.running_workspaces.raw_response_sha256 "${out_predecessor_receipt}")" = \
                   "444d8fa2a42e84f787798510e052f4714075c9356b92d821c99638f4cdc8a54a"
-                test "$(jq -r .status "${out_predecessor_status}")" = "success"
-                test "$(jq -r '.pipelinesStatus["cnb-1go-1jtsv8n9q-001"].stages[5].status' "${out_predecessor_status}")" = \
+                stage0_gate predecessor_status_success test \
+                  "$(jq -r .status "${out_predecessor_status}")" = "success"
+                stage0_gate predecessor_push_stage_success test \
+                  "$(jq -r '.pipelinesStatus["cnb-1go-1jtsv8n9q-001"].stages[5].status' "${out_predecessor_status}")" = \
                   "success"
-                test "$(jq -r .total "${out_predecessor_workspaces}")" = "0"
-                test "$(jq -r '.list | length' "${out_predecessor_workspaces}")" = "0"
+                stage0_gate predecessor_running_workspaces_total test \
+                  "$(jq -r .total "${out_predecessor_workspaces}")" = "0"
+                stage0_gate predecessor_running_workspaces_list test \
+                  "$(jq -r '.list | length' "${out_predecessor_workspaces}")" = "0"
                 predecessor_out="/aif/out/android-14.0.0_r45-redroid-r47-dev-b386"
                 predecessor_seal="$(jq -r .source_seal_sha256 "${out_predecessor_receipt}")"
-                test "${predecessor_seal}" = \
+                stage0_gate predecessor_source_seal_frozen test \
+                  "${predecessor_seal}" = \
                   "310eecea87b93db4f788d555b38882dd26b50db693669a8610889fa72428900a"
-                test -d "${predecessor_out}"
-                test ! -L "${predecessor_out}"
-                test -f "${predecessor_out}/.aif_source_seal"
-                test ! -L "${predecessor_out}/.aif_source_seal"
-                test "$(cat "${predecessor_out}/.aif_source_seal")" = \
+                stage0_gate predecessor_out_directory test -d "${predecessor_out}"
+                stage0_gate predecessor_out_not_symlink test ! -L "${predecessor_out}"
+                stage0_gate predecessor_out_seal_file test -f \
+                  "${predecessor_out}/.aif_source_seal"
+                stage0_gate predecessor_out_seal_not_symlink test ! -L \
+                  "${predecessor_out}/.aif_source_seal"
+                stage0_gate predecessor_out_seal_match test \
+                  "$(cat "${predecessor_out}/.aif_source_seal")" = \
                   "${predecessor_seal}"
-                test -L /aif/aosp/android-14.0.0_r45-redroid/out
-                test "$(readlink /aif/aosp/android-14.0.0_r45-redroid/out)" = \
+                stage0_gate predecessor_source_out_symlink test -L \
+                  /aif/aosp/android-14.0.0_r45-redroid/out
+                stage0_gate predecessor_source_out_target test \
+                  "$(readlink /aif/aosp/android-14.0.0_r45-redroid/out)" = \
                   "${predecessor_out}"
-                test "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}" = \
+                stage0_gate predecessor_upgrade_build_id test \
+                  "${AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID:-}" = \
                   "cnb-1go-1jtsv8n9q"
-                test "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}" = \
+                stage0_gate predecessor_upgrade_status_sha test \
+                  "${AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256:-}" = \
                   "857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca"
                 ;;
               empty_volume_fresh)

@@ -93,13 +93,18 @@ Camera2 IDs, preserve the emitted evidence, and uninstall it. GNSS,
 Health/Thermal and Power likewise remain `NotRun / Unknown` until their runtime
 events, singleton ownership and lifecycle behavior are observed.
 
-## Cache modes and the R48 cold seed
+## Cache modes and bounded R48 Runner acquisition
 
 CNB `/aif` cache groups are Runner-node-local, not cross-Runner global
-volumes. The successful R47 OUT was observed on Runner `10.235.16.13`; the R48
-Workspace audit on `10.235.16.9` mounted an empty volume with about 512 GiB
-free. Reusing the same group name on another Runner does not restore the R47
-bytes.
+volumes. The successful R47 source and OUT were observed on Runner
+`10.235.16.13`; assigning the same group name on `10.235.16.9` did not restore
+that lineage. Public CNB does not expose exact Runner, node or volume affinity,
+so the assigned Runner can only be observed after scheduling.
+
+Archived `df` values from `.9` and `.13` are whole-filesystem snapshots from
+different Runners and different times. They must not be subtracted from one
+another or used to infer source or OUT size. The exclusive source-tree and OUT
+sizes remain `Unknown`.
 
 There is no recoverable R47 build archive. The R47 OCI contains only the
 runtime rootfs, not `.repo`, AOSP source, Soong/Ninja OUT or object files.
@@ -107,7 +112,7 @@ Workspace backup does not include `/aif`, and this lane did not publish a
 source or OUT archive. These are build-cache facts only; they do not change
 the R47 runtime artifact.
 
-The pipeline therefore has two explicit and mutually exclusive modes:
+The pipeline implementation has two explicit and mutually exclusive modes:
 
 - `predecessor_upgrade` accepts only group `aif-phone14-redroid-r45` and the
   frozen R47 receipt, source seal and upgrade evidence;
@@ -115,6 +120,11 @@ The pipeline therefore has two explicit and mutually exclusive modes:
   `aif-phone14-redroid-r48-fresh-v2`, `smoke` scope, at least 400 GiB free and
   the reviewed empty-volume authorization. R47 upgrade variables must be
   absent.
+
+The currently frozen execution is narrower: it permits only
+`predecessor_upgrade`. It must not switch to `empty_volume_fresh` after a
+Runner miss. Fresh mode remains a separately reviewed implementation path,
+not an adaptive fallback for this acquisition.
 
 Fresh mode runs all repository-local tests before modifying `/aif`. It then
 revalidates and atomically claims a completely empty mount, records exact
@@ -133,28 +143,34 @@ Workspace closed. Read-only audit `cnb-vro-1jtvb4nm8` observed an empty volume
 on a different Runner and therefore cannot clear the original node-local
 state. Fresh runs must use `fresh-v2`; do not fall back to `fresh-v1`.
 
-Every attempt must preserve the CNB build-status response, Stage 0 response and
-runner log before a retry decision. Stage 0 emits `AIF_STAGE0_GATE` and
-`AIF_STAGE0_OBSERVATION` JSONL without printing authorization values. These
-three control-plane records and their SHA-256 values are the failure evidence
-when the pipeline exits before `/aif` is claimed.
+Runner acquisition is capped at three total attempts. Attempt 1,
+`cnb-pug-1jtvipioo`, was assigned to `10.235.16.9` and failed closed in Stage 0
+in 395 ms; Stages 1-5 were skipped, the Workspace was explicitly stopped and
+the running Workspace count returned to zero. This consumed Attempt 1 without
+syncing source or compiling an image.
 
-The one reviewed cold seed is expected to take about 2.5-4.5 hours
-(`Probable`): historical cold source sync was about 59 minutes and smoke image
-builds were about 43-47 minutes, but a clean Soong/Ninja seed can take longer.
-Whether a later build is scheduled onto the same cache-bearing Runner remains
-`Unknown` until CNB supplies that scheduling evidence.
+Only Attempt 2 and Attempt 3 remain. Both require Runner `10.235.16.13`. A
+different assignment fails the named `predecessor_runner_match` Gate in Stage
+0. Before the next attempt, preserve the build-status response, Stage 0
+response and Runner log plus their SHA-256 values, explicitly stop the
+Workspace, and confirm later stages were skipped and no Workspace remains.
+After an Attempt 3 miss the acquisition is exhausted and becomes blocked;
+there is no automatic Attempt 4.
 
-After the final commit and rendered Workspace SHA-256 are frozen, the fresh
-run requires:
+After the final commit and rendered Workspace SHA-256 are frozen, Attempt 2 or
+3 requires:
 
 ```text
 AIF_BUILD_AUTHORIZATION=CONFIRMED-AIF-PHONE14-REDROID-R45
 AIF_BUILD_SCOPE=smoke
 AIF_EXPECTED_PIPELINE_COMMIT=<reviewed commit>
-AIF_OUT_INITIALIZATION_MODE=empty_volume_fresh
-AIF_BUILD_VOLUME_GROUP=aif-phone14-redroid-r48-fresh-v2
-AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION=CONFIRMED-AIF-REDROID-R48-EMPTY-VOLUME-V2
+AIF_OUT_INITIALIZATION_MODE=predecessor_upgrade
+AIF_BUILD_VOLUME_GROUP=aif-phone14-redroid-r45
+AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID=cnb-1go-1jtsv8n9q
+AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256=857b37824593549f81ecd73330e652d0dd8dffe48b6744ccafaa372b5fc4fbca
+AIF_EXPECTED_PREDECESSOR_RUNNER=10.235.16.13
+AIF_RUNNER_ACQUISITION_ATTEMPT=<2-or-3>
+AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS=3
 ```
 
 Only a Workspace fallback additionally sets
@@ -162,8 +178,8 @@ Only a Workspace fallback additionally sets
 `AIF_EXPECTED_WORKSPACE_CONFIG_SHA256=<rendered config sha256>`. Do not pass
 those Workspace-only variables to the normal CI event.
 
-Do not set `AIF_OUT_SEAL_UPGRADE_FROM_BUILD_ID` or
-`AIF_OUT_SEAL_UPGRADE_STATUS_EVIDENCE_SHA256` in fresh mode.
+`AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION` must be absent. Do not convert
+a wrong-Runner result into a fresh build request.
 
 The persistent `/aif` source and OUT cache are protected by a build-ID and
 commit owner lock across every stage. A failed run intentionally leaves the
@@ -217,16 +233,16 @@ resetting to its pinned commit. The pipeline then runs one single-project
 `--force-sync` per affected checkout and requires the pinned r45 commit, a clean
 worktree and no lock. Merely finding another commit in the object database is
 not evidence that it is the manifest revision.
-A missing checkout may also be fetched on a fresh volume; every other wrong or
-dirty state fails closed. This path never uses `git clean` or repairs another
-project.
+A missing checkout may be fetched only in the separately reviewed fresh mode;
+that path is not reachable from the current bounded acquisition. Every other
+wrong or dirty state fails closed. This path never uses `git clean` or repairs
+another project.
 
 ## CNB Workspace execution
 
-The reviewed cold seed should use the normal
+The bounded predecessor build may use the normal
 `api_trigger_aif_redroid_phone14_build` event and the CI config while build
-quota is available. It requires no WebIDE heartbeat and a failed Stage 0 does
-not retain a ten-minute Workspace.
+quota is available. It requires no WebIDE heartbeat.
 
 When the CNB CI core-time quota is unavailable, the same pinned build may run
 against the independent CNB Workspace quota. Do not maintain a second pipeline
@@ -245,7 +261,8 @@ CNB `config`. The renderer only changes the event, display name, service list
 (`vscode` plus `docker`) and the authorization-stage Workspace checks. It
 fails closed if any source anchor drifts.
 
-Keep the Workspace WebIDE or SSH connection active while the build runs; CNB
-may reclaim an unattended Workspace. A successful Workspace build has the
+On a Runner miss, explicitly stop the Workspace after evidence capture. On a
+`.13` hit, keep the Workspace WebIDE or SSH connection active while the build
+runs; CNB may reclaim an unattended Workspace. A successful Workspace build has the
 same validation boundary as the CI lane and does not prove runtime Sensor
 events, Camera frames, G11, G12, XHS SMS or G7.

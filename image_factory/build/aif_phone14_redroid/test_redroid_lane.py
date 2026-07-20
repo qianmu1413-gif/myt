@@ -107,6 +107,57 @@ class ContractTests(unittest.TestCase):
             incremental_cache["terminal_receipt"]["sha256"],
         )
         self.assertFalse(incremental_cache["runtime_evidence_inheritance_allowed"])
+        acquisition = contract["builder"]["runner_acquisition"]
+        self.assertEqual(
+            acquisition["schema_version"],
+            "aif.cnb-bounded-runner-acquisition/v1",
+        )
+        self.assertEqual(acquisition["initialization_mode"], "predecessor_upgrade")
+        self.assertEqual(acquisition["volume_group"], "aif-phone14-redroid-r45")
+        self.assertEqual(acquisition["expected_runner"], "10.235.16.13")
+        self.assertFalse(acquisition["public_exact_runner_affinity_available"])
+        self.assertEqual(acquisition["max_total_attempts"], 3)
+        self.assertEqual(acquisition["permitted_remaining_attempts"], [2, 3])
+        self.assertEqual(acquisition["allowed_attempt_variable_values"], ["2", "3"])
+        self.assertFalse(acquisition["automatic_attempt_4_allowed"])
+        self.assertFalse(acquisition["adaptive_fresh_fallback_allowed"])
+        self.assertEqual(
+            acquisition["forbidden_request_variables"],
+            ["AIF_EMPTY_VOLUME_INITIALIZATION_AUTHORIZATION"],
+        )
+        self.assertEqual(
+            acquisition["stage0_runner_gate"], "predecessor_runner_match"
+        )
+        self.assertTrue(
+            acquisition["runner_miss_policy"]["explicit_workspace_stop_required"]
+        )
+        self.assertFalse(
+            acquisition["storage_observation_policy"][
+                "cross_runner_subtraction_allowed"
+            ]
+        )
+        self.assertEqual(
+            acquisition["storage_observation_policy"][
+                "source_tree_exclusive_size_gib"
+            ]["status"],
+            "Unknown",
+        )
+        self.assertEqual(
+            acquisition["storage_observation_policy"]["out_exclusive_size_gib"][
+                "status"
+            ],
+            "Unknown",
+        )
+        consumed = acquisition["consumed_attempts"]
+        self.assertEqual(len(consumed), 1)
+        self.assertEqual(consumed[0]["attempt"], 1)
+        self.assertEqual(consumed[0]["build_id"], "cnb-pug-1jtvipioo")
+        self.assertEqual(consumed[0]["assigned_runner"], "10.235.16.9")
+        attempt_receipt = PROJECT / consumed[0]["receipt"]["path"]
+        self.assertEqual(
+            hashlib.sha256(attempt_receipt.read_bytes()).hexdigest(),
+            consumed[0]["receipt"]["sha256"],
+        )
         fresh = contract["builder"]["fresh_volume_initialization"]
         self.assertEqual(fresh["mode"], "empty_volume_fresh")
         self.assertEqual(
@@ -135,6 +186,8 @@ class ContractTests(unittest.TestCase):
         )
         self.assertFalse(fresh["predecessor_artifact_restore_available"])
         self.assertFalse(fresh["runtime_evidence_inheritance_allowed"])
+        self.assertFalse(fresh["adaptive_selection_allowed"])
+        self.assertFalse(fresh["current_bounded_acquisition_fallback_allowed"])
         self.assertEqual(
             fresh["stage0_evidence"]["format"],
             "prefixed_jsonl_in_cnb_stage_log",
@@ -798,6 +851,111 @@ class ContractTests(unittest.TestCase):
         self.assertIn("--platform linux/arm64", workflow)
         self.assertIn("linux/arm64", workflow)
         self.assertNotIn("xiaohongshu.apk", workflow.lower())
+
+    def test_cnb_predecessor_runner_acquisition_is_bounded_and_ordered(self):
+        workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
+        stage0 = workflow[
+            workflow.index('initialization_mode="${AIF_OUT_INITIALIZATION_MODE:-}"') :
+            workflow.index("python3 -m unittest -v image_factory.build")
+        ]
+        predecessor = workflow[
+            workflow.index("              predecessor_upgrade)") : workflow.index(
+                "              empty_volume_fresh)"
+            )
+        ]
+        runner_gates = (
+            "predecessor_runner_expectation_present",
+            "predecessor_runner_expectation_frozen",
+            "runner_acquisition_attempt",
+            "runner_acquisition_max_attempts",
+            "predecessor_runner_match",
+        )
+        runner_gate_offsets = []
+        for gate in runner_gates:
+            marker = f'"gate":"{gate}"' if gate == "runner_acquisition_attempt" else gate
+            expected_count = 2 if gate == "runner_acquisition_attempt" else 1
+            self.assertEqual(stage0.count(marker), expected_count, gate)
+            runner_gate_offsets.append(stage0.index(marker))
+        self.assertEqual(runner_gate_offsets, sorted(runner_gate_offsets))
+        predecessor_gates = (
+            "predecessor_volume_group",
+            "predecessor_empty_authorization_absent",
+            "predecessor_receipt_file_sha",
+            "predecessor_status_file_sha",
+            "predecessor_workspaces_file_sha",
+            "predecessor_status_raw_sha",
+            "predecessor_workspaces_raw_sha",
+            "predecessor_receipt_schema",
+            "predecessor_receipt_build_id",
+            "predecessor_receipt_commit",
+            "predecessor_terminal_status",
+            "predecessor_artifact_push_status",
+            "predecessor_workspace_inactive",
+            "predecessor_upgrade_precondition",
+            "predecessor_receipt_status_source",
+            "predecessor_receipt_workspaces_source",
+            "predecessor_status_success",
+            "predecessor_push_stage_success",
+            "predecessor_running_workspaces_total",
+            "predecessor_running_workspaces_list",
+            "predecessor_source_seal_frozen",
+            "predecessor_out_directory",
+            "predecessor_out_not_symlink",
+            "predecessor_out_seal_file",
+            "predecessor_out_seal_not_symlink",
+            "predecessor_out_seal_match",
+            "predecessor_source_out_symlink",
+            "predecessor_source_out_target",
+            "predecessor_upgrade_build_id",
+            "predecessor_upgrade_status_sha",
+        )
+        gate_offsets = []
+        for gate in predecessor_gates:
+            self.assertEqual(predecessor.count(gate), 1, gate)
+            gate_offsets.append(predecessor.index(gate))
+        self.assertEqual(gate_offsets, sorted(gate_offsets))
+        self.assertIn('"${AIF_EXPECTED_PREDECESSOR_RUNNER}" = "10.235.16.13"', stage0)
+        self.assertIn('case "${AIF_RUNNER_ACQUISITION_ATTEMPT:-}" in', stage0)
+        self.assertIn("                2|3)", stage0)
+        self.assertIn(
+            '"${AIF_RUNNER_ACQUISITION_MAX_ATTEMPTS:-}" = "3"',
+            stage0,
+        )
+        self.assertNotRegex(stage0, r"(?:^|[|])4(?:[|)])")
+        self.assertLess(
+            workflow.index("predecessor_runner_match"),
+            workflow.index('observed_cpus="$(nproc)"'),
+        )
+        self.assertLess(
+            workflow.index('observed_cpus="$(nproc)"'),
+            workflow.index('provenance="image_factory/build'),
+        )
+        self.assertLess(
+            workflow.index("predecessor_runner_match"),
+            workflow.index("python3 -m unittest -v image_factory.build"),
+        )
+
+    def test_first_runner_acquisition_attempt_failed_closed_before_build(self):
+        contract = json.loads((ROOT / "build_contract.json").read_text())
+        attempt = contract["builder"]["runner_acquisition"]["consumed_attempts"][0]
+        receipt = json.loads((PROJECT / attempt["receipt"]["path"]).read_text())
+        status_path = PROJECT / receipt["sources"]["build_status"]["archived_path"]
+        status = json.loads(status_path.read_text())
+        pipeline = status["pipelinesStatus"][receipt["pipeline_id"]]
+        stages = {stage["id"]: stage for stage in pipeline["stages"]}
+        self.assertEqual(receipt["failure_boundary"]["stage0"]["duration_ms"], 395)
+        self.assertEqual(receipt["failure_boundary"]["assigned_runner"], "10.235.16.9")
+        self.assertEqual(receipt["failure_boundary"]["predecessor_runner"], "10.235.16.13")
+        self.assertFalse(receipt["failure_boundary"]["same_runner"])
+        self.assertFalse(receipt["failure_boundary"]["runner_local_tests_started"])
+        self.assertFalse(receipt["failure_boundary"]["volume_claimed"])
+        for stage_id in ("stage-1", "stage-2", "stage-3", "stage-4", "stage-5"):
+            self.assertEqual(stages[stage_id]["status"], "skipped", stage_id)
+        self.assertEqual(
+            receipt["terminal"]["workspace_stop"],
+            {"result": "Passed", "status": "Confirmed"},
+        )
+        self.assertEqual(receipt["terminal"]["running_workspaces_after_stop"], 0)
 
     def test_cnb_heredoc_terminators_survive_yaml_indentation(self):
         workflow = (PROJECT / ".cnb/aif_redroid_build.yml").read_text()
