@@ -1,0 +1,9 @@
+{
+  "schema_version": "aif.ctf-acceptance-input/v2",
+  "signed_evidence_index": {
+    "path": "evidence-index.json",
+    "sha256": "REPLACE_WITH_64_HEX_SHA256",
+    "signature_path": "evidence-index.sig",
+    "public_key_path": "verifier-public.pem"
+  }
+}

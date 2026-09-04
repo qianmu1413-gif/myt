@@ -1,0 +1,33 @@
+# AIF Phone 14 r45 CTF build lane
+
+This directory freezes the new canonical source and promotion contract. It does
+not inherit the historical r28 runtime verdict or the ReDroid r48 acquisition
+budget.
+
+The build is intentionally fail-closed. Run the control-plane build preflight
+first. A formal build may start only when all six receipt fields are bound to
+confirmed, digest-verified evidence and a signature-verified, nonce-bound
+`aif.ctf-one-shot-build-authorization/v1` is present.
+
+```bash
+python3 -m image_factory.ctf_control.cli build-preflight \
+  --preconditions image_factory/ctf_control/config/build_preconditions.v1.json \
+  --output /sealed/aif-r45/build_preflight.json
+```
+
+The diagnostic image is never promotion eligible. The formal image must be a
+`user` build signed with private release keys, use SELinux Enforcing and secure
+ADB, and pass both positive boot and AVB tamper-negative verification. Keybox
+material is injected per instance at runtime and never enters this build lane.
+
+After a formal artifact manifest exists, `compile_ctf_instance.py` is the r45
+instance compiler. It pins this contract digest, the formal artifact lineage,
+the selected frozen Profile, the sealed global identity ledger, and the
+generated identity manifest into one restricted instance input. The historical
+`aif_phone14/compile_instance.py` remains an explicit non-promotable r28/r48
+comparison path and is not the r45 entrypoint.
+
+No r45 formal build is started by merely adding this contract. The current
+preflight exits non-zero while any receipt or authorization is absent. This is
+intentional: the CNB budget/cache receipt, external release-key mapping, ARM64
+KVM host, and DRM render node have not yet been supplied in this workspace.

@@ -1,0 +1,13 @@
+{
+  "schema_version": "aif.ctf-identity-runtime-evidence/v1",
+  "observed_at": "REPLACE_WITH_ISO8601_TIME",
+  "chains": {
+    "framework": {"imeis": ["RESTRICTED_IMEI_1", "RESTRICTED_IMEI_2"], "imsi": "RESTRICTED_IMSI", "iccid": "RESTRICTED_ICCID"},
+    "at_command": {"imeis": ["RESTRICTED_IMEI_1", "RESTRICTED_IMEI_2"], "imsi": "RESTRICTED_IMSI", "iccid": "RESTRICTED_ICCID"},
+    "ctf_factory_api": {"imeis": ["RESTRICTED_IMEI_1", "RESTRICTED_IMEI_2"], "imsi": "RESTRICTED_IMSI", "iccid": "RESTRICTED_ICCID"}
+  },
+  "radio_state": {"radio_aidl_path_observed": false, "sim_state": "UNKNOWN", "active_subscription_ids": [], "default_data_sub_id": null, "cell_info_result": "NotRun", "modem_activity_result": "NotRun", "data_network_state": "UNKNOWN"},
+  "property_or_settings_fallback_used": false,
+  "identity_egress_filter_active": true,
+  "external_radio_registration": false
+}

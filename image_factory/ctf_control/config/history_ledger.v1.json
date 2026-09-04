@@ -1,0 +1,73 @@
+{
+  "schema_version": "aif.xhs-history-ledger/v1",
+  "classification_policy": ["publish-proven", "business-normal", "engineering-candidate", "failed/unknown"],
+  "samples": [
+    {
+      "sample_id": "a16-slot3-20260614",
+      "classification": "publish-proven",
+      "role": "historical_comparison_only",
+      "evidence": {"locator": "run-logs/xhs-ctf-audit/slot3_register_to_publish_20260614_135454", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Published detail/link chain and publish domains were recorded; this is not the selected A14 base."
+    },
+    {
+      "sample_id": "a16-slot5-20260621",
+      "classification": "publish-proven",
+      "role": "historical_comparison_only",
+      "evidence": {"locator": "run-logs/cloud-backups/slot5-a16-25019-success-20260621", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Successful historical A16 chain; no A14 inheritance."
+    },
+    {
+      "sample_id": "q14-t0001-20260727",
+      "classification": "business-normal",
+      "role": "historical_comparison_only",
+      "evidence": {"locator": "docs/XHS_T0001_INPLACE_SUCCESS_BASELINE_20260725.md", "available_in_this_worktree": false, "sha256": null},
+      "notes": "User-confirmed normal environment; not promoted to deep-base-clean or publish-proven."
+    },
+    {
+      "sample_id": "q14-mountclean-r5",
+      "classification": "engineering-candidate",
+      "role": "failure_mode_reference",
+      "evidence": {"locator": "云机环境资料整理/05-新建云机AB测试与镜像决策-20260827.md", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Required failures reduced from nine to six after safe runtime; automatic persistence not proven."
+    },
+    {
+      "sample_id": "q14-wrapper-r6",
+      "classification": "failed/unknown",
+      "role": "do_not_reuse",
+      "evidence": {"locator": "云机环境资料整理/05-新建云机AB测试与镜像决策-20260827.md", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Container ran but ADB/API were inaccessible."
+    },
+    {
+      "sample_id": "q14-r10",
+      "classification": "engineering-candidate",
+      "role": "failure_mode_reference",
+      "evidence": {"locator": "云机环境资料整理/10-无其它底座后的自建A14路线-20260828.md", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Best later Q14 research candidate but only one cold start and unresolved base/HAL gates."
+    },
+    {
+      "sample_id": "aif-r28-cnb-artifact",
+      "classification": "engineering-candidate",
+      "role": "resource_and_packaging_reference",
+      "evidence": {"locator": "image_factory/validation/evidence/aif-phone14-cnb-build-20260717T021900+0800/CNB_BUILD_EXECUTION_RECEIPT.json", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Build and OCI lineage passed; runtime, release signing, AVB and business gates were not run."
+    },
+    {
+      "sample_id": "a14-dataonly-r45-cnb",
+      "classification": "failed/unknown",
+      "role": "build_failure_reference",
+      "evidence": {"locator": ".cnb/aif_data_redroid_build.yml", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Repeated sync/quota/cancellation outcomes produced no deployable artifact; cache persistence was not proven."
+    },
+    {
+      "sample_id": "xhs-9431801-comment-20260902",
+      "classification": "failed/unknown",
+      "role": "current_business_failure_reference",
+      "evidence": {"locator": "云机环境资料整理/13-当前坑位评论失败单次取证与全环境整治计划-20260902.md", "available_in_this_worktree": false, "sha256": null},
+      "notes": "Comment was self-visible but invisible from another account; direct response classification and a same-version positive control are absent."
+    }
+  ],
+  "single_variable_rule": {
+    "fixed": ["system", "network", "account", "xhs_version", "action"],
+    "changed": ["exactly_one_declared_variable"]
+  }
+}

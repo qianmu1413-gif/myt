@@ -252,7 +252,11 @@ class LauncherContractTests(unittest.TestCase):
         self.deployment = {
             "schema_version": "aif.instance-deployment-input/v1",
             "classification": "restricted_instance_configuration",
-            "profile": {"id": "aif_phone14", "version": "r48.0"},
+            "profile": {
+                "id": "aif_phone14", "version": "r48.0",
+                "identity_namespace": "historical_aosp_test_baseline",
+                "promotion_eligible": False,
+            },
             "build_contract": {
                 "id": "aif_phone14_redroid_android14_r45_provider_validation_v1",
                 "sha256": "b" * 64,

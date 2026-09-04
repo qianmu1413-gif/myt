@@ -112,7 +112,11 @@ def deployment(seed: int) -> dict:
     return {
         "schema_version": "aif.instance-deployment-input/v1",
         "classification": "restricted_instance_configuration",
-        "profile": {"id": "aif_phone14"},
+        "profile": {
+            "id": "aif_phone14",
+            "identity_namespace": "historical_aosp_test_baseline",
+            "promotion_eligible": False,
+        },
         "instance": {
             "id": identity["instance_id"],
             "generation": identity["generation"],

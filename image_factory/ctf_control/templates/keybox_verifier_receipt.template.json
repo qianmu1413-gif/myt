@@ -1,0 +1,27 @@
+{
+  "schema_version": "aif.keybox-verifier-receipt/v1",
+  "binding_manifest_sha256": "REPLACE_WITH_CANONICAL_BINDING_SHA256",
+  "profile_id": "REPLACE_WITH_PROFILE_ID",
+  "instance_id_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "generation": 0,
+  "issued_at": "REPLACE_WITH_ISO8601_TIME",
+  "expires_at": "REPLACE_WITH_ISO8601_TIME",
+  "keymint_loaded": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+  "challenge": {
+    "result": "NotRun", "status": "Unknown", "evidence_sha256": null,
+    "challenge_id": null, "challenge_sha256": null, "returned_challenge_sha256": null,
+    "replay_protection": false, "device_state_sha256": null
+  },
+  "remote_verifier": {
+    "result": "NotRun", "status": "Unknown", "evidence_sha256": null,
+    "certificate_chain": "NotRun", "security_level": "NotRun", "security_level_value": null,
+    "verified_boot": "NotRun", "boot_state_sha256": null, "revocation": "NotRun"
+  },
+  "negative_tests": {
+    "wrong_challenge": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+    "modified_keybox": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+    "expired_or_revoked_certificate": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+    "wrong_profile_or_instance": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+    "old_generation_after_restore": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null}
+  }
+}

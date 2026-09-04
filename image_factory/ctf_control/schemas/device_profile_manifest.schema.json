@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aif.invalid/schemas/device_profile_manifest.schema.json",
+  "title": "Complete cross-layer device profile",
+  "type": "object",
+  "required": ["schema_version", "allowed_environment", "profile", "source", "system_binary_lineage_sha256", "sections", "capability_declarations", "cross_layer_consistency", "profile_eligible", "claims"],
+  "properties": {
+    "schema_version": {"const": "aif.device-profile-manifest/v1"},
+    "allowed_environment": {"const": "authorized_isolated_ctf"},
+    "profile": {"type": "object"},
+    "source": {"type": "object"},
+    "system_binary_lineage_sha256": {"type": ["string", "null"]},
+    "sections": {"type": "object", "required": ["build", "partitions", "display_gpu", "telephony", "sensors", "camera", "audio", "battery_thermal", "gnss", "security", "packages_webview"]},
+    "capability_declarations": {"type": "array"},
+    "cross_layer_consistency": {"type": "object"},
+    "profile_eligible": {"type": "boolean"},
+    "claims": {"type": "object"}
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": "aif.xhs-signal-matrix/v1",
+  "scope": "authorized_isolated_ctf",
+  "runtime_observed": [
+    {"signal": "telephony_imei_interfaces", "evidence": "runtime_call_or_permission_trace"},
+    {"signal": "oaid_family_interfaces", "evidence": "runtime_call_or_binder_trace"},
+    {"signal": "system_serial_attempt", "evidence": "runtime_call_trace"},
+    {"signal": "cpu_and_thermal", "evidence": "runtime_file_access_trace"},
+    {"signal": "proc", "evidence": "runtime_file_access_trace"},
+    {"signal": "mountinfo_and_environment_file_scan", "evidence": "runtime_file_access_trace"},
+    {"signal": "wifi_scan", "evidence": "runtime_permission_or_api_trace"},
+    {"signal": "biometric_can_authenticate", "evidence": "runtime_api_trace"},
+    {"signal": "clipboard", "evidence": "runtime_api_trace"},
+    {"signal": "modelportrait", "evidence": "network_endpoint_and_response_metadata"},
+    {"signal": "xt_qtaguid", "evidence": "runtime_file_access_trace"}
+  ],
+  "static_possible": [
+    "play_integrity",
+    "key_attestation",
+    "media_drm",
+    "usage_stats",
+    "install_source_time_and_signature",
+    "package_process_root_and_hook_scans",
+    "sensors"
+  ],
+  "not_observed": [],
+  "unknown": [
+    "server_side_risk_weights",
+    "complete_uploaded_field_set",
+    "internal_xhs_decision_rules"
+  ],
+  "evidence_policy": {
+    "pcap_proves_only": ["domain", "ip", "port", "timing"],
+    "pcap_does_not_prove": ["https_request_fields", "https_response_fields", "server_decision"],
+    "server_decision_sources": ["redacted_response_fields", "explicit_ui", "ctf_server_log"],
+    "not_observed_must_not_be_reported_as_not_read": true,
+    "return_values_may_not_be_modified_by_observer": true
+  }
+}

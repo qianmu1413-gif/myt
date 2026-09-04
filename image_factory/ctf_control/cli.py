@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Command-line entrypoint for the authorized Android 14 CTF control plane."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+from .acceptance import evaluate_acceptance
+from .artifact import create_artifact_manifest, evaluate_build_preconditions
+from .common import ContractError, canonical_sha256, ensure_outside_repository, file_sha256, load_object, write_new_json
+from .identity_lifecycle import (
+    create_identity,
+    update_public_runtime_result,
+    verify_three_chain,
+)
+from .keybox import audit_and_bind, finalize_binding
+from .profiles import create_profile_stub, validate_complete_profile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CONTROL = Path(__file__).resolve().parent
+DEFAULT_MATRIX = CONTROL / "config/profile_matrix.v1.json"
+DEFAULT_RECIPE = ROOT / "image_factory/profiles/aif_phone14_identity_recipe.json"
+DEFAULT_PRECONDITIONS = CONTROL / "config/build_preconditions.v1.json"
+DEFAULT_TRUST_POLICY = CONTROL / "config/evidence_trust.v1.json"
+GLOBAL_COLLISION_INDEX = Path("/sealed/aif/identity-collision-index.json")
+GLOBAL_CHALLENGE_INDEX = Path("/sealed/aif/keybox-challenge-index.json")
+
+
+def _emit(value: Any) -> None:
+    print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
+
+
+def _bootstrap(output: Path) -> dict[str, Any]:
+    matrix = load_object(DEFAULT_MATRIX)
+    output.mkdir(parents=True, exist_ok=False)
+    profile_paths: list[Path] = []
+    for profile_id in (
+        "aif_phone14",
+        "magiccloud_182_sm_s9210_v21",
+        "magiccloud_162_24053py09c_v21",
+        "magiccloud_160_23117rk66c_v21",
+    ):
+        path = output / "profiles" / f"{profile_id}.json"
+        write_new_json(path, create_profile_stub(matrix, profile_id))
+        profile_paths.append(path)
+    preflight = evaluate_build_preconditions(load_object(DEFAULT_PRECONDITIONS), ROOT)
+    preflight_path = output / "build_preflight.json"
+    write_new_json(preflight_path, preflight)
+    acceptance_input = {
+        "schema_version": "aif.ctf-acceptance-input/v1",
+        "artifact": {}, "identity": {}, "keybox": {}, "profile": {},
+        "runtime": {}, "lifecycle": {}, "xhs": {},
+    }
+    input_path = output / "acceptance_input.json"
+    write_new_json(input_path, acceptance_input)
+    report_path = output / "acceptance_report.json"
+    write_new_json(report_path, evaluate_acceptance(acceptance_input))
+    files = [preflight_path, input_path, report_path, *profile_paths]
+    index = {
+        "schema_version": "aif.ctf-control-bundle/v1",
+        "source_revision": "android-14.0.0_r45",
+        "files": {
+            str(path.relative_to(output)): {"sha256": file_sha256(path), "size": path.stat().st_size}
+            for path in files
+        },
+        "bundle_sha256": canonical_sha256(
+            {str(path.relative_to(output)): file_sha256(path) for path in files}
+        ),
+        "result": "Blocked",
+        "status": "Confirmed",
+        "reason": "Keybox, KVM runtime, complete profiles, clean MagicCloud slot, and XHS evidence are not supplied.",
+    }
+    write_new_json(output / "bundle_manifest.json", index)
+    return index
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    bootstrap = sub.add_parser("bootstrap")
+    bootstrap.add_argument("--output-dir", type=Path, required=True)
+
+    identity = sub.add_parser("generate-identity")
+    identity.add_argument("--profile-matrix", type=Path, default=DEFAULT_MATRIX)
+    identity.add_argument("--recipe-template", type=Path, default=DEFAULT_RECIPE)
+    identity.add_argument("--profile-id", required=True)
+    identity.add_argument("--instance-id", required=True)
+    identity.add_argument("--generation", type=int, required=True)
+    identity.add_argument("--collision-index", type=Path, default=GLOBAL_COLLISION_INDEX)
+    identity.add_argument("--restricted-output", type=Path, required=True)
+    identity.add_argument("--manifest-output", type=Path, required=True)
+
+    verify_identity = sub.add_parser("verify-identity")
+    verify_identity.add_argument("--restricted-identity", type=Path, required=True)
+    verify_identity.add_argument("--public-manifest", type=Path, required=True)
+    verify_identity.add_argument("--runtime-evidence", type=Path, required=True)
+    verify_identity.add_argument("--output", type=Path, required=True)
+
+    keybox = sub.add_parser("audit-keybox")
+    keybox.add_argument("--material", type=Path, required=True)
+    keybox.add_argument("--certificate-chain", type=Path, required=True)
+    keybox.add_argument("--authorization", type=Path, required=True)
+    keybox.add_argument("--profile-id", required=True)
+    keybox.add_argument("--instance-id", required=True)
+    keybox.add_argument("--generation", type=int, required=True)
+    keybox.add_argument("--output", type=Path, required=True)
+
+    finalize = sub.add_parser("finalize-keybox")
+    finalize.add_argument("--binding", type=Path, required=True)
+    finalize.add_argument("--runtime-evidence", type=Path, required=True)
+    finalize.add_argument("--verifier-receipt", type=Path, required=True)
+    finalize.add_argument("--verifier-signature", type=Path, required=True)
+    finalize.add_argument("--verifier-public-key", type=Path, required=True)
+    finalize.add_argument("--trust-policy", type=Path, default=DEFAULT_TRUST_POLICY)
+    finalize.add_argument("--challenge-index", type=Path, default=GLOBAL_CHALLENGE_INDEX)
+    finalize.add_argument("--output", type=Path, required=True)
+
+    stub = sub.add_parser("profile-stub")
+    stub.add_argument("--profile-matrix", type=Path, default=DEFAULT_MATRIX)
+    stub.add_argument("--profile-id", required=True)
+    stub.add_argument("--output", type=Path, required=True)
+
+    validate_profile = sub.add_parser("validate-profile")
+    validate_profile.add_argument("--manifest", type=Path, required=True)
+    validate_profile.add_argument("--evidence-root", type=Path, required=True)
+    validate_profile.add_argument("--output", type=Path, required=True)
+
+    preflight = sub.add_parser("build-preflight")
+    preflight.add_argument("--preconditions", type=Path, default=DEFAULT_PRECONDITIONS)
+    preflight.add_argument("--output", type=Path, required=True)
+
+    artifact = sub.add_parser("artifact-manifest")
+    artifact.add_argument("--artifact-dir", type=Path, required=True)
+    artifact.add_argument("--build-receipt", type=Path, required=True)
+    artifact.add_argument("--runtime-target", required=True)
+    artifact.add_argument("--variant", required=True)
+    artifact.add_argument("--output", type=Path, required=True)
+
+    acceptance = sub.add_parser("acceptance")
+    acceptance.add_argument("--input", type=Path, required=True)
+    acceptance.add_argument("--evidence-root", type=Path, required=True)
+    acceptance.add_argument("--trust-policy", type=Path, default=DEFAULT_TRUST_POLICY)
+    acceptance.add_argument("--output", type=Path, required=True)
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    try:
+        if args.command == "bootstrap":
+            result = _bootstrap(args.output_dir)
+        elif args.command == "generate-identity":
+            if args.collision_index.resolve() != GLOBAL_COLLISION_INDEX:
+                raise ContractError("CLI identity generation requires the sealed global collision index")
+            ensure_outside_repository(args.restricted_output, ROOT)
+            result = create_identity(
+                matrix_path=args.profile_matrix,
+                recipe_template_path=args.recipe_template,
+                profile_id=args.profile_id,
+                instance_id=args.instance_id,
+                generation=args.generation,
+                collision_index_path=args.collision_index,
+                restricted_identity_path=args.restricted_output,
+                public_manifest_path=args.manifest_output,
+            )
+        elif args.command == "verify-identity":
+            restricted = load_object(args.restricted_identity)
+            verification = verify_three_chain(restricted, load_object(args.runtime_evidence))
+            result = update_public_runtime_result(load_object(args.public_manifest), verification)
+            write_new_json(args.output, result)
+        elif args.command == "audit-keybox":
+            ensure_outside_repository(args.output, ROOT)
+            result = audit_and_bind(
+                repository=ROOT,
+                material_path=args.material,
+                certificate_chain_path=args.certificate_chain,
+                authorization_path=args.authorization,
+                profile_id=args.profile_id,
+                instance_id=args.instance_id,
+                generation=args.generation,
+                output_path=args.output,
+            )
+        elif args.command == "finalize-keybox":
+            ensure_outside_repository(args.output, ROOT)
+            if args.challenge_index.resolve() != GLOBAL_CHALLENGE_INDEX:
+                raise ContractError("CLI Keybox finalization requires the sealed global challenge ledger")
+            trust = load_object(args.trust_policy)
+            result = finalize_binding(
+                load_object(args.binding), load_object(args.runtime_evidence), repository=ROOT,
+                verifier_receipt_path=args.verifier_receipt,
+                signature_path=args.verifier_signature,
+                public_key_path=args.verifier_public_key,
+                trusted_public_key_sha256=set(trust.get("trusted_public_key_sha256", [])),
+                challenge_index_path=args.challenge_index,
+            )
+            write_new_json(args.output, result, mode=0o600)
+        elif args.command == "profile-stub":
+            result = create_profile_stub(load_object(args.profile_matrix), args.profile_id)
+            write_new_json(args.output, result)
+        elif args.command == "validate-profile":
+            result = validate_complete_profile(load_object(args.manifest), evidence_root=args.evidence_root)
+            write_new_json(args.output, result)
+        elif args.command == "build-preflight":
+            result = evaluate_build_preconditions(load_object(args.preconditions), ROOT)
+            write_new_json(args.output, result)
+        elif args.command == "artifact-manifest":
+            result = create_artifact_manifest(
+                artifact_dir=args.artifact_dir,
+                build_receipt_path=args.build_receipt,
+                output_path=args.output,
+                runtime_target=args.runtime_target,
+                variant=args.variant,
+            )
+        elif args.command == "acceptance":
+            trust = load_object(args.trust_policy)
+            result = evaluate_acceptance(
+                load_object(args.input), evidence_root=args.evidence_root,
+                trusted_public_key_sha256=set(trust.get("trusted_public_key_sha256", [])),
+            )
+            write_new_json(args.output, result)
+        else:
+            raise ContractError("unhandled command")
+    except (ContractError, OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"CTF control refused: {exc}") from exc
+    _emit(result)
+    if args.command == "build-preflight" and result.get("result") != "Passed":
+        return 2
+    if args.command == "validate-profile" and result.get("result") != "Passed":
+        return 2
+    if args.command == "verify-identity" and result.get("runtime_consistency", {}).get("result") != "Passed":
+        return 2
+    if args.command == "finalize-keybox" and result.get("keybox_verified", {}).get("result") != "Passed":
+        return 2
+    if args.command == "acceptance" and result.get("promotion", {}).get("result") != "Passed":
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

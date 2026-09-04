@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aif.invalid/schemas/artifact_manifest.schema.json",
+  "title": "AIF signed artifact manifest",
+  "type": "object",
+  "required": ["schema_version", "source_revision", "product", "variant", "runtime_target", "files", "artifact_set_sha256", "signed_partition_set_sha256", "source_lineage_sha256", "signing_gate", "avb_gate", "forbidden_payload_gate", "formal_artifact_ready", "claims"],
+  "properties": {
+    "schema_version": {"const": "aif.artifact-manifest/v1"},
+    "source_revision": {"const": "android-14.0.0_r45"},
+    "product": {"const": "AIF Phone 14"},
+    "variant": {"enum": ["diagnostic", "formal"]},
+    "runtime_target": {"enum": ["independent_arm64_kvm", "magiccloud_v3"]},
+    "files": {"type": "object"},
+    "artifact_set_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "signed_partition_set_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source_lineage_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "signing_gate": {"type": "object"},
+    "avb_gate": {"type": "object"},
+    "forbidden_payload_gate": {"type": "object"},
+    "formal_artifact_ready": {"type": "object"},
+    "claims": {"type": "object"}
+  }
+}

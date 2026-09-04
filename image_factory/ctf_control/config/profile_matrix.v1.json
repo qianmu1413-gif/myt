@@ -1,0 +1,74 @@
+{
+  "schema_version": "aif.ctf-profile-matrix/v1",
+  "allowed_environment": "authorized_isolated_ctf",
+  "selection_policy": "complete_cross_layer_gate_then_cold_boot_then_business_closure",
+  "profiles": [
+    {
+      "profile_id": "aif_phone14",
+      "layer": "neutral_baseline",
+      "display_name": "AIF Phone 14",
+      "source": "project_owned",
+      "priority": 0,
+      "ctf_tacs": ["99001401", "99001402"]
+    },
+    {
+      "profile_id": "magiccloud_182_sm_s9210_v21",
+      "layer": "magiccloud_online",
+      "display_name": "SM-S9210",
+      "online_id": 182,
+      "online_version": 21,
+      "android_version": 14,
+      "priority": 1,
+      "ctf_tacs": ["99001411", "99001412"]
+    },
+    {
+      "profile_id": "magiccloud_162_24053py09c_v21",
+      "layer": "magiccloud_online",
+      "display_name": "24053PY09C",
+      "online_id": 162,
+      "online_version": 21,
+      "android_version": 14,
+      "priority": 2,
+      "ctf_tacs": ["99001421", "99001422"]
+    },
+    {
+      "profile_id": "magiccloud_160_23117rk66c_v21",
+      "layer": "magiccloud_online",
+      "display_name": "23117RK66C",
+      "online_id": 160,
+      "online_version": 21,
+      "android_version": 14,
+      "priority": 3,
+      "ctf_tacs": ["99001431", "99001432"]
+    },
+    {
+      "profile_id": "magiccloud_227_sm_f7210",
+      "layer": "deterministic_fallback",
+      "display_name": "SM-F7210",
+      "online_id": 227,
+      "priority": 4,
+      "ctf_tacs": ["99001441", "99001442"]
+    },
+    {
+      "profile_id": "magiccloud_233_rmx3841",
+      "layer": "deterministic_fallback",
+      "display_name": "RMX3841",
+      "online_id": 233,
+      "priority": 5,
+      "ctf_tacs": ["99001451", "99001452"]
+    }
+  ],
+  "tac_policy": {
+    "namespace": "aif-authorized-ctf-non-gsma-claim/v1",
+    "numeric_structure_only": true,
+    "gsma_or_oem_allocation_claimed": false,
+    "external_use_allowed": false,
+    "copy_live_identifiers_allowed": false
+  },
+  "historical_controls": [
+    "official_q14",
+    "q14_mountclean_r5",
+    "q14_mountclean_r10",
+    "q14_0901_r2"
+  ]
+}

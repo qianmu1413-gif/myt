@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aif.invalid/schemas/keybox_binding_manifest.schema.json",
+  "title": "Keybox binding manifest",
+  "type": "object",
+  "required": ["schema_version", "allowed_environment", "authorization", "binding", "material", "layers", "negative_tests", "keybox_verified", "claims"],
+  "properties": {
+    "schema_version": {"const": "aif.keybox-binding-manifest/v1"},
+    "allowed_environment": {"const": "authorized_isolated_ctf"},
+    "authorization": {"type": "object"},
+    "binding": {"type": "object"},
+    "material": {"type": "object"},
+    "layers": {"type": "object", "required": ["file_integrity", "keymint_loaded", "challenge_bound", "remote_verifier"]},
+    "negative_tests": {"type": "object", "required": ["wrong_challenge", "modified_keybox", "expired_or_revoked_certificate", "wrong_profile_or_instance", "old_generation_after_restore"]},
+    "keybox_verified": {"$ref": "#/$defs/verdict"},
+    "claims": {"type": "object"}
+  },
+  "$defs": {"verdict": {"type": "object", "required": ["result", "status"], "properties": {"result": {"enum": ["Passed", "Failed", "Blocked", "NotRun"]}, "status": {"enum": ["Confirmed", "Unknown"]}}}}
+}

@@ -352,6 +352,8 @@ def compile_instance(
         "profile": {
             "id": profile["profile_id"],
             "version": profile["profile_version"],
+            "identity_namespace": "historical_aosp_test_baseline",
+            "promotion_eligible": False,
             "sha256": _sha256(profile_path),
             "runtime_role": profile.get("role", "canonical_candidate"),
             "canonical_artifact_inherited": contract_kind == "cuttlefish_vm",

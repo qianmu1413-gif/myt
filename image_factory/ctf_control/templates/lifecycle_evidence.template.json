@@ -1,0 +1,11 @@
+{
+  "schema_version": "aif.ctf-lifecycle-evidence/v1",
+  "binding": {"profile_id": "REPLACE", "instance_id_sha256": "REPLACE", "generation": 0, "identity_sha256": "REPLACE", "keybox_binding_sha256": "REPLACE", "source_lineage_sha256": "REPLACE", "signed_partition_set_sha256": "REPLACE", "magiccloud_host_fingerprint_sha256": "REPLACE", "magiccloud_slot": 0},
+  "instances": [],
+  "new_device_generation_rotation": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+  "backup_restore_identity_stability": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+  "soak_hours": 0,
+  "soak_evidence": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+  "cross_instance_unique": false,
+  "static_placeholder_used": false
+}

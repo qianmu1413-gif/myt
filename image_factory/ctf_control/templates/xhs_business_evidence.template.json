@@ -1,0 +1,52 @@
+{
+  "schema_version": "aif.xhs-business-evidence/v1",
+  "versions": [
+    {
+      "version_name": "9.33.4",
+      "version_code": 9334801,
+      "fresh_userdata": true,
+      "independent_ctf_account": true,
+      "single_comment_submission": true,
+      "single_publish_submission": true,
+      "readonly_rechecks": ["immediate", "2h", "24h"],
+      "binding": {"profile_id": "REPLACE", "instance_id_sha256": "REPLACE", "generation": 0, "identity_sha256": "REPLACE", "keybox_binding_sha256": "REPLACE", "source_lineage_sha256": "REPLACE", "signed_partition_set_sha256": "REPLACE", "magiccloud_artifact_sha256": "REPLACE", "magiccloud_host_fingerprint_sha256": "REPLACE", "magiccloud_slot": 0, "account_sha256": "REPLACE", "userdata_lineage_sha256": "REPLACE", "xhs_session_sha256": "REPLACE", "install_apk_sha256": "REPLACE", "comment_action_id_sha256": "REPLACE", "publish_action_id_sha256": "REPLACE"},
+      "zero_account_signal_evidence": {"result": "NotRun", "status": "Unknown", "path": null, "evidence_sha256": null, "observed_at": null, "source_type": null, "producer": null},
+      "preflight_evidence": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "login_evidence": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "business_normal": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "comment_proven": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "other_account_visible": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "publish_proven": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "recheck_evidence": {"immediate": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null}, "2h": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null}, "24h": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null}},
+      "detail_or_link_sha256": null,
+      "response_field_allowlist": []
+    },
+    {
+      "version_name": "9.43.1",
+      "version_code": 9431801,
+      "fresh_userdata": true,
+      "independent_ctf_account": true,
+      "single_comment_submission": true,
+      "single_publish_submission": true,
+      "readonly_rechecks": ["immediate", "2h", "24h"],
+      "binding": {"profile_id": "REPLACE", "instance_id_sha256": "REPLACE", "generation": 0, "identity_sha256": "REPLACE", "keybox_binding_sha256": "REPLACE", "source_lineage_sha256": "REPLACE", "signed_partition_set_sha256": "REPLACE", "magiccloud_artifact_sha256": "REPLACE", "magiccloud_host_fingerprint_sha256": "REPLACE", "magiccloud_slot": 0, "account_sha256": "REPLACE", "userdata_lineage_sha256": "REPLACE", "xhs_session_sha256": "REPLACE", "install_apk_sha256": "REPLACE", "comment_action_id_sha256": "REPLACE", "publish_action_id_sha256": "REPLACE"},
+      "zero_account_signal_evidence": {"result": "NotRun", "status": "Unknown", "path": null, "evidence_sha256": null, "observed_at": null, "source_type": null, "producer": null},
+      "preflight_evidence": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "login_evidence": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "business_normal": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "comment_proven": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "other_account_visible": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "publish_proven": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null},
+      "recheck_evidence": {"immediate": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null}, "2h": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null}, "24h": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null}},
+      "detail_or_link_sha256": null,
+      "response_field_allowlist": []
+    }
+  ],
+  "evidence_policy": {
+    "pcap_is_metadata_only": true,
+    "repeat_submission_for_recheck_allowed": false,
+    "diagnostic_image_business_proof_allowed": false,
+    "business_evidence_required_fields": ["path", "evidence_sha256", "observed_at", "source_type", "producer"],
+    "pcap_allowed_as_business_proof": false
+  }
+}

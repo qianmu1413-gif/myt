@@ -1,0 +1,17 @@
+{
+  "schema_version": "aif.keybox-authorization/v1",
+  "authorization_id": "REPLACE_WITH_CTF_AUTHORIZATION_ID",
+  "issuer": "REPLACE_WITH_AUTHORIZED_CTF_LAB",
+  "allowed_environment": "authorized_isolated_ctf",
+  "allowed_profiles": ["aif_phone14"],
+  "allowed_instance_ids": ["REPLACE_WITH_INSTANCE_ID"],
+  "valid_from": "2026-01-01T00:00:00+00:00",
+  "expires_at": "2027-01-01T00:00:00+00:00",
+  "multi_instance_allowed": false,
+  "material_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "certificate_chain_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "material_public_key_sha256": "REPLACE_WITH_LEAF_SPKI_64_HEX_SHA256",
+  "revoked_certificate_sha256": [],
+  "allowed_security_levels": ["SOFTWARE", "TRUSTED_ENVIRONMENT"],
+  "oem_or_google_trust_claimed": false
+}

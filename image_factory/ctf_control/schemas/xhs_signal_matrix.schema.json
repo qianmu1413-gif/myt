@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aif.invalid/schemas/xhs_signal_matrix.schema.json",
+  "title": "Xiaohongshu signal evidence matrix",
+  "type": "object",
+  "required": ["schema_version", "scope", "runtime_observed", "static_possible", "not_observed", "unknown", "evidence_policy"],
+  "properties": {
+    "schema_version": {"const": "aif.xhs-signal-matrix/v1"},
+    "scope": {"const": "authorized_isolated_ctf"},
+    "runtime_observed": {"type": "array"},
+    "static_possible": {"type": "array"},
+    "not_observed": {"type": "array"},
+    "unknown": {"type": "array"},
+    "evidence_policy": {"type": "object"}
+  }
+}

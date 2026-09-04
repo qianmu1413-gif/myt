@@ -1,0 +1,22 @@
+{
+  "schema_version": "aif.ctf-runtime-evidence/v1",
+  "binding": {"profile_id": "REPLACE", "instance_id_sha256": "REPLACE", "generation": 0, "identity_sha256": "REPLACE", "keybox_binding_sha256": "REPLACE", "source_lineage_sha256": "REPLACE", "signed_partition_set_sha256": "REPLACE", "magiccloud_host_fingerprint_sha256": "REPLACE", "magiccloud_slot": 0},
+  "targets": {
+    "independent_arm64_kvm": {
+      "boot": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "framework": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "secure_adb": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "selinux_enforcing": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "verified_boot": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "radio_state_machine": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null}
+    },
+    "magiccloud_v3": {
+      "boot": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "framework": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "secure_adb": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "selinux_enforcing": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "verified_boot": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null},
+      "radio_state_machine": {"result": "NotRun", "status": "Unknown", "evidence_sha256": null, "observed_at": null}
+    }
+  }
+}

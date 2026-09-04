@@ -1,0 +1,23 @@
+{
+  "schema_version": "aif.magiccloud-runtime-contract/v1",
+  "source_revision": "android-14.0.0_r45",
+  "source_product": "AIF Phone 14",
+  "artifact_lineage": "same_signed_source_as_independent_arm64_kvm",
+  "slot_range": [1, 5],
+  "overwrite_existing_instance_allowed": false,
+  "delete_historical_instance_allowed": false,
+  "self_contained_requirements": [
+    "adb",
+    "control_api",
+    "android_framework",
+    "startup_services",
+    "radio_identity_input",
+    "keybox_injection_hook"
+  ],
+  "forbidden_dependencies": [
+    "/dev_staged_runtime_script",
+    "manual_adb_repair",
+    "inherited_cuttlefish_avb_verdict"
+  ],
+  "promotion_requires_magiccloud_boot_chain_evidence": true
+}

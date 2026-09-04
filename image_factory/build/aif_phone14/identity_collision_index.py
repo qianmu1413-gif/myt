@@ -50,6 +50,7 @@ def _empty_index() -> dict[str, Any]:
     return {
         "schema_version": SCHEMA,
         "classification": "restricted_hashed_identity_index",
+        "lineages": {},
         "records": {},
     }
 
@@ -66,8 +67,11 @@ def _load(path: Path) -> dict[str, Any]:
         or value.get("schema_version") != SCHEMA
         or value.get("classification") != "restricted_hashed_identity_index"
         or not isinstance(value.get("records"), dict)
+        or not isinstance(value.get("lineages", {}), dict)
     ):
         raise IdentityCollisionError("identity collision index has an unsupported schema")
+    if value["records"] and "lineages" not in value:
+        raise IdentityCollisionError("identity collision index is malformed; nonempty legacy v2 requires offline migration")
     for key, record in value["records"].items():
         if not isinstance(key, str) or not key or not isinstance(record, dict):
             raise IdentityCollisionError("identity collision index record is malformed")
@@ -84,10 +88,23 @@ def _load(path: Path) -> dict[str, Any]:
             )
         ):
             raise IdentityCollisionError("identity collision index record is malformed")
+    for lineage_hash, lineage in value.get("lineages", {}).items():
+        if (
+            not isinstance(lineage_hash, str)
+            or not SHA256_RE.fullmatch(lineage_hash)
+            or not isinstance(lineage, dict)
+            or isinstance(lineage.get("latest_generation"), bool)
+            or not isinstance(lineage.get("latest_generation"), int)
+            or lineage["latest_generation"] < 0
+            or not isinstance(lineage.get("latest_identity_sha256"), str)
+            or not SHA256_RE.fullmatch(lineage["latest_identity_sha256"])
+        ):
+            raise IdentityCollisionError("identity collision index lineage is malformed")
+    value.setdefault("lineages", {})
     return value
 
 
-def _record(deployment: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def _record(deployment: dict[str, Any]) -> tuple[str, str, int, dict[str, Any]]:
     try:
         identity = validate_deployment_identity(deployment)
     except IdentityValidationError as exc:
@@ -109,22 +126,36 @@ def _record(deployment: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         values[field] = digest
 
     instance = deployment["instance"]
-    key = f"{deployment['profile']['id']}:{instance['id']}:{instance['generation']}"
-    return key, {
+    lineage_key = f"{deployment['profile']['id']}:{instance['id']}"
+    generation = instance["generation"]
+    key = f"{lineage_key}:{generation}"
+    return key, hashlib.sha256(lineage_key.encode()).hexdigest(), generation, {
         "identity_sha256": identity["identity_sha256"],
         "value_sha256": values,
     }
 
 
 def reserve(deployment: dict[str, Any], index_path: Path) -> dict[str, Any]:
-    key, record = _record(deployment)
+    key, lineage_hash, generation, record = _record(deployment)
     index_path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = index_path.with_name(index_path.name + ".lock")
     with lock_path.open("a+", encoding="utf-8") as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         index = _load(index_path)
         records = index["records"]
+        lineages = index["lineages"]
         existing = records.get(key)
+        lineage = lineages.get(lineage_hash)
+        if lineage is None and generation != 0:
+            raise IdentityCollisionError("first identity generation for a lineage must be 0")
+        if lineage is not None:
+            latest = lineage["latest_generation"]
+            if generation < latest:
+                raise IdentityCollisionError("identity generation rollback is forbidden")
+            if generation > latest + 1:
+                raise IdentityCollisionError("identity generation must increase exactly by one")
+            if generation == latest and existing is None:
+                raise IdentityCollisionError("latest lineage record is missing")
         if existing is not None:
             if existing != record:
                 raise IdentityCollisionError(
@@ -152,6 +183,10 @@ def reserve(deployment: dict[str, Any], index_path: Path) -> dict[str, Any]:
                     + ", ".join(domains)
                 )
             records[key] = record
+            lineages[lineage_hash] = {
+                "latest_generation": generation,
+                "latest_identity_sha256": record["identity_sha256"],
+            }
             payload = json.dumps(index, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
             fd, temporary_name = tempfile.mkstemp(
                 prefix=index_path.name + ".",

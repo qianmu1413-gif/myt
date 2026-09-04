@@ -1,0 +1,70 @@
+{
+  "schema_version": "aif.phone14-r45-ctf-build-contract/v1",
+  "contract_id": "aif_phone14_android14_r45_ctf_v1",
+  "source": {
+    "manifest_url": "https://android.googlesource.com/platform/manifest",
+    "revision": "android-14.0.0_r45",
+    "manifest_commit": "cdd65f69a8434b04def0262e13b55af8da8527cd",
+    "base_product": "aosp_cf_arm64_only_phone"
+  },
+  "product": {
+    "name": "AIF Phone 14",
+    "product": "aif_phone14",
+    "guest_architecture": "arm64",
+    "gms": false,
+    "gaid": false,
+    "play_integrity_claimed": false
+  },
+  "variants": {
+    "diagnostic": {
+      "android_variant": "userdebug",
+      "release_keys_required": false,
+      "business_promotion_allowed": false,
+      "observer_changes_return_values": false
+    },
+    "formal": {
+      "android_variant": "user",
+      "release_keys_required": true,
+      "selinux": "enforcing",
+      "secure_adb": true,
+      "avb_positive_and_tamper_negative_required": true,
+      "business_promotion_allowed": true
+    }
+  },
+  "builder": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "minimum_effective_ram_gib": 64,
+    "minimum_workspace_gib": 400,
+    "required_preflight": "image_factory/ctf_control/config/build_preconditions.v1.json",
+    "single_controlled_formal_build": true,
+    "source_sync_retry_limit": 2,
+    "cross_build_persistent_cache_required": true
+  },
+  "runtime_sequence": [
+    "independent_arm64_kvm_cuttlefish",
+    "magiccloud_v3_same_signed_source_adapter"
+  ],
+  "runtime_requirements": {
+    "independent_arm64_kvm": ["/dev/kvm", "drm_render_node", "arm64_cvd_host_package"],
+    "magiccloud_v3": ["self_contained_adb", "self_contained_api", "framework", "startup_services", "separate_boot_chain_acceptance"]
+  },
+  "signing": {
+    "private_release_keys_outside_repository": true,
+    "keybox_key_domain_separate": true,
+    "apk_apex_mapping_receipt_required": true,
+    "signed_target_files_required": true,
+    "test_dev_key_scan_required": true
+  },
+  "required_outputs": [
+    "boot.img", "init_boot.img", "vendor_boot.img", "vbmeta.img", "vbmeta_system.img", "vbmeta_vendor_dlkm.img",
+    "super.img", "system.img", "system_ext.img", "product.img", "vendor.img", "odm.img",
+    "vendor_dlkm.img", "userdata.img", "signed_target_files.zip", "cvd-host_package.tar.gz",
+    "sbom.spdx.json", "oci-manifest.json", "signing_manifest.json"
+  ],
+  "forbidden_image_payloads": [
+    "xiaohongshu_apk", "account", "cookie", "old_userdata", "contacts", "media_history",
+    "keybox_private_material", "runtime_root", "business_app_hook", "xhs_specific_firewall"
+  ],
+  "assertion": {"result": "NotRun", "status": "Unknown"}
+}

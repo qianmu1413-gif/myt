@@ -14,7 +14,16 @@ IDENTITY_SCHEMA = "aif.telephony-identity/v1"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 MAC_RE = re.compile(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")
 SERIAL_RE = re.compile(r"^AIF14[0-9A-F]{12}$")
-SUPPORTED_IMEI_TACS = ("35824005", "35824005")
+LEGACY_IMEI_TACS = ("35824005", "35824005")
+CTF_TAC_NAMESPACE = "aif-authorized-ctf-non-gsma-claim/v1"
+FROZEN_PROFILE_TACS = {
+    "aif_phone14": ("99001401", "99001402"),
+    "magiccloud_182_sm_s9210_v21": ("99001411", "99001412"),
+    "magiccloud_162_24053py09c_v21": ("99001421", "99001422"),
+    "magiccloud_160_23117rk66c_v21": ("99001431", "99001432"),
+    "magiccloud_227_sm_f7210": ("99001441", "99001442"),
+    "magiccloud_233_rmx3841": ("99001451", "99001452"),
+}
 
 SUPPORTED_OPERATOR_TEMPLATES = {
     "cn_ctf_46000_v1": {
@@ -129,7 +138,32 @@ def validate_deployment_identity(deployment: dict[str, Any]) -> dict[str, Any]:
         raise IdentityValidationError("identity IMEIs must be distinct")
     if not all(_valid_luhn(value, 15) for value in imeis):
         raise IdentityValidationError("identity contains an invalid IMEI or Luhn digit")
-    if tuple(value[:8] for value in imeis) != SUPPORTED_IMEI_TACS:
+    declared_tacs = profile.get("ctf_tacs")
+    if declared_tacs is None:
+        if (
+            profile.get("identity_namespace") != "historical_aosp_test_baseline"
+            or profile.get("promotion_eligible") is not False
+        ):
+            raise IdentityValidationError("legacy AOSP TACs require an explicit non-promotable namespace")
+        supported_tacs = LEGACY_IMEI_TACS
+    else:
+        frozen_tacs = FROZEN_PROFILE_TACS.get(profile_id)
+        if (
+            profile.get("ctf_tac_namespace") != CTF_TAC_NAMESPACE
+            or frozen_tacs is None
+            or not isinstance(declared_tacs, list)
+            or len(declared_tacs) != 2
+            or len(set(declared_tacs)) != 2
+            or any(
+                not isinstance(value, str) or len(value) != 8 or not value.isdigit()
+                for value in declared_tacs
+            )
+        ):
+            raise IdentityValidationError("deployment profile CTF TAC declaration is invalid")
+        supported_tacs = tuple(declared_tacs)
+        if supported_tacs != frozen_tacs:
+            raise IdentityValidationError("deployment profile CTF TACs do not match the frozen matrix")
+    if tuple(value[:8] for value in imeis) != supported_tacs:
         raise IdentityValidationError("identity IMEI TAC is outside the frozen recipe")
     if (
         identity.get("imei") != imeis[0]

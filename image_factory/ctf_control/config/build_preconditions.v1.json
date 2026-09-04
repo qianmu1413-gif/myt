@@ -1,0 +1,32 @@
+{
+  "schema_version": "aif.ctf-build-preconditions/v1",
+  "source_revision": "android-14.0.0_r45",
+  "product": "AIF Phone 14",
+  "gms_policy": "absent",
+  "variants": {
+    "diagnostic": {
+      "android_variant": "userdebug",
+      "promotion_eligible": false,
+      "observes_without_return_value_changes": true
+    },
+    "formal": {
+      "android_variant": "user",
+      "signing": "private_release_keys",
+      "selinux": "enforcing",
+      "secure_adb": true,
+      "avb_required": true,
+      "promotion_eligible": true
+    }
+  },
+  "required_receipts": {
+    "cnb_budget_live": null,
+    "cross_build_cache_persistent": null,
+    "apk_apex_release_sign_mapping": null,
+    "signing_key_domain_separated_from_keybox": null,
+    "arm64_kvm_present": null,
+    "drm_render_node_present": null
+  },
+  "build_authorization": null,
+  "sync_retry_limit": 2,
+  "reason": "Formal build remains blocked until every receipt is supplied and build_authorized is explicitly true."
+}

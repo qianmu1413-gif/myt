@@ -1,0 +1,7 @@
+{
+  "schema_version": "aif.ctf-evidence-trust/v1",
+  "trusted_public_key_sha256": [],
+  "result": "Blocked",
+  "status": "Confirmed",
+  "reason": "CTF lab verifier public key has not been approved and pinned"
+}

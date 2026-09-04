@@ -1,0 +1,32 @@
+{
+  "schema_version": "aif.ctf-evidence-index/v1",
+  "issued_at": "REPLACE_WITH_ISO8601_TIME",
+  "expires_at": "REPLACE_WITH_ISO8601_TIME",
+  "binding": {
+    "profile_id": "REPLACE", "instance_id_sha256": "REPLACE", "generation": 0,
+    "identity_sha256": "REPLACE", "keybox_binding_sha256": "REPLACE",
+    "source_lineage_sha256": "REPLACE", "signed_partition_set_sha256": "REPLACE",
+    "magiccloud_host_fingerprint_sha256": "REPLACE", "magiccloud_slot": 0,
+    "magiccloud_artifact_sha256": "REPLACE",
+    "xhs_versions": {
+      "9.33.4": {"account_sha256": "REPLACE", "userdata_lineage_sha256": "REPLACE", "xhs_session_sha256": "REPLACE", "install_apk_sha256": "REPLACE", "comment_action_id_sha256": "REPLACE", "publish_action_id_sha256": "REPLACE"},
+      "9.43.1": {"account_sha256": "REPLACE", "userdata_lineage_sha256": "REPLACE", "xhs_session_sha256": "REPLACE", "install_apk_sha256": "REPLACE", "comment_action_id_sha256": "REPLACE", "publish_action_id_sha256": "REPLACE"}
+    }
+  },
+  "files": {
+    "artifact_independent": {"path": "artifact-independent.json", "sha256": "REPLACE"},
+    "artifact_magiccloud": {"path": "artifact-magiccloud.json", "sha256": "REPLACE"},
+    "identity": {"path": "identity.json", "sha256": "REPLACE"},
+    "identity_runtime_verification": {"path": "identity-runtime-verification.json", "sha256": "REPLACE"},
+    "keybox": {"path": "keybox.json", "sha256": "REPLACE"},
+    "profile": {"path": "profile.json", "sha256": "REPLACE"},
+    "runtime": {"path": "runtime.json", "sha256": "REPLACE"},
+    "lifecycle": {"path": "lifecycle.json", "sha256": "REPLACE"},
+    "xhs": {"path": "xhs.json", "sha256": "REPLACE"},
+    "slot_gate": {"path": "slot-gate.json", "sha256": "REPLACE"},
+    "magiccloud_adapter_candidate": {"path": "magiccloud-adapter-candidate.json", "sha256": "REPLACE"},
+    "magiccloud_adapter_bundle": {"path": "magiccloud-v3-bundle.tar.gz", "sha256": "REPLACE"},
+    "deployment_request": {"path": "deployment-request.json", "sha256": "REPLACE"},
+    "deployment_receipt": {"path": "deployment-receipt.json", "sha256": "REPLACE"}
+  }
+}
