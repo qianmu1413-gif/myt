@@ -47,14 +47,19 @@ build nonce for the single controlled formal build.
 
 The raw identity is written mode `0600`; the public manifest contains only
 hashes. Do not place the restricted output or collision index in Git.
+The default sealed root is `/sealed/aif`. On hosts with a read-only system root,
+set `AIF_CTF_SEALED_ROOT` to one fixed, mode-`0700`, repository-external
+directory. The CLI still requires the collision index and challenge ledger at
+their canonical names under that root.
 
 ```bash
+AIF_CTF_SEALED_ROOT=/secure/aif \
 python3 -m image_factory.ctf_control.cli generate-identity \
   --profile-id magiccloud_182_sm_s9210_v21 \
   --instance-id ctf-a14-001 --generation 0 \
-  --collision-index /sealed/aif/identity-collision-index.json \
-  --restricted-output /sealed/aif/ctf-a14-001/identity.json \
-  --manifest-output /sealed/aif/ctf-a14-001/ctf_identity_manifest.json
+  --collision-index /secure/aif/identity-collision-index.json \
+  --restricted-output /secure/aif/ctf-a14-001/identity.json \
+  --manifest-output /secure/aif/ctf-a14-001/ctf_identity_manifest.json
 ```
 
 After boot, fill `templates/identity_runtime_evidence.template.json` from the

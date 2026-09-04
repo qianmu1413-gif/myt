@@ -5,8 +5,10 @@ import datetime as dt
 import hashlib
 import io
 import json
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import tarfile
 import unittest
@@ -42,6 +44,74 @@ def passed() -> dict:
 
 
 class IdentityLifecycleTests(unittest.TestCase):
+    def test_cli_accepts_fixed_external_sealed_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sealed = root / "sealed"
+            instance = sealed / "instances" / "ctf-a14-cli"
+            env = os.environ.copy()
+            env["AIF_CTF_SEALED_ROOT"] = str(sealed)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "image_factory.ctf_control.cli",
+                    "generate-identity",
+                    "--profile-id",
+                    "aif_phone14",
+                    "--instance-id",
+                    "ctf-a14-cli",
+                    "--generation",
+                    "0",
+                    "--collision-index",
+                    str(sealed / "identity-collision-index.json"),
+                    "--restricted-output",
+                    str(instance / "identity.json"),
+                    "--manifest-output",
+                    str(instance / "ctf_identity_manifest.json"),
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((sealed / "identity-collision-index.json").is_file())
+            self.assertEqual(load(instance / "ctf_identity_manifest.json")["instance"]["generation"], 0)
+
+            unsafe_root = ROOT / ".unsafe-ctf-sealed-test"
+            unsafe_env = env.copy()
+            unsafe_env["AIF_CTF_SEALED_ROOT"] = str(unsafe_root)
+            rejected = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "image_factory.ctf_control.cli",
+                    "generate-identity",
+                    "--profile-id",
+                    "aif_phone14",
+                    "--instance-id",
+                    "ctf-a14-unsafe",
+                    "--generation",
+                    "0",
+                    "--collision-index",
+                    str(unsafe_root / "identity-collision-index.json"),
+                    "--restricted-output",
+                    str(root / "unsafe-identity.json"),
+                    "--manifest-output",
+                    str(root / "unsafe-public.json"),
+                ],
+                cwd=ROOT,
+                env=unsafe_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("outside the repository", rejected.stderr)
+            self.assertFalse((unsafe_root / "identity-collision-index.json").exists())
+
     def test_profile_matrix_has_globally_unique_test_tacs_and_fixed_order(self) -> None:
         matrix = load(MATRIX)
         self.assertEqual(

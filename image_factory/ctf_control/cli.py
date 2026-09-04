@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +27,9 @@ DEFAULT_MATRIX = CONTROL / "config/profile_matrix.v1.json"
 DEFAULT_RECIPE = ROOT / "image_factory/profiles/aif_phone14_identity_recipe.json"
 DEFAULT_PRECONDITIONS = CONTROL / "config/build_preconditions.v1.json"
 DEFAULT_TRUST_POLICY = CONTROL / "config/evidence_trust.v1.json"
-GLOBAL_COLLISION_INDEX = Path("/sealed/aif/identity-collision-index.json")
-GLOBAL_CHALLENGE_INDEX = Path("/sealed/aif/keybox-challenge-index.json")
+SEALED_ROOT = Path(os.environ.get("AIF_CTF_SEALED_ROOT", "/sealed/aif")).expanduser().resolve()
+GLOBAL_COLLISION_INDEX = SEALED_ROOT / "identity-collision-index.json"
+GLOBAL_CHALLENGE_INDEX = SEALED_ROOT / "keybox-challenge-index.json"
 
 
 def _emit(value: Any) -> None:
@@ -156,6 +158,7 @@ def main() -> int:
         elif args.command == "generate-identity":
             if args.collision_index.resolve() != GLOBAL_COLLISION_INDEX:
                 raise ContractError("CLI identity generation requires the sealed global collision index")
+            ensure_outside_repository(args.collision_index, ROOT)
             ensure_outside_repository(args.restricted_output, ROOT)
             result = create_identity(
                 matrix_path=args.profile_matrix,
@@ -188,6 +191,7 @@ def main() -> int:
             ensure_outside_repository(args.output, ROOT)
             if args.challenge_index.resolve() != GLOBAL_CHALLENGE_INDEX:
                 raise ContractError("CLI Keybox finalization requires the sealed global challenge ledger")
+            ensure_outside_repository(args.challenge_index, ROOT)
             trust = load_object(args.trust_policy)
             result = finalize_binding(
                 load_object(args.binding), load_object(args.runtime_evidence), repository=ROOT,
