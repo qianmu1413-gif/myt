@@ -1,0 +1,28 @@
+{
+  "schema_version": "aif.cnb-lane-contract/v1",
+  "contract_id": "aif_phone14_r45_formal_cnb_builder_v1",
+  "provider": {
+    "name": "CNB",
+    "required_environment": {"CI": "true", "CNB": "true"}
+  },
+  "roles": {
+    "builder": {
+      "events": ["api_trigger_aif_phone14_r45_formal_build"],
+      "os": "Linux",
+      "architectures": ["x86_64", "amd64"],
+      "minimum_cpu_count": 32,
+      "minimum_ram_gib": 64,
+      "minimum_free_disk_gib": 400,
+      "required_tools": ["bash", "git", "python3", "repo"]
+    }
+  },
+  "safety": {
+    "explicit_trigger_only": true,
+    "automatic_push_disabled": true,
+    "push_requires_consumed_authorization": true,
+    "aosp_source_sync_allowed": true,
+    "instance_creation_allowed": false,
+    "artifact_mutation_allowed": true,
+    "promotion_without_runtime_allowed": false
+  }
+}

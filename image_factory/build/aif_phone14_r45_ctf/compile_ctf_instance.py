@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,8 @@ CONTRACT = HERE / "build_contract.json"
 CONTRACT_SHA256 = "d7a4f438ca0c5383ae5526a14353d0a1d4fb58acee05cdb7e06131487164ecb9"
 MATRIX = ROOT / "image_factory/ctf_control/config/profile_matrix.v1.json"
 RECIPE = ROOT / "image_factory/profiles/aif_phone14_identity_recipe.json"
-GLOBAL_COLLISION_INDEX = Path("/sealed/aif/identity-collision-index.json")
+SEALED_ROOT = Path(os.environ.get("AIF_CTF_SEALED_ROOT", "/sealed/aif")).expanduser().resolve()
+GLOBAL_COLLISION_INDEX = SEALED_ROOT / "identity-collision-index.json"
 
 
 def compile_instance(

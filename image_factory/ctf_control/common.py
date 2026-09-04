@@ -82,12 +82,12 @@ def aggregate(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def ensure_outside_repository(path: Path, repository: Path) -> Path:
+    if path.expanduser().is_symlink():
+        raise ContractError("restricted material cannot be a symlink")
     resolved = path.expanduser().resolve()
     repo = repository.resolve()
     if resolved == repo or repo in resolved.parents:
         raise ContractError("restricted key material must remain outside the repository")
-    if resolved.is_symlink():
-        raise ContractError("restricted material cannot be a symlink")
     return resolved
 
 

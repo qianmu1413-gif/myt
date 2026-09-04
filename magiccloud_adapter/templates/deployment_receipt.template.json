@@ -1,0 +1,37 @@
+{
+  "schema_version": "aif.magiccloud-deployment-receipt/v2",
+  "host": "REPLACE_WITH_HOST",
+  "host_fingerprint_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "slot": 0,
+  "artifact_sha256": "REPLACE_WITH_DEPLOYED_BUNDLE_SHA256",
+  "instance_id_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "request_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "request_nonce": "REPLACE_WITH_64_HEX_RANDOM_NONCE",
+  "idempotency_key": "REPLACE_WITH_DERIVED_64_HEX_KEY",
+  "expected_inventory_revision": "REPLACE_WITH_PRE_CREATE_REVISION",
+  "pre_inventory_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "post_inventory_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "post_create_inventory_revision": "REPLACE_WITH_POST_CREATE_REVISION",
+  "created_resource_id_sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "created_at": "REPLACE_WITH_ISO8601_TIME",
+  "issued_at": "REPLACE_WITH_ISO8601_TIME",
+  "expires_at": "REPLACE_WITH_ISO8601_TIME",
+  "cas_result": {
+    "result": "Blocked",
+    "status": "Confirmed",
+    "conflict": false,
+    "timed_out": false,
+    "expected_inventory_revision": "REPLACE_WITH_PRE_CREATE_REVISION",
+    "observed_inventory_revision": "REPLACE_WITH_PRE_CREATE_REVISION"
+  },
+  "create_result": {
+    "result": "Blocked",
+    "status": "Confirmed",
+    "evidence_sha256": "REPLACE_WITH_64_HEX_SHA256",
+    "observed_at": "REPLACE_WITH_ISO8601_TIME",
+    "producer": "magiccloud-server"
+  },
+  "stop_existing": false,
+  "replace": false,
+  "delete": false
+}

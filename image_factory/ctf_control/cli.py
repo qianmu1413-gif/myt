@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .acceptance import evaluate_acceptance
-from .artifact import create_artifact_manifest, evaluate_build_preconditions
+from .artifact import bind_pipeline_context, create_artifact_manifest, evaluate_build_preconditions
 from .common import ContractError, canonical_sha256, ensure_outside_repository, file_sha256, load_object, write_new_json
 from .identity_lifecycle import (
     create_identity,
@@ -27,13 +27,55 @@ DEFAULT_MATRIX = CONTROL / "config/profile_matrix.v1.json"
 DEFAULT_RECIPE = ROOT / "image_factory/profiles/aif_phone14_identity_recipe.json"
 DEFAULT_PRECONDITIONS = CONTROL / "config/build_preconditions.v1.json"
 DEFAULT_TRUST_POLICY = CONTROL / "config/evidence_trust.v1.json"
+DEFAULT_BUILD_TRUST_POLICY = CONTROL / "config/build_evidence_trust.v1.json"
 SEALED_ROOT = Path(os.environ.get("AIF_CTF_SEALED_ROOT", "/sealed/aif")).expanduser().resolve()
 GLOBAL_COLLISION_INDEX = SEALED_ROOT / "identity-collision-index.json"
 GLOBAL_CHALLENGE_INDEX = SEALED_ROOT / "keybox-challenge-index.json"
+GLOBAL_BUILD_AUTHORIZATION_LEDGER = SEALED_ROOT / "build-authorization-ledger.json"
+
+
+def _pipeline_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--repository-slug",
+        default=os.environ.get("CNB_REPO_SLUG") or os.environ.get("CNB_REPOSITORY_SLUG"),
+    )
+    parser.add_argument(
+        "--pipeline-commit",
+        default=os.environ.get("CNB_COMMIT_SHA") or os.environ.get("CNB_COMMIT"),
+    )
+    parser.add_argument("--pipeline-sha256", default=os.environ.get("CNB_PIPELINE_SHA256"))
+    configured_file = os.environ.get("CNB_PIPELINE_FILE")
+    parser.add_argument("--pipeline-file", type=Path, default=Path(configured_file) if configured_file else None)
+
+
+def _bind_actual_pipeline(document: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    supplied = (args.repository_slug, args.pipeline_commit, args.pipeline_sha256, args.pipeline_file)
+    if not any(value is not None for value in supplied):
+        return document
+    if not all(value is not None for value in supplied):
+        raise ContractError("repository slug, pipeline commit, pipeline SHA-256, and pipeline file are all required")
+    return bind_pipeline_context(
+        document, ROOT, repository_slug=args.repository_slug,
+        pipeline_commit=args.pipeline_commit, pipeline_sha256=args.pipeline_sha256,
+        pipeline_file=args.pipeline_file,
+    )
 
 
 def _emit(value: Any) -> None:
     print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
+
+
+def _load_frozen_trust_policy(
+    path: Path, frozen_path: Path, *, external_copy: bool = False,
+) -> dict[str, Any]:
+    """Load only the trust policy reviewed in the running Git revision."""
+    if external_copy:
+        ensure_outside_repository(path, ROOT)
+    if file_sha256(path) != file_sha256(frozen_path):
+        raise ContractError(
+            "trust policy does not match the reviewed policy frozen in this pipeline revision"
+        )
+    return load_object(path)
 
 
 def _bootstrap(output: Path) -> dict[str, Any]:
@@ -49,7 +91,10 @@ def _bootstrap(output: Path) -> dict[str, Any]:
         path = output / "profiles" / f"{profile_id}.json"
         write_new_json(path, create_profile_stub(matrix, profile_id))
         profile_paths.append(path)
-    preflight = evaluate_build_preconditions(load_object(DEFAULT_PRECONDITIONS), ROOT)
+    preflight = evaluate_build_preconditions(
+        load_object(DEFAULT_PRECONDITIONS), ROOT,
+        trust_policy=load_object(DEFAULT_BUILD_TRUST_POLICY),
+    )
     preflight_path = output / "build_preflight.json"
     write_new_json(preflight_path, preflight)
     acceptance_input = {
@@ -133,14 +178,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     preflight = sub.add_parser("build-preflight")
     preflight.add_argument("--preconditions", type=Path, default=DEFAULT_PRECONDITIONS)
+    preflight.add_argument("--trust-policy", type=Path, default=DEFAULT_BUILD_TRUST_POLICY)
+    preflight.add_argument("--evidence-root", type=Path)
+    preflight.add_argument("--authorization-ledger", type=Path, default=GLOBAL_BUILD_AUTHORIZATION_LEDGER)
+    preflight.add_argument("--consume-authorization", action="store_true")
     preflight.add_argument("--output", type=Path, required=True)
+    _pipeline_arguments(preflight)
 
     artifact = sub.add_parser("artifact-manifest")
     artifact.add_argument("--artifact-dir", type=Path, required=True)
-    artifact.add_argument("--build-receipt", type=Path, required=True)
+    artifact.add_argument("--build-receipt", type=Path, required=True, help="detached-signed reference wrapper")
+    artifact.add_argument("--signing-manifest-reference", type=Path, required=True)
+    artifact.add_argument("--evidence-root", type=Path, required=True)
+    artifact.add_argument("--preconditions", type=Path, default=DEFAULT_PRECONDITIONS)
+    artifact.add_argument("--trust-policy", type=Path, default=DEFAULT_BUILD_TRUST_POLICY)
     artifact.add_argument("--runtime-target", required=True)
     artifact.add_argument("--variant", required=True)
     artifact.add_argument("--output", type=Path, required=True)
+    _pipeline_arguments(artifact)
 
     acceptance = sub.add_parser("acceptance")
     acceptance.add_argument("--input", type=Path, required=True)
@@ -192,7 +247,7 @@ def main() -> int:
             if args.challenge_index.resolve() != GLOBAL_CHALLENGE_INDEX:
                 raise ContractError("CLI Keybox finalization requires the sealed global challenge ledger")
             ensure_outside_repository(args.challenge_index, ROOT)
-            trust = load_object(args.trust_policy)
+            trust = _load_frozen_trust_policy(args.trust_policy, DEFAULT_TRUST_POLICY)
             result = finalize_binding(
                 load_object(args.binding), load_object(args.runtime_evidence), repository=ROOT,
                 verifier_receipt_path=args.verifier_receipt,
@@ -209,18 +264,49 @@ def main() -> int:
             result = validate_complete_profile(load_object(args.manifest), evidence_root=args.evidence_root)
             write_new_json(args.output, result)
         elif args.command == "build-preflight":
-            result = evaluate_build_preconditions(load_object(args.preconditions), ROOT)
+            if args.consume_authorization:
+                if args.authorization_ledger.resolve() != GLOBAL_BUILD_AUTHORIZATION_LEDGER:
+                    raise ContractError("CLI build authorization requires the sealed canonical ledger")
+                ensure_outside_repository(args.authorization_ledger, ROOT)
+                if args.evidence_root is None:
+                    raise ContractError("formal build authorization requires an external evidence root")
+                ensure_outside_repository(args.evidence_root, ROOT)
+                ensure_outside_repository(args.preconditions, ROOT)
+                build_trust = _load_frozen_trust_policy(
+                    args.trust_policy, DEFAULT_BUILD_TRUST_POLICY, external_copy=True,
+                )
+            else:
+                build_trust = _load_frozen_trust_policy(args.trust_policy, DEFAULT_BUILD_TRUST_POLICY)
+            build_preconditions = _bind_actual_pipeline(load_object(args.preconditions), args)
+            result = evaluate_build_preconditions(
+                build_preconditions, ROOT,
+                trust_policy=build_trust,
+                authorization_ledger_path=args.authorization_ledger,
+                consume_authorization=args.consume_authorization,
+                evidence_root=args.evidence_root,
+            )
             write_new_json(args.output, result)
         elif args.command == "artifact-manifest":
+            ensure_outside_repository(args.evidence_root, ROOT)
+            ensure_outside_repository(args.preconditions, ROOT)
+            build_trust = _load_frozen_trust_policy(
+                args.trust_policy, DEFAULT_BUILD_TRUST_POLICY, external_copy=True,
+            )
+            build_preconditions = _bind_actual_pipeline(load_object(args.preconditions), args)
             result = create_artifact_manifest(
                 artifact_dir=args.artifact_dir,
                 build_receipt_path=args.build_receipt,
                 output_path=args.output,
                 runtime_target=args.runtime_target,
                 variant=args.variant,
+                signing_manifest_reference_path=args.signing_manifest_reference,
+                evidence_root=args.evidence_root,
+                trust_policy=build_trust,
+                preconditions=build_preconditions,
+                repository=ROOT,
             )
         elif args.command == "acceptance":
-            trust = load_object(args.trust_policy)
+            trust = _load_frozen_trust_policy(args.trust_policy, DEFAULT_TRUST_POLICY)
             result = evaluate_acceptance(
                 load_object(args.input), evidence_root=args.evidence_root,
                 trusted_public_key_sha256=set(trust.get("trusted_public_key_sha256", [])),
@@ -232,6 +318,8 @@ def main() -> int:
         raise SystemExit(f"CTF control refused: {exc}") from exc
     _emit(result)
     if args.command == "build-preflight" and result.get("result") != "Passed":
+        return 2
+    if args.command == "artifact-manifest" and result.get("formal_artifact_ready", {}).get("result") != "Passed":
         return 2
     if args.command == "validate-profile" and result.get("result") != "Passed":
         return 2

@@ -37,11 +37,91 @@ python3 -m image_factory.ctf_control.cli bootstrap \
   --output-dir /sealed/aif-r45-ctf-control-001
 ```
 
-The default build preflight must return `Blocked / Confirmed`. Replace each null
-receipt in a working copy of `config/build_preconditions.v1.json` with a
-repository-relative, SHA-256-bound `aif.ctf-prerequisite-receipt/v1`. Only then
-bind a signature-verified `aif.ctf-one-shot-build-authorization/v1` with a unique
-build nonce for the single controlled formal build.
+The default build preflight must return `Blocked / Confirmed` because
+`config/build_evidence_trust.v1.json` intentionally pins no signer. A plain JSON
+file, a `signature_verified: true` field, or a copied `Passed` value never opens
+the Gate.
+
+Each of the six frozen prerequisite entries must be an
+`aif.detached-signed-json-reference/v1` object with exactly `path`, `sha256`,
+`signature_path`, and `public_key_path`. The referenced
+`aif.ctf-prerequisite-receipt/v1` must be detached-signed by a key pinned for the
+prerequisite role and bind all of: its capability, evidence SHA-256, producer,
+UTC issue/observation/expiry window, subject host fingerprint, exact r45 source,
+frozen build-contract digest, and build-context digest. The authorization is the
+same reference form, signed by the separately pinned authorization role. It
+also binds the canonical receipt-set hash and all six receipt host fingerprints,
+sets `one_shot: true`, and carries a 32–128 character unique nonce in a validity
+window no longer than 15 minutes.
+
+Before receipt validation, the CLI binds the build context to the real CNB
+pipeline: `repository_slug` must match the configured `cnb` Git remote,
+`pipeline_commit` must equal the repository's current `HEAD`, and
+`pipeline_sha256` must equal the bytes of the dedicated frozen
+`.cnb/aif_r45_ctf_build.yml` lane. Supply all four
+inputs explicitly (or through `CNB_REPO_SLUG`, `CNB_COMMIT_SHA`,
+`CNB_PIPELINE_SHA256`, and `CNB_PIPELINE_FILE`). Missing or partial values remain
+Blocked. The one-shot authorization repeats all three identity values in
+addition to signing the resulting build-context digest.
+
+Dry-run validation remains blocked because it does not spend the grant. The
+only command which opens the Gate atomically consumes the nonce in the canonical
+sealed ledger; a second use is rejected:
+
+```bash
+AIF_CTF_SEALED_ROOT=/secure/aif \
+python3 -m image_factory.ctf_control.cli build-preflight \
+  --preconditions /secure/aif/build_preconditions.authorized.json \
+  --trust-policy /secure/aif/build_evidence_trust.approved.json \
+  --evidence-root /secure/aif/build-evidence \
+  --authorization-ledger /secure/aif/build-authorization-ledger.json \
+  --repository-slug myt.vbb/xiaohongshu \
+  --pipeline-commit "$CNB_COMMIT_SHA" \
+  --pipeline-sha256 "$CNB_PIPELINE_SHA256" \
+  --pipeline-file "$PWD/.cnb/aif_r45_ctf_build.yml" \
+  --consume-authorization \
+  --output /secure/aif/build_preflight.consumed.json
+```
+
+The CLI refuses a non-canonical ledger. Its parent must be provisioned in
+advance as a real current-owner mode-0700 directory; lock and ledger files must
+be current-owner mode 0600, regular, and single-link. No symbolic or hard link
+is followed. Replacement is atomic and both the file and parent directory are
+synchronized before success. The ledger and trust provisioning are governance
+inputs; neither belongs in a distributed image. Receipt public keys
+may differ by subject host (for example CNB builder and ARM64 runtime), and the
+authorization freezes the exact capability-to-host map.
+For a consuming preflight, the authorized preconditions, trust policy, nonce
+ledger, and signed-reference evidence root must all be outside Git. Relative
+paths in every signed wrapper resolve only inside that explicit evidence root;
+the repository remains the separate authority for the r45 contract, Git HEAD,
+CNB remote, and dedicated pipeline bytes.
+
+Formal artifact creation uses two more detached-signed reference wrappers: one
+for `aif.ctf-formal-build-receipt/v1`, signed by the formal-build role, and one
+whose payload resolves to the artifact's exact `signing_manifest.json`, signed
+by the release-signing role. The build receipt binds the target, variant, r45
+contract/context, complete artifact-set hash, signing-manifest hash, source
+lineage, build host, AVB evidence, and forbidden-payload evidence. The signing
+manifest binds every required signed partition exactly, target-files, APK/APEX
+mapping evidence, and public certificate digests. Empty files, missing files,
+extra/missing signed-image entries, and symbolic links are rejected.
+
+```bash
+python3 -m image_factory.ctf_control.cli artifact-manifest \
+  --artifact-dir /secure/aif/r45-formal-output \
+  --evidence-root /secure/aif/r45-formal-evidence \
+  --build-receipt /secure/aif/r45-formal-evidence/build_receipt.reference.json \
+  --signing-manifest-reference /secure/aif/r45-formal-evidence/signing_manifest.reference.json \
+  --preconditions /secure/aif/build_preconditions.authorized.json \
+  --trust-policy /secure/aif/build_evidence_trust.approved.json \
+  --repository-slug myt.vbb/xiaohongshu \
+  --pipeline-commit "$CNB_COMMIT_SHA" \
+  --pipeline-sha256 "$CNB_PIPELINE_SHA256" \
+  --pipeline-file "$PWD/.cnb/aif_r45_ctf_build.yml" \
+  --runtime-target independent_arm64_kvm --variant formal \
+  --output /secure/aif/r45-formal-evidence/artifact_manifest.json
+```
 
 ## Identity lifecycle
 

@@ -7,7 +7,8 @@
     "identity_sha256": "REPLACE", "keybox_binding_sha256": "REPLACE",
     "source_lineage_sha256": "REPLACE", "signed_partition_set_sha256": "REPLACE",
     "magiccloud_host_fingerprint_sha256": "REPLACE", "magiccloud_slot": 0,
-    "magiccloud_artifact_sha256": "REPLACE",
+    "source_artifact_set_sha256": "REPLACE",
+    "magiccloud_bundle_sha256": "REPLACE",
     "xhs_versions": {
       "9.33.4": {"account_sha256": "REPLACE", "userdata_lineage_sha256": "REPLACE", "xhs_session_sha256": "REPLACE", "install_apk_sha256": "REPLACE", "comment_action_id_sha256": "REPLACE", "publish_action_id_sha256": "REPLACE"},
       "9.43.1": {"account_sha256": "REPLACE", "userdata_lineage_sha256": "REPLACE", "xhs_session_sha256": "REPLACE", "install_apk_sha256": "REPLACE", "comment_action_id_sha256": "REPLACE", "publish_action_id_sha256": "REPLACE"}
@@ -19,6 +20,9 @@
     "identity": {"path": "identity.json", "sha256": "REPLACE"},
     "identity_runtime_verification": {"path": "identity-runtime-verification.json", "sha256": "REPLACE"},
     "keybox": {"path": "keybox.json", "sha256": "REPLACE"},
+    "keybox_verifier_receipt": {"path": "keybox-verifier-receipt.json", "sha256": "REPLACE"},
+    "keybox_verifier_signature": {"path": "keybox-verifier-receipt.sig", "sha256": "REPLACE"},
+    "keybox_verifier_public_key": {"path": "keybox-verifier-public.pem", "sha256": "REPLACE"},
     "profile": {"path": "profile.json", "sha256": "REPLACE"},
     "runtime": {"path": "runtime.json", "sha256": "REPLACE"},
     "lifecycle": {"path": "lifecycle.json", "sha256": "REPLACE"},
@@ -27,6 +31,13 @@
     "magiccloud_adapter_candidate": {"path": "magiccloud-adapter-candidate.json", "sha256": "REPLACE"},
     "magiccloud_adapter_bundle": {"path": "magiccloud-v3-bundle.tar.gz", "sha256": "REPLACE"},
     "deployment_request": {"path": "deployment-request.json", "sha256": "REPLACE"},
-    "deployment_receipt": {"path": "deployment-receipt.json", "sha256": "REPLACE"}
+    "magiccloud_pre_inventory": {"path": "magiccloud-pre-inventory.json", "sha256": "REPLACE"},
+    "magiccloud_pre_inventory_signature": {"path": "magiccloud-pre-inventory.sig", "sha256": "REPLACE"},
+    "magiccloud_post_inventory": {"path": "magiccloud-post-inventory.json", "sha256": "REPLACE"},
+    "magiccloud_post_inventory_signature": {"path": "magiccloud-post-inventory.sig", "sha256": "REPLACE"},
+    "magiccloud_inventory_public_key": {"path": "magiccloud-inventory-public.pem", "sha256": "REPLACE"},
+    "deployment_receipt": {"path": "deployment-receipt.json", "sha256": "REPLACE"},
+    "deployment_receipt_signature": {"path": "deployment-receipt.sig", "sha256": "REPLACE"},
+    "deployment_receipt_public_key": {"path": "deployment-receipt-public.pem", "sha256": "REPLACE"}
   }
 }

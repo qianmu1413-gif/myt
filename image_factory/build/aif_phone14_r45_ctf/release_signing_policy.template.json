@@ -1,0 +1,30 @@
+{
+  "schema_version": "aif.r45-release-signing-policy/v1",
+  "profile": "aif_phone14_ctf_release_v1",
+  "key_domain": "aif_r45_release_signing",
+  "keybox_material_allowed": false,
+  "default_key_directory": "release",
+  "key_mappings": {},
+  "extra_apks": {},
+  "extra_apex_payload_keys": {},
+  "required_private_key_files": [
+    "release/releasekey.pk8",
+    "release/platform.pk8",
+    "release/shared.pk8",
+    "release/media.pk8",
+    "release/networkstack.pk8",
+    "evidence/signing-manifest.pem",
+    "evidence/formal-build.pem"
+  ],
+  "public_certificates": [
+    {"key_id": "release", "path": "release/releasekey.x509.pem"},
+    {"key_id": "platform", "path": "release/platform.x509.pem"},
+    {"key_id": "shared", "path": "release/shared.x509.pem"},
+    {"key_id": "media", "path": "release/media.x509.pem"},
+    {"key_id": "networkstack", "path": "release/networkstack.x509.pem"}
+  ],
+  "signing_manifest_private_key": "evidence/signing-manifest.pem",
+  "signing_manifest_public_key": "evidence/signing-manifest.pub.pem",
+  "build_evidence_private_key": "evidence/formal-build.pem",
+  "build_evidence_public_key": "evidence/formal-build.pub.pem"
+}

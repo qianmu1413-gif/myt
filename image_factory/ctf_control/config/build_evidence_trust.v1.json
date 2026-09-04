@@ -1,0 +1,10 @@
+{
+  "schema_version": "aif.ctf-build-evidence-trust/v1",
+  "prerequisite_receipt_public_key_sha256": [],
+  "build_authorization_public_key_sha256": [],
+  "formal_build_receipt_public_key_sha256": [],
+  "release_signing_manifest_public_key_sha256": [],
+  "result": "Blocked",
+  "status": "Confirmed",
+  "reason": "No build evidence signer has been approved and pinned."
+}

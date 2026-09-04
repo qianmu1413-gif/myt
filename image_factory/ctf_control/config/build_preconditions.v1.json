@@ -3,6 +3,18 @@
   "source_revision": "android-14.0.0_r45",
   "product": "AIF Phone 14",
   "gms_policy": "absent",
+  "build_contract": {
+    "path": "image_factory/build/aif_phone14_r45_ctf/build_contract.json",
+    "sha256": "d7a4f438ca0c5383ae5526a14353d0a1d4fb58acee05cdb7e06131487164ecb9"
+  },
+  "pipeline": {
+    "path": ".cnb/aif_r45_ctf_build.yml",
+    "git_remote": "cnb",
+    "repository_slug": null,
+    "pipeline_commit": null,
+    "pipeline_sha256": null
+  },
+  "build_context_sha256": null,
   "variants": {
     "diagnostic": {
       "android_variant": "userdebug",
@@ -28,5 +40,5 @@
   },
   "build_authorization": null,
   "sync_retry_limit": 2,
-  "reason": "Formal build remains blocked until every receipt is supplied and build_authorized is explicitly true."
+  "reason": "Formal build remains blocked until every detached-signed receipt and the one-shot authorization validate against pinned keys and the nonce is atomically consumed."
 }

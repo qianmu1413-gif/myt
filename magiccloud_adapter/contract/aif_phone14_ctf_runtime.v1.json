@@ -4,8 +4,23 @@
   "source_product": "AIF Phone 14",
   "artifact_lineage": "same_signed_source_as_independent_arm64_kvm",
   "slot_range": [1, 5],
+  "inventory_schema": "aif.magiccloud-slot-inventory/v2",
+  "deployment_request_schema": "aif.magiccloud-cas-deployment-request/v2",
+  "deployment_receipt_schema": "aif.magiccloud-deployment-receipt/v2",
+  "server_evidence_requirements": [
+    "detached_signature",
+    "pinned_public_key_sha256",
+    "issued_at_and_expires_at",
+    "request_nonce",
+    "derived_idempotency_key",
+    "atomic_expected_revision_cas",
+    "signed_post_inventory",
+    "selected_slot_only_change"
+  ],
   "overwrite_existing_instance_allowed": false,
+  "stop_existing_instance_allowed": false,
   "delete_historical_instance_allowed": false,
+  "cas_conflict_or_timeout_result": "Blocked",
   "self_contained_requirements": [
     "adb",
     "control_api",

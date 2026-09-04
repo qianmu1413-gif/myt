@@ -27,6 +27,10 @@ generated identity manifest into one restricted instance input. The historical
 `aif_phone14/compile_instance.py` remains an explicit non-promotable r28/r48
 comparison path and is not the r45 entrypoint.
 
+On hosts where `/sealed/aif` is not the approved restricted volume, set
+`AIF_CTF_SEALED_ROOT` to that pre-provisioned external directory. The instance
+compiler and the control CLI then use the same collision ledger location.
+
 No r45 formal build is started by merely adding this contract. The current
 preflight exits non-zero while any receipt or authorization is absent. This is
 intentional: the CNB budget/cache receipt, external release-key mapping, ARM64

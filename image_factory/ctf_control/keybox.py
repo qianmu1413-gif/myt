@@ -429,6 +429,7 @@ def finalize_binding(
     updated["keybox_verified"] = verdict(
         "Passed" if all_passed else "Failed",
         "Confirmed",
+        pre_verification_binding_sha256=binding_digest,
         runtime_evidence_sha256=canonical_sha256(runtime),
         signed_verifier_receipt_sha256=file_sha256(receipt),
         verifier_public_key_sha256=file_sha256(public_key_path),

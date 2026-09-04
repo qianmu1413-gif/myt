@@ -60,6 +60,73 @@ REQUIRED_OBSERVATIONS = {
 DEFAULT_MATRIX = Path(__file__).resolve().parent / "config/profile_matrix.v1.json"
 
 
+def _nonempty_strings(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(item, str) and item for item in value)
+
+
+def _nonempty_records(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(item, dict) and bool(item) for item in value)
+
+
+def _structured(value: Any) -> bool:
+    return isinstance(value, (dict, list)) and bool(value)
+
+
+def _valid_section_observations(name: str, value: dict[str, Any]) -> bool:
+    """Reject placeholders while leaving hardware-specific schemas extensible."""
+    if name == "build":
+        return all(isinstance(value.get(field), str) and value[field] for field in BUILD_FIELDS)
+    if name == "partitions":
+        return (
+            isinstance(value.get("build_fingerprint"), str) and bool(value["build_fingerprint"])
+            and isinstance(value.get("partition_versions"), dict) and bool(value["partition_versions"])
+            and isinstance(value.get("signatures"), dict) and bool(value["signatures"])
+            and isinstance(value.get("patch_level"), str) and bool(value["patch_level"])
+            and _structured(value.get("boot_arguments"))
+        )
+    if name == "display_gpu":
+        resolution = value.get("resolution")
+        return (
+            isinstance(resolution, dict)
+            and all(isinstance(resolution.get(field), int) and not isinstance(resolution[field], bool) and resolution[field] > 0 for field in ("width", "height"))
+            and isinstance(value.get("dpi"), (int, float)) and not isinstance(value["dpi"], bool) and value["dpi"] > 0
+            and isinstance(value.get("refresh_rate"), (int, float)) and not isinstance(value["refresh_rate"], bool) and value["refresh_rate"] > 0
+            and isinstance(value.get("hwc_product"), str) and bool(value["hwc_product"])
+            and _nonempty_strings(value.get("gpu_capabilities"))
+        )
+    if name == "telephony":
+        subscriptions = value.get("subscription_ids")
+        return (
+            value.get("sim_state") == "READY"
+            and isinstance(subscriptions, list) and bool(subscriptions)
+            and all(isinstance(item, int) and not isinstance(item, bool) and item >= 0 for item in subscriptions)
+            and value.get("default_data_sub_id") in subscriptions
+            and _structured(value.get("cell_info"))
+            and isinstance(value.get("modem_activity"), dict) and bool(value["modem_activity"])
+            and value.get("data_network") in {"CONNECTED", "VALIDATED"}
+        )
+    if name == "sensors":
+        return _nonempty_records(value.get("sensor_list"))
+    if name == "camera":
+        return _nonempty_strings(value.get("camera_ids")) and isinstance(value.get("capabilities"), dict) and bool(value["capabilities"])
+    if name == "audio":
+        return _nonempty_strings(value.get("input_devices")) and _nonempty_strings(value.get("output_devices"))
+    if name == "battery_thermal":
+        return isinstance(value.get("battery"), dict) and bool(value["battery"]) and _nonempty_records(value.get("thermal_zones"))
+    if name == "gnss":
+        fix = value.get("fix_evidence")
+        return isinstance(value.get("provider"), str) and bool(value["provider"]) and isinstance(fix, dict) and fix.get("result") == "Passed" and fix.get("status") == "Confirmed"
+    if name == "security":
+        return all(isinstance(value.get(field), dict) and bool(value[field]) for field in ("keymint", "strongbox", "keyguard", "biometric"))
+    if name == "packages_webview":
+        return (
+            isinstance(value.get("install_source"), str) and bool(value["install_source"])
+            and isinstance(value.get("webview"), dict) and bool(value["webview"])
+            and _nonempty_strings(value.get("system_packages"))
+        )
+    return False
+
+
 def profile_from_matrix(matrix: dict[str, Any], profile_id: str) -> dict[str, Any]:
     matches = [item for item in matrix.get("profiles", []) if item.get("profile_id") == profile_id]
     if len(matches) != 1:
@@ -189,6 +256,7 @@ def validate_complete_profile(
                 or not _valid_timestamp(evidence.get("captured_at"))
                 or not isinstance(observations, dict)
                 or any(field not in observations for field in REQUIRED_OBSERVATIONS[name])
+                or not _valid_section_observations(name, observations)
             ):
                 issues.append(f"section_evidence_contract_mismatch:{name}")
             elif name == "build" and any(
@@ -226,6 +294,12 @@ def validate_complete_profile(
             issues.append(f"declared_capability_without_backend:{declaration.get('name')}")
         if declaration.get("declared") is False and declaration.get("feature_xml_present") is True:
             issues.append(f"disabled_capability_feature_leak:{declaration.get('name')}")
+        section = sections.get(declaration.get("name"), {})
+        if declaration.get("declared") is True and isinstance(section, dict):
+            evidence = _load_evidence(evidence_root, section.get("evidence_path")) if evidence_root is not None else {}
+            observed_backend = evidence.get("backend")
+            if observed_backend != declaration.get("backend"):
+                issues.append(f"capability_backend_evidence_mismatch:{declaration.get('name')}")
 
     if (
         not isinstance(document.get("cross_layer_consistency"), dict)

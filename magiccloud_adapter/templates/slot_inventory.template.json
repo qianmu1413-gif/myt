@@ -1,16 +1,17 @@
 {
-  "schema_version": "aif.magiccloud-slot-inventory/v1",
+  "schema_version": "aif.magiccloud-slot-inventory/v2",
   "host": "REPLACE_WITH_HOST",
   "host_fingerprint_sha256": "REPLACE_WITH_64_HEX_SHA256",
   "inventory_revision": "REPLACE_WITH_SERVER_REVISION_OR_ETAG",
-  "server_signature_verified": true,
   "captured_at": "REPLACE_WITH_ISO8601_TIME",
+  "issued_at": "REPLACE_WITH_ISO8601_TIME",
+  "expires_at": "REPLACE_WITH_ISO8601_TIME_AT_MOST_60_SECONDS_AFTER_CAPTURE",
   "read_only_capture": true,
   "slots": [
-    {"slot": 1, "occupied": true, "running": true, "historical_resource_count": 1},
-    {"slot": 2, "occupied": true, "running": true, "historical_resource_count": 1},
-    {"slot": 3, "occupied": true, "running": true, "historical_resource_count": 1},
-    {"slot": 4, "occupied": true, "running": true, "historical_resource_count": 1},
-    {"slot": 5, "occupied": true, "running": true, "historical_resource_count": 1}
+    {"slot": 1, "occupied": true, "running": true, "historical_resource_count": 1, "resource_id_sha256": "REPLACE_WITH_64_HEX_SHA256"},
+    {"slot": 2, "occupied": true, "running": true, "historical_resource_count": 1, "resource_id_sha256": "REPLACE_WITH_64_HEX_SHA256"},
+    {"slot": 3, "occupied": true, "running": true, "historical_resource_count": 1, "resource_id_sha256": "REPLACE_WITH_64_HEX_SHA256"},
+    {"slot": 4, "occupied": true, "running": true, "historical_resource_count": 1, "resource_id_sha256": "REPLACE_WITH_64_HEX_SHA256"},
+    {"slot": 5, "occupied": true, "running": true, "historical_resource_count": 1, "resource_id_sha256": "REPLACE_WITH_64_HEX_SHA256"}
   ]
 }

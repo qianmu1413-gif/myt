@@ -17,10 +17,22 @@ INDEX_SCHEMA = "aif.ctf-evidence-index/v1"
 XHS_VERSIONS = {"9.33.4": 9334801, "9.43.1": 9431801}
 EVIDENCE_KEYS = {
     "artifact_independent", "artifact_magiccloud", "identity", "keybox", "profile",
+    "keybox_verifier_receipt", "keybox_verifier_signature", "keybox_verifier_public_key",
     "identity_runtime_verification", "runtime", "lifecycle", "xhs", "slot_gate",
-    "magiccloud_adapter_candidate", "magiccloud_adapter_bundle", "deployment_request", "deployment_receipt",
+    "magiccloud_adapter_candidate", "magiccloud_adapter_bundle", "deployment_request",
+    "magiccloud_pre_inventory", "magiccloud_pre_inventory_signature",
+    "magiccloud_post_inventory", "magiccloud_post_inventory_signature",
+    "magiccloud_inventory_public_key", "deployment_receipt",
+    "deployment_receipt_signature", "deployment_receipt_public_key",
 }
-BINARY_EVIDENCE_KEYS = {"magiccloud_adapter_bundle"}
+BINARY_EVIDENCE_KEYS = {
+    "magiccloud_adapter_bundle", "keybox_verifier_receipt",
+    "keybox_verifier_signature", "keybox_verifier_public_key",
+    "magiccloud_pre_inventory", "magiccloud_pre_inventory_signature",
+    "magiccloud_post_inventory", "magiccloud_post_inventory_signature",
+    "magiccloud_inventory_public_key", "deployment_receipt",
+    "deployment_receipt_signature", "deployment_receipt_public_key",
+}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -59,8 +71,19 @@ def _xhs_file_evidence(value: Any, root: Path, allowed_sources: set[str]) -> boo
 def _resolve(root: Path, relative: Any) -> Path:
     if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
         raise ContractError("evidence path must be relative")
-    path = (root / relative).resolve()
-    if root.resolve() not in path.parents or not path.is_file() or path.is_symlink():
+    relative_path = Path(relative)
+    if ".." in relative_path.parts:
+        raise ContractError("evidence path cannot traverse outside the bundle")
+    root_path = root.expanduser()
+    if root_path.is_symlink() or not root_path.is_dir():
+        raise ContractError("evidence root is missing or a symlink")
+    current = root_path
+    for part in relative_path.parts:
+        current /= part
+        if current.is_symlink():
+            raise ContractError("evidence path cannot contain symlinks")
+    path = current.resolve()
+    if root_path.resolve() not in path.parents or not path.is_file():
         raise ContractError("evidence file is missing, outside the bundle, or a symlink")
     return path
 
@@ -130,6 +153,27 @@ def _lifecycle_gate(lifecycle: dict[str, Any]) -> dict[str, Any]:
     return verdict("Passed" if ok else "Failed", "Confirmed")
 
 
+def _adapter_binding_ok(
+    adapter: dict[str, Any], adapter_bundle: dict[str, Any],
+    magic_artifact: dict[str, Any], binding: dict[str, Any],
+    artifact_manifest_sha256: str,
+) -> bool:
+    """Bind the deployable bundle without conflating it with its source set."""
+    return (
+        adapter.get("schema_version") == "aif.magiccloud-adapter-candidate/v1"
+        and adapter.get("result") == "Passed" and adapter.get("status") == "Confirmed"
+        and adapter.get("self_contained") is True
+        and adapter.get("manual_adb_repair_required") is False
+        and adapter.get("cuttlefish_avb_verdict_inherited") is False
+        and adapter.get("source_artifact_manifest_sha256") == artifact_manifest_sha256
+        and adapter.get("source_lineage_sha256") == binding["source_lineage_sha256"]
+        and adapter.get("signed_partition_set_sha256") == binding["signed_partition_set_sha256"]
+        and magic_artifact.get("artifact_set_sha256") == binding["source_artifact_set_sha256"]
+        and adapter.get("bundle_sha256") == adapter_bundle.get("sha256")
+        and adapter.get("bundle_sha256") == binding["magiccloud_bundle_sha256"]
+    )
+
+
 def _xhs_gate(
     xhs: dict[str, Any], binding: dict[str, Any], *, now: dt.datetime,
     index_issued_at: dt.datetime, evidence_root: Path,
@@ -149,7 +193,8 @@ def _xhs_gate(
     common_binding = {key: binding[key] for key in (
         "profile_id", "instance_id_sha256", "generation", "identity_sha256",
         "keybox_binding_sha256", "source_lineage_sha256", "signed_partition_set_sha256",
-        "magiccloud_artifact_sha256", "magiccloud_host_fingerprint_sha256", "magiccloud_slot",
+        "source_artifact_set_sha256", "magiccloud_bundle_sha256",
+        "magiccloud_host_fingerprint_sha256", "magiccloud_slot",
     )}
     version_bindings = binding.get("xhs_versions")
     if not isinstance(version_bindings, dict) or set(version_bindings) != set(XHS_VERSIONS):
@@ -250,7 +295,8 @@ def evaluate_acceptance(
     required_binding_fields = (
         "profile_id", "instance_id_sha256", "generation", "identity_sha256", "keybox_binding_sha256",
         "source_lineage_sha256", "signed_partition_set_sha256", "magiccloud_host_fingerprint_sha256",
-        "magiccloud_slot", "magiccloud_artifact_sha256", "xhs_versions",
+        "magiccloud_slot", "source_artifact_set_sha256", "magiccloud_bundle_sha256",
+        "xhs_versions",
     )
     if not isinstance(binding, dict) or any(field not in binding for field in required_binding_fields):
         raise ContractError("evidence binding is incomplete")
@@ -295,6 +341,29 @@ def evaluate_acceptance(
     keybox = evidence["keybox"]
     keybox_layers = keybox.get("layers", {})
     keybox_negatives = keybox.get("negative_tests", {})
+    verifier_wrapper = keybox.get("keybox_verified", {})
+    verifier_receipt_ok = False
+    try:
+        verifier_receipt = verify_signed_json_receipt(
+            receipt_path=Path(evidence["keybox_verifier_receipt"]["path"]),
+            signature_path=Path(evidence["keybox_verifier_signature"]["path"]),
+            public_key_path=Path(evidence["keybox_verifier_public_key"]["path"]),
+            trusted_public_key_sha256=trusted_public_key_sha256,
+        )
+        issued = dt.datetime.fromisoformat(verifier_receipt["issued_at"].replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+        expires = dt.datetime.fromisoformat(verifier_receipt["expires_at"].replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+        verifier_receipt_ok = (
+            verifier_receipt.get("schema_version") == "aif.keybox-verifier-receipt/v1"
+            and verifier_wrapper.get("signed_verifier_receipt_sha256") == evidence["keybox_verifier_receipt"]["sha256"]
+            and verifier_wrapper.get("verifier_public_key_sha256") == evidence["keybox_verifier_public_key"]["sha256"]
+            and verifier_wrapper.get("pre_verification_binding_sha256") == verifier_receipt.get("binding_manifest_sha256")
+            and verifier_receipt.get("profile_id") == binding["profile_id"]
+            and verifier_receipt.get("instance_id_sha256") == binding["instance_id_sha256"]
+            and verifier_receipt.get("generation") == binding["generation"]
+            and issued <= checked_at <= expires
+        )
+    except (ContractError, KeyError, AttributeError, TypeError, ValueError):
+        verifier_receipt_ok = False
     keybox_ok = (
         keybox.get("schema_version") == "aif.keybox-binding-manifest/v1" and canonical_sha256(keybox) == binding["keybox_binding_sha256"]
         and keybox.get("binding", {}).get("profile_id") == binding["profile_id"]
@@ -308,26 +377,34 @@ def evaluate_acceptance(
         and SHA256_RE.fullmatch(keybox["keybox_verified"]["signed_verifier_receipt_sha256"]) is not None
         and isinstance(keybox["keybox_verified"].get("verifier_public_key_sha256"), str)
         and SHA256_RE.fullmatch(keybox["keybox_verified"]["verifier_public_key_sha256"]) is not None
+        and verifier_receipt_ok
     )
     profile_validation = validate_complete_profile(evidence["profile"], evidence_root=evidence_root)
     profile_ok = profile_validation["result"] == "Passed" and profile_validation.get("profile_id") == binding["profile_id"] and evidence["profile"].get("system_binary_lineage_sha256") == binding["source_lineage_sha256"]
-    slot, deployment_request, deployment = evidence["slot_gate"], evidence["deployment_request"], evidence["deployment_receipt"]
+    slot, deployment_request = evidence["slot_gate"], evidence["deployment_request"]
+    deployment = load_object(Path(evidence["deployment_receipt"]["path"]))
     adapter = evidence["magiccloud_adapter_candidate"]
     adapter_bundle = evidence["magiccloud_adapter_bundle"]
-    adapter_ok = (
-        adapter.get("schema_version") == "aif.magiccloud-adapter-candidate/v1"
-        and adapter.get("result") == "Passed" and adapter.get("status") == "Confirmed"
-        and adapter.get("self_contained") is True and adapter.get("manual_adb_repair_required") is False
-        and adapter.get("cuttlefish_avb_verdict_inherited") is False
-        and adapter.get("source_artifact_manifest_sha256") == index["files"]["artifact_magiccloud"]["sha256"]
-        and adapter.get("source_lineage_sha256") == binding["source_lineage_sha256"]
-        and adapter.get("signed_partition_set_sha256") == binding["signed_partition_set_sha256"]
-        and adapter.get("bundle_sha256") == adapter_bundle.get("sha256") == binding["magiccloud_artifact_sha256"]
+    adapter_ok = _adapter_binding_ok(
+        adapter, adapter_bundle, magic, binding,
+        index["files"]["artifact_magiccloud"]["sha256"],
     )
     from magiccloud_adapter.scripts.slot_gate import validate_deployment_receipt
     try:
-        deployment_validation = validate_deployment_receipt(deployment_request, deployment)
-    except ValueError:
+        deployment_validation = validate_deployment_receipt(
+            deployment_request,
+            receipt_path=Path(evidence["deployment_receipt"]["path"]),
+            receipt_signature_path=Path(evidence["deployment_receipt_signature"]["path"]),
+            receipt_public_key_path=Path(evidence["deployment_receipt_public_key"]["path"]),
+            pre_inventory_path=Path(evidence["magiccloud_pre_inventory"]["path"]),
+            pre_inventory_signature_path=Path(evidence["magiccloud_pre_inventory_signature"]["path"]),
+            post_inventory_path=Path(evidence["magiccloud_post_inventory"]["path"]),
+            post_inventory_signature_path=Path(evidence["magiccloud_post_inventory_signature"]["path"]),
+            inventory_public_key_path=Path(evidence["magiccloud_inventory_public_key"]["path"]),
+            trusted_public_key_sha256=trusted_public_key_sha256,
+            now=checked_at,
+        )
+    except (ContractError, OSError, ValueError):
         deployment_validation = {"result": "Failed"}
     try:
         gate_captured = dt.datetime.fromisoformat(slot["captured_at"].replace("Z", "+00:00")).astimezone(dt.timezone.utc)
@@ -337,16 +414,21 @@ def evaluate_acceptance(
     except (KeyError, AttributeError, ValueError):
         deployment_time_ok = False
     deployment_ok = (
-        slot.get("schema_version") == "aif.magiccloud-slot-gate/v1" and slot.get("result") == "Passed"
+        slot.get("schema_version") == "aif.magiccloud-slot-gate/v2" and slot.get("result") == "Passed"
         and slot.get("host_fingerprint_sha256") == binding["magiccloud_host_fingerprint_sha256"] and slot.get("selected_slot") == binding["magiccloud_slot"]
+        and slot.get("inventory_sha256") == evidence["magiccloud_pre_inventory"]["sha256"]
+        and slot.get("inventory_signature_sha256") == evidence["magiccloud_pre_inventory_signature"]["sha256"]
+        and slot.get("server_public_key_sha256") == evidence["magiccloud_inventory_public_key"]["sha256"]
         and deployment_request.get("host_fingerprint_sha256") == binding["magiccloud_host_fingerprint_sha256"]
         and deployment_request.get("slot") == binding["magiccloud_slot"]
         and deployment_request.get("instance_id_sha256") == binding["instance_id_sha256"]
-        and deployment_request.get("artifact_sha256") == binding["magiccloud_artifact_sha256"]
+        and deployment_request.get("artifact_sha256") == binding["magiccloud_bundle_sha256"]
         and deployment_request.get("expected_inventory_revision") == slot.get("inventory_revision")
-        and deployment.get("schema_version") == "aif.magiccloud-deployment-receipt/v1" and _evidence_passed(deployment.get("create_result"))
+        and deployment.get("schema_version") == "aif.magiccloud-deployment-receipt/v2" and _evidence_passed(deployment.get("create_result"))
         and deployment.get("host_fingerprint_sha256") == binding["magiccloud_host_fingerprint_sha256"] and deployment.get("slot") == binding["magiccloud_slot"]
-        and deployment.get("artifact_sha256") == magic.get("artifact_set_sha256") == binding["magiccloud_artifact_sha256"] and deployment.get("replace") is False and deployment.get("delete") is False
+        and deployment.get("artifact_sha256") == binding["magiccloud_bundle_sha256"]
+        and magic.get("artifact_set_sha256") == binding["source_artifact_set_sha256"]
+        and deployment.get("replace") is False and deployment.get("delete") is False
         and deployment_validation.get("result") == "Passed"
         and adapter_ok
         and deployment_time_ok

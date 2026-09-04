@@ -6,11 +6,14 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import os
 import shutil
+import struct
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -44,14 +47,33 @@ def _sha(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _elf_machine(path: Path) -> int:
-    header = path.read_bytes()[:20]
-    if len(header) < 20 or header[:4] != b"\x7fELF" or header[4] != 2 or header[5] != 1:
-        raise BundleError(f"runtime executable is not a 64-bit little-endian ELF: {path.name}")
-    machine = int.from_bytes(header[18:20], "little")
-    if machine not in {62, 183}:
-        raise BundleError(f"runtime executable architecture is unsupported: {path.name}")
+def _elf_machine_bytes(payload: bytes, name: str) -> int:
+    if len(payload) < 120 or payload[:4] != b"\x7fELF" or payload[4:7] != b"\x02\x01\x01":
+        raise BundleError(f"runtime executable is not a 64-bit little-endian ELF: {name}")
+    elf_type, machine, version = struct.unpack_from("<HHI", payload, 16)
+    program_offset = struct.unpack_from("<Q", payload, 32)[0]
+    header_size, program_entry_size, program_count = struct.unpack_from("<HHH", payload, 52)
+    if elf_type not in {2, 3} or machine != 183 or version != 1:
+        raise BundleError(f"runtime executable is not an ARM64 executable: {name}")
+    if header_size != 64 or program_entry_size != 56 or program_count < 1:
+        raise BundleError(f"runtime executable has no valid program table: {name}")
+    if program_offset < header_size or program_offset + program_entry_size * program_count > len(payload):
+        raise BundleError(f"runtime executable program table is truncated: {name}")
+    executable_load = False
+    for offset in range(program_offset, program_offset + program_entry_size * program_count, program_entry_size):
+        segment_type, flags = struct.unpack_from("<II", payload, offset)
+        file_offset = struct.unpack_from("<Q", payload, offset + 8)[0]
+        file_size = struct.unpack_from("<Q", payload, offset + 32)[0]
+        if file_offset + file_size > len(payload):
+            raise BundleError(f"runtime executable segment is truncated: {name}")
+        executable_load = executable_load or (segment_type == 1 and bool(flags & 1) and file_size > 0)
+    if not executable_load:
+        raise BundleError(f"runtime executable has no executable load segment: {name}")
     return machine
+
+
+def _elf_machine(path: Path) -> int:
+    return _elf_machine_bytes(path.read_bytes(), path.name)
 
 
 def _oci_blob(root: Path, descriptor: dict[str, Any]) -> Path:
@@ -73,26 +95,56 @@ def _validate_oci(root: Path) -> None:
     manifests = index.get("manifests")
     if not isinstance(manifests, list) or len(manifests) != 1:
         raise BundleError("OCI index must contain exactly one manifest")
-    manifest = json.loads(_oci_blob(root, manifests[0]).read_text(encoding="utf-8"))
+    descriptor = manifests[0]
+    if descriptor.get("mediaType") != "application/vnd.oci.image.manifest.v1+json" or descriptor.get("platform") != {"architecture": "arm64", "os": "linux"}:
+        raise BundleError("OCI index descriptor is not the frozen linux/arm64 manifest")
+    manifest = json.loads(_oci_blob(root, descriptor).read_text(encoding="utf-8"))
     if manifest.get("schemaVersion") != 2 or not isinstance(manifest.get("layers"), list) or not manifest["layers"]:
         raise BundleError("OCI manifest is invalid")
-    config = json.loads(_oci_blob(root, manifest.get("config", {})).read_text(encoding="utf-8"))
+    config_descriptor = manifest.get("config", {})
+    if config_descriptor.get("mediaType") != "application/vnd.oci.image.config.v1+json":
+        raise BundleError("OCI config media type is invalid")
+    config = json.loads(_oci_blob(root, config_descriptor).read_text(encoding="utf-8"))
     labels = config.get("config", {}).get("Labels", {})
     if config.get("architecture") != "arm64" or config.get("os") != "linux" or any(labels.get(name) != "true" for name in (
         "com.aif.android.framework", "com.aif.radio.standard_chain",
         "com.aif.keybox.instance_injection", "com.aif.startup.self_contained",
     )):
         raise BundleError("OCI config does not bind the required Android runtime capabilities")
-    observed: set[str] = set()
+    observed: dict[str, bytes] = {}
     for descriptor in manifest["layers"]:
+        if descriptor.get("mediaType") not in {
+            "application/vnd.oci.image.layer.v1.tar",
+            "application/vnd.oci.image.layer.v1.tar+gzip",
+        }:
+            raise BundleError("OCI layer media type is invalid")
         layer = _oci_blob(root, descriptor)
         try:
             with tarfile.open(layer, "r:*") as archive:
-                observed.update(member.name.lstrip("./") for member in archive.getmembers() if member.isfile())
+                for member in archive.getmembers():
+                    name = member.name.lstrip("./")
+                    if member.issym() or member.islnk() or name.startswith("../") or "/../" in name:
+                        raise BundleError("OCI layer contains an unsafe member")
+                    if member.isfile() and name in REQUIRED_LAYER_PATHS:
+                        handle = archive.extractfile(member)
+                        if handle is None:
+                            raise BundleError("OCI layer member cannot be read")
+                        observed[name] = handle.read()
         except tarfile.TarError as exc:
             raise BundleError("OCI layer is not a readable tar archive") from exc
-    if not REQUIRED_LAYER_PATHS <= observed:
+    if not REQUIRED_LAYER_PATHS <= set(observed):
         raise BundleError("OCI layers do not contain the required framework/radio/KeyMint/startup paths")
+    try:
+        with zipfile.ZipFile(io.BytesIO(observed["system/framework/framework.jar"])) as archive:
+            if archive.testzip() is not None or not archive.namelist():
+                raise BundleError("framework.jar is corrupt or empty")
+    except zipfile.BadZipFile as exc:
+        raise BundleError("framework.jar is not a readable JAR") from exc
+    _elf_machine_bytes(observed["vendor/bin/hw/android.hardware.radio-service.aif"], "radio-service")
+    _elf_machine_bytes(observed["vendor/bin/hw/android.hardware.security.keymint-service.aif"], "keymint-service")
+    startup = observed["system/etc/init/aif-startup.rc"].decode("utf-8", errors="strict")
+    if "service" not in startup or "aif" not in startup:
+        raise BundleError("Android startup service contract is empty")
 
 
 def build_bundle(*, runtime_root: Path, artifact_manifest_path: Path, output_tar: Path, output_manifest: Path) -> dict[str, Any]:

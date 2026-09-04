@@ -1,20 +1,21 @@
 from __future__ import annotations
 
-import copy
 import datetime as dt
 import hashlib
 import io
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import tarfile
 import unittest
+import zipfile
 from pathlib import Path
 
-from image_factory.ctf_control.acceptance import _xhs_gate, evaluate_acceptance
+from image_factory.ctf_control.acceptance import _adapter_binding_ok, _xhs_gate, evaluate_acceptance
 from image_factory.ctf_control.artifact import (
     REQUIRED_ARTIFACTS,
     create_artifact_manifest,
@@ -25,8 +26,8 @@ from image_factory.ctf_control.identity_lifecycle import create_identity, verify
 from image_factory.build.aif_phone14.identity_collision_index import IdentityCollisionError
 from image_factory.ctf_control.keybox import audit_and_bind, finalize_binding
 from image_factory.ctf_control.profiles import REQUIRED_CAPABILITIES, REQUIRED_OBSERVATIONS, create_profile_stub, validate_complete_profile
-from magiccloud_adapter.scripts.slot_gate import SlotGateError, create_cas_deployment_request, evaluate_slot_inventory
-from magiccloud_adapter.scripts.build_bundle import build_bundle
+from magiccloud_adapter.scripts.slot_gate import SlotGateError, evaluate_slot_inventory
+from magiccloud_adapter.scripts.build_bundle import BundleError, _elf_machine_bytes, build_bundle
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -303,7 +304,12 @@ class KeyboxTests(unittest.TestCase):
                 "challenge_index_path": root / "challenge-index.json",
                 "now": dt.datetime(2026, 9, 4, 12, tzinfo=dt.timezone.utc),
             }
-            self.assertEqual(finalize_binding(binding, runtime, **kwargs)["keybox_verified"]["result"], "Passed")
+            finalized = finalize_binding(binding, runtime, **kwargs)
+            self.assertEqual(finalized["keybox_verified"]["result"], "Passed")
+            self.assertEqual(
+                finalized["keybox_verified"]["pre_verification_binding_sha256"],
+                canonical_sha256(binding),
+            )
             with self.assertRaisesRegex(ContractError, "already been consumed"):
                 finalize_binding(binding, runtime, **kwargs)
             receipt["challenge"]["returned_challenge_sha256"] = "b" * 64
@@ -314,9 +320,54 @@ class KeyboxTests(unittest.TestCase):
 
 
 class ProfileAndAcceptanceTests(unittest.TestCase):
+    def test_magiccloud_bundle_and_source_artifact_hashes_are_distinct_bindings(self) -> None:
+        binding = {
+            "source_lineage_sha256": "a" * 64,
+            "signed_partition_set_sha256": "b" * 64,
+            "source_artifact_set_sha256": "c" * 64,
+            "magiccloud_bundle_sha256": "d" * 64,
+        }
+        adapter = {
+            "schema_version": "aif.magiccloud-adapter-candidate/v1",
+            "result": "Passed", "status": "Confirmed", "self_contained": True,
+            "manual_adb_repair_required": False,
+            "cuttlefish_avb_verdict_inherited": False,
+            "source_artifact_manifest_sha256": "e" * 64,
+            "source_lineage_sha256": "a" * 64,
+            "signed_partition_set_sha256": "b" * 64,
+            "bundle_sha256": "d" * 64,
+        }
+        self.assertTrue(_adapter_binding_ok(
+            adapter, {"sha256": "d" * 64}, {"artifact_set_sha256": "c" * 64},
+            binding, "e" * 64,
+        ))
+        self.assertNotEqual(binding["source_artifact_set_sha256"], binding["magiccloud_bundle_sha256"])
+
     def complete_profile(self, root: Path) -> dict:
         matrix = load(MATRIX)
         document = create_profile_stub(matrix, "aif_phone14")
+        observations = {
+            "build": {field: "placeholder-replaced-below" for field in REQUIRED_OBSERVATIONS["build"]},
+            "partitions": {
+                "build_fingerprint": "placeholder-replaced-below",
+                "partition_versions": {"system": "14"}, "signatures": {"system": "release"},
+                "patch_level": "2026-09-01", "boot_arguments": {"androidboot.verifiedbootstate": "green"},
+            },
+            "display_gpu": {"resolution": {"width": 1080, "height": 2400}, "dpi": 420, "refresh_rate": 60,
+                            "hwc_product": "aif-hwc", "gpu_capabilities": ["gles3"]},
+            "telephony": {"sim_state": "READY", "subscription_ids": [1], "default_data_sub_id": 1,
+                          "cell_info": [{"registered": True}], "modem_activity": {"sleep_ms": 1},
+                          "data_network": "CONNECTED"},
+            "sensors": {"sensor_list": [{"name": "accelerometer"}]},
+            "camera": {"camera_ids": ["0", "1"], "capabilities": {"0": ["BACKWARD_COMPATIBLE"]}},
+            "audio": {"input_devices": ["BUILTIN_MIC"], "output_devices": ["SPEAKER"]},
+            "battery_thermal": {"battery": {"status": "CHARGING"}, "thermal_zones": [{"type": "cpu"}]},
+            "gnss": {"provider": "gps", "fix_evidence": {"result": "Passed", "status": "Confirmed"}},
+            "security": {"keymint": {"version": 3}, "strongbox": {"available": False},
+                         "keyguard": {"secure": True}, "biometric": {"declared": False}},
+            "packages_webview": {"install_source": "ctf-package-installer", "webview": {"package": "com.android.webview"},
+                                 "system_packages": ["android", "com.android.webview"]},
+        }
         capture = root / "profile-capture.json"
         capture.write_text(json.dumps({
             "schema_version": "aif.profile-source-capture/v1", "profile_id": "aif_phone14",
@@ -331,7 +382,8 @@ class ProfileAndAcceptanceTests(unittest.TestCase):
                 "schema_version": "aif.profile-section-evidence/v1", "section": name,
                 "profile_id": "aif_phone14", "captured_at": "2026-09-04T00:00:00+00:00",
                 "result": "Passed", "status": "Confirmed",
-                "observations": {field: "observed" for field in REQUIRED_OBSERVATIONS[name]},
+                "backend": f"aif_{name}" if name in REQUIRED_CAPABILITIES else None,
+                "observations": observations[name],
             }) + "\n", encoding="utf-8")
             section.update({
                 "result": "Passed", "status": "Confirmed",
@@ -369,6 +421,21 @@ class ProfileAndAcceptanceTests(unittest.TestCase):
             profile["sections"]["gnss"]["result"] = "NotRun"
             self.assertEqual(validate_complete_profile(profile, evidence_root=root)["result"], "Failed")
 
+    def test_profile_rejects_placeholder_observations(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            profile = self.complete_profile(root)
+            evidence_path = root / profile["sections"]["telephony"]["evidence_path"]
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["observations"] = {
+                field: "observed" for field in REQUIRED_OBSERVATIONS["telephony"]
+            }
+            evidence_path.write_text(json.dumps(evidence) + "\n", encoding="utf-8")
+            profile["sections"]["telephony"]["evidence_sha256"] = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
+            result = validate_complete_profile(profile, evidence_root=root)
+            self.assertEqual(result["result"], "Failed")
+            self.assertIn("section_evidence_contract_mismatch:telephony", result["issues"])
+
     def test_hand_filled_acceptance_verdicts_are_rejected(self) -> None:
         bundle = {
             "schema_version": "aif.ctf-acceptance-input/v1",
@@ -385,7 +452,8 @@ class ProfileAndAcceptanceTests(unittest.TestCase):
             "profile_id": "aif_phone14", "instance_id_sha256": "1" * 64, "generation": 0,
             "identity_sha256": "2" * 64, "keybox_binding_sha256": "3" * 64,
             "source_lineage_sha256": "4" * 64, "signed_partition_set_sha256": "5" * 64,
-            "magiccloud_artifact_sha256": "6" * 64, "magiccloud_host_fingerprint_sha256": "7" * 64,
+            "source_artifact_set_sha256": "6" * 64, "magiccloud_bundle_sha256": "f" * 64,
+            "magiccloud_host_fingerprint_sha256": "7" * 64,
             "magiccloud_slot": 1,
         }
         version_bindings = {}
@@ -438,8 +506,13 @@ class ProfileAndAcceptanceTests(unittest.TestCase):
             subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout", "-out", str(public)], check=True, capture_output=True)
             names = {
                 "artifact_independent", "artifact_magiccloud", "identity", "keybox", "profile",
+                "keybox_verifier_receipt", "keybox_verifier_signature", "keybox_verifier_public_key",
                 "identity_runtime_verification", "runtime", "lifecycle", "xhs", "slot_gate",
-                "magiccloud_adapter_candidate", "magiccloud_adapter_bundle", "deployment_request", "deployment_receipt",
+                "magiccloud_adapter_candidate", "magiccloud_adapter_bundle", "deployment_request",
+                "magiccloud_pre_inventory", "magiccloud_pre_inventory_signature",
+                "magiccloud_post_inventory", "magiccloud_post_inventory_signature",
+                "magiccloud_inventory_public_key", "deployment_receipt",
+                "deployment_receipt_signature", "deployment_receipt_public_key",
             }
             refs = {}
             for name in names:
@@ -462,12 +535,24 @@ class ProfileAndAcceptanceTests(unittest.TestCase):
             now = dt.datetime(2026, 9, 4, 12, tzinfo=dt.timezone.utc)
             with self.assertRaisesRegex(ContractError, "binding is incomplete"):
                 evaluate_acceptance(bundle, evidence_root=root, trusted_public_key_sha256=trusted, now=now)
+            (root / "runtime.json").unlink()
+            (root / "runtime.json").symlink_to(root / "artifact_independent.json")
+            with self.assertRaisesRegex(ContractError, "cannot contain symlinks"):
+                evaluate_acceptance(bundle, evidence_root=root, trusted_public_key_sha256=trusted, now=now)
+            (root / "runtime.json").unlink()
             (root / "runtime.json").write_text('{"tampered":true}\n', encoding="utf-8")
             with self.assertRaisesRegex(ContractError, "digest mismatch"):
                 evaluate_acceptance(bundle, evidence_root=root, trusted_public_key_sha256=trusted, now=now)
 
 
 class PreflightAndSlotTests(unittest.TestCase):
+    def test_magiccloud_bundle_rejects_header_only_fake_elf(self) -> None:
+        fake = bytearray(120)
+        fake[:7] = b"\x7fELF\x02\x01\x01"
+        fake[18:20] = (183).to_bytes(2, "little")
+        with self.assertRaises(BundleError):
+            _elf_machine_bytes(bytes(fake), "fake")
+
     def test_magiccloud_adapter_bundle_is_self_contained_and_deterministic(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -476,8 +561,14 @@ class PreflightAndSlotTests(unittest.TestCase):
                 path = runtime / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(relative + "\n", encoding="utf-8")
-            elf = bytearray(64)
-            elf[:6] = b"\x7fELF\x02\x01"
+            elf = bytearray(120)
+            elf[:7] = b"\x7fELF\x02\x01\x01"
+            struct.pack_into("<HHI", elf, 16, 3, 183, 1)
+            struct.pack_into("<Q", elf, 32, 64)
+            struct.pack_into("<HHH", elf, 52, 64, 56, 1)
+            struct.pack_into("<II", elf, 64, 1, 5)
+            struct.pack_into("<Q", elf, 72, 0)
+            struct.pack_into("<Q", elf, 96, len(elf))
             elf[18:20] = (183).to_bytes(2, "little")
             (runtime / "bin/adb").write_bytes(elf)
             (runtime / "bin/aif-control-api").write_bytes(elf)
@@ -489,14 +580,17 @@ class PreflightAndSlotTests(unittest.TestCase):
             blob_root = runtime / "blobs/sha256"
             blob_root.mkdir(parents=True)
             layer_temp = root / "layer.tar"
+            jar = io.BytesIO()
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("classes.dex", b"dex\n035\0fixture")
+            layer_payloads = {
+                "system/framework/framework.jar": jar.getvalue(),
+                "vendor/bin/hw/android.hardware.radio-service.aif": bytes(elf),
+                "vendor/bin/hw/android.hardware.security.keymint-service.aif": bytes(elf),
+                "system/etc/init/aif-startup.rc": b"service aif-startup /system/bin/aif-startup\n",
+            }
             with tarfile.open(layer_temp, "w") as archive:
-                for name in (
-                    "system/framework/framework.jar",
-                    "vendor/bin/hw/android.hardware.radio-service.aif",
-                    "vendor/bin/hw/android.hardware.security.keymint-service.aif",
-                    "system/etc/init/aif-startup.rc",
-                ):
-                    payload = name.encode()
+                for name, payload in layer_payloads.items():
                     info = tarfile.TarInfo(name)
                     info.size = len(payload)
                     archive.addfile(info, io.BytesIO(payload))
@@ -513,14 +607,14 @@ class PreflightAndSlotTests(unittest.TestCase):
             (blob_root / config_digest).write_bytes(config_payload)
             manifest_payload = json.dumps({
                 "schemaVersion": 2,
-                "config": {"digest": f"sha256:{config_digest}", "size": len(config_payload)},
-                "layers": [{"digest": f"sha256:{layer_digest}", "size": layer_path.stat().st_size}],
+                "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": f"sha256:{config_digest}", "size": len(config_payload)},
+                "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar", "digest": f"sha256:{layer_digest}", "size": layer_path.stat().st_size}],
             }).encode()
             manifest_digest = hashlib.sha256(manifest_payload).hexdigest()
             (blob_root / manifest_digest).write_bytes(manifest_payload)
             (runtime / "index.json").write_text(json.dumps({
                 "schemaVersion": 2,
-                "manifests": [{"digest": f"sha256:{manifest_digest}", "size": len(manifest_payload)}],
+                "manifests": [{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": f"sha256:{manifest_digest}", "size": len(manifest_payload), "platform": {"architecture": "arm64", "os": "linux"}}],
             }) + "\n", encoding="utf-8")
             contract = runtime / "contract/runtime.json"
             contract.parent.mkdir(parents=True)
@@ -549,10 +643,11 @@ class PreflightAndSlotTests(unittest.TestCase):
             "build_nonce": "cannot-bypass-receipts",
             "signature_verified": True,
         }
-        with self.assertRaises(ContractError):
-            evaluate_build_preconditions(document, ROOT)
+        bypass = evaluate_build_preconditions(document, ROOT)
+        self.assertEqual(bypass["result"], "Blocked")
+        self.assertFalse(bypass["build_may_start"])
 
-    def test_slot_gate_never_selects_occupied_slot(self) -> None:
+    def test_slot_gate_rejects_the_legacy_unsigned_inventory_api(self) -> None:
         inventory = {
             "schema_version": "aif.magiccloud-slot-inventory/v1",
             "host": "192.0.2.10",
@@ -565,19 +660,10 @@ class PreflightAndSlotTests(unittest.TestCase):
                 for number in range(1, 6)
             ],
         }
-        now = dt.datetime(2026, 9, 4, 0, 0, 30, tzinfo=dt.timezone.utc)
-        self.assertEqual(evaluate_slot_inventory(inventory, now=now)["result"], "Blocked")
-        inventory["slots"][3] = {"slot": 4, "occupied": False, "running": False, "historical_resource_count": 0}
-        result = evaluate_slot_inventory(inventory, now=now)
-        self.assertEqual(result["selected_slot"], 4)
-        request = create_cas_deployment_request(result, live_inventory=inventory, artifact_sha256="b" * 64, instance_id_sha256="c" * 64, now=now)
-        self.assertTrue(request["create_only"])
-        changed = copy.deepcopy(inventory)
-        changed["inventory_revision"] = "etag-2"
         with self.assertRaises(SlotGateError):
-            create_cas_deployment_request(result, live_inventory=changed, artifact_sha256="b" * 64, instance_id_sha256="c" * 64, now=now)
+            evaluate_slot_inventory(inventory)  # type: ignore[misc]
 
-    def test_artifact_manifest_requires_full_signed_formal_set(self) -> None:
+    def test_artifact_manifest_rejects_legacy_unsigned_self_reports(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             artifact_dir = root / "artifacts"
@@ -618,21 +704,12 @@ class PreflightAndSlotTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            manifest = create_artifact_manifest(
-                artifact_dir=artifact_dir,
-                build_receipt_path=receipt,
-                output_path=root / "manifest.json",
-                runtime_target="independent_arm64_kvm",
-                variant="formal",
-            )
-            self.assertEqual(manifest["formal_artifact_ready"]["result"], "Passed")
-            (artifact_dir / "super.img").unlink()
             with self.assertRaises(ContractError):
                 create_artifact_manifest(
                     artifact_dir=artifact_dir,
                     build_receipt_path=receipt,
-                    output_path=root / "other.json",
-                    runtime_target="magiccloud_v3",
+                    output_path=root / "manifest.json",
+                    runtime_target="independent_arm64_kvm",
                     variant="formal",
                 )
 
