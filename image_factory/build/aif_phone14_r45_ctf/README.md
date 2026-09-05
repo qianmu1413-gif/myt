@@ -48,3 +48,27 @@ No r45 formal build is started by merely adding this contract. The current
 preflight exits non-zero while any receipt or authorization is absent. This is
 intentional: the CNB budget/cache receipt, external release-key mapping, ARM64
 KVM host, and DRM render node have not yet been supplied in this workspace.
+
+## Compile-only engineering lane
+
+The root `.cnb.yml` also exposes the explicit API event
+`api_trigger_aif_phone14_r45_compile_only`. It exists only to prove that the
+pinned r45 source, AIF product, modem changes, and required partition set can
+compile on the reviewed 32-CPU CNB builder while reusing a named source/output
+volume. It does not weaken or replace the formal lane.
+
+The event requires the exact pipeline commit and a request ID of the form
+`r45co-` plus 32 lowercase hexadecimal characters. CNB repository trigger
+permission is the authorization boundary; the volume-local consumed-request
+ledger rejects replay on that volume but is not a remote anti-rollback claim.
+Each build receives an isolated source and OUT tree inside the
+`aif-phone14-r45-compile-only` named volume, without claiming that the volume is
+portable across different CNB nodes. Its collected target-files and OCI are marked
+`aosp_test_keys_not_release_keys` and `promotion_eligible=false`. Release
+signing, the independently signed ARM64 host package, runtime boot, AVB tamper
+rejection, Keybox, MagicCloud, and Xiaohongshu gates remain `NotRun`.
+
+Run `api_trigger_aif_phone14_r45_compile_volume_preflight` against the same
+commit first. It mounts the same named volume and proves the live builder still
+has 32 CPUs, 64 GiB effective RAM, and at least 400 GiB free before the
+long-running request ID is consumed.

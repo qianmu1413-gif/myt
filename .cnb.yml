@@ -82,3 +82,259 @@
               --output "${report}" || status=$?
             sha256sum "${report}"
             exit "${status}"
+
+  api_trigger_aif_phone14_r45_compile_only:
+    - name: AIF Phone 14 - Android 14 r45 compile-only engineering build
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      services:
+        - docker
+      docker:
+        build:
+          dockerfile: image_factory/build/aif_phone14_r45_ctf/cnb_builder.Dockerfile
+          versionBy:
+            - image_factory/build/aif_phone14_r45_ctf/cnb_builder.Dockerfile
+          sync: "true"
+        volumes:
+          - aif-phone14-r45-compile-only:/aif:read-write
+      stages:
+        - name: Authorize isolated compile-only request and verify builder
+          timeout: 10m
+          script: |
+            set -eu
+            test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            test -n "${AIF_COMPILE_REQUEST_ID:-}"
+            root="/aif/r45-compile-only"
+            test -d /aif
+            test ! -L /aif
+            if [ ! -e "${root}" ]; then
+              mkdir -m 0700 "${root}"
+            fi
+            test -d "${root}"
+            test ! -L "${root}"
+            marker="/aif/.aif-r45-compile-only-volume"
+            if [ ! -e "${marker}" ]; then
+              (set -C; printf '%s\n' 'aif-r45-compile-only-v1' > "${marker}")
+            fi
+            test -f "${marker}"
+            test ! -L "${marker}"
+            test "$(tr -d '\r\n' < "${marker}")" = "aif-r45-compile-only-v1"
+            preflight="image_factory/validation/evidence/cnb/r45_compile_builder_${CNB_BUILD_ID}.json"
+            mkdir -p "$(dirname "${preflight}")"
+            python3 image_factory/build/aif_phone14/cnb_node_preflight.py \
+              --role builder \
+              --contract image_factory/build/aif_phone14_r45_ctf/cnb_compile_only_node_contract.json \
+              --storage-path /aif \
+              --output "${preflight}"
+            build_root="${root}/builds/${CNB_BUILD_ID}"
+            evidence="${build_root}/evidence"
+            python3 image_factory/build/aif_phone14_r45_ctf/claim_compile_only_request.py \
+              --root "${root}" \
+              --request-id "${AIF_COMPILE_REQUEST_ID}" \
+              --build-id "${CNB_BUILD_ID}" \
+              --pipeline-commit "${CNB_COMMIT}" \
+              --output "${build_root}/request_claim.json"
+            install -d -m 0700 "${evidence}"
+            install -m 0600 "${build_root}/request_claim.json" "${evidence}/request_claim.json"
+            install -m 0600 "${preflight}" "${evidence}/builder_preflight.json"
+
+        - name: Sync pinned AOSP r45 with two bounded retries
+          timeout: 6h
+          script: |
+            set -eu
+            root="/aif/r45-compile-only"
+            build_root="${root}/builds/${CNB_BUILD_ID}"
+            source_root="${build_root}/aosp/android-14.0.0_r45"
+            evidence="${build_root}/evidence"
+            install -d -m 0700 "${source_root}" "${evidence}"
+            git config --global user.name "AIF CNB Builder"
+            git config --global user.email "aif-builder@invalid.example"
+            git config --global color.ui false
+            export GIT_TERMINAL_PROMPT=0
+            if [ ! -d "${source_root}/.repo" ]; then
+              cd "${source_root}"
+              repo init \
+                --partial-clone \
+                --clone-filter=blob:limit=10M \
+                --no-use-superproject \
+                -u https://android.googlesource.com/platform/manifest \
+                -b android-14.0.0_r45 </dev/null
+            fi
+            test "$(git -C "${source_root}/.repo/manifests" rev-parse HEAD)" = \
+              "cdd65f69a8434b04def0262e13b55af8da8527cd"
+            synced=0
+            for jobs in 16 8 4; do
+              cd "${source_root}"
+              if repo sync -c "-j${jobs}" --fail-fast --no-clone-bundle --no-tags </dev/null; then
+                synced=1
+                break
+              fi
+              echo "AIF_R45_COMPILE_ONLY_SYNC_RETRY jobs=${jobs}" >&2
+            done
+            test "${synced}" -eq 1
+            test "$(git -C "${source_root}/.repo/manifests" rev-parse HEAD)" = \
+              "cdd65f69a8434b04def0262e13b55af8da8527cd"
+            cd "${source_root}"
+            repo manifest -r -o "${evidence}/repo_manifest.xml"
+            sha256sum "${evidence}/repo_manifest.xml"
+
+        - name: Stage AIF product and build Android 14 r45 user target
+          timeout: 10h
+          script: |
+            bash <<'AIF_R45_COMPILE_ONLY'
+            set -eo pipefail
+            root="/aif/r45-compile-only"
+            build_root="${root}/builds/${CNB_BUILD_ID}"
+            source_root="${build_root}/aosp/android-14.0.0_r45"
+            evidence="${build_root}/evidence"
+            out_cache="${build_root}/out/android-14.0.0_r45"
+            export DIST_DIR="${build_root}/dist"
+            export OUT_DIR=out
+            export BUILD_NUMBER=AIF14R45C1
+            export BUILD_USERNAME=aif
+            export BUILD_HOSTNAME=aif-cnb-builder
+            export BUILD_DATETIME="$(git show -s --format=%ct "${CNB_COMMIT}")"
+            install -d -m 0700 "${DIST_DIR}" "${out_cache}"
+            python3 image_factory/build/aif_phone14/stage_device_tree.py \
+              --aosp-root "${source_root}" \
+              --stage \
+              --output "${evidence}/device_tree_stage.json"
+            python3 image_factory/build/aif_phone14/patch_cuttlefish_modem.py \
+              --aosp-root "${source_root}" \
+              --apply \
+              --output "${evidence}/modem_source_patch.json"
+            python3 image_factory/build/aif_phone14/audit_carrier_sources.py \
+              --recipe image_factory/profiles/aif_phone14_identity_recipe.json \
+              --numeric-operator "${source_root}/device/google/cuttlefish/host/commands/modem_simulator/files/numeric_operator.xml" \
+              --apns-conf "${source_root}/device/sample/etc/apns-full-conf.xml" \
+              --product-makefile "${source_root}/build/make/target/product/aosp_product.mk" \
+              --output "${evidence}/carrier_source_audit.json"
+            if [ -L "${source_root}/out" ]; then
+              test "$(readlink "${source_root}/out")" = "${out_cache}"
+            elif [ -e "${source_root}/out" ]; then
+              echo AIF_R45_COMPILE_ONLY_OUT_PATH_CONFLICT >&2
+              exit 1
+            else
+              ln -s "${out_cache}" "${source_root}/out"
+            fi
+            cd "${source_root}"
+            source build/envsetup.sh
+            lunch aif_phone14-user
+            product_out="$(get_build_var PRODUCT_OUT)"
+            case "${product_out}" in
+              /*) ;;
+              *) product_out="${source_root}/${product_out}" ;;
+            esac
+            printf '%s\n' "${product_out}" > "${evidence}/product_out.txt"
+            m -j24 droid dist
+            python3 - "${evidence}/build_execution.json" <<'PY'
+            import json, os, pathlib
+            output = pathlib.Path(__import__('sys').argv[1])
+            output.write_text(json.dumps({
+              'schema_version': 'aif.r45-compile-only-execution/v1',
+              'source_revision': 'android-14.0.0_r45',
+              'build_id': os.environ['CNB_BUILD_ID'],
+              'request_id': os.environ['AIF_COMPILE_REQUEST_ID'],
+              'pipeline_commit': os.environ['CNB_COMMIT'],
+              'variant': 'user',
+              'signing': 'aosp_test_keys_not_release_keys',
+              'result': 'Passed',
+              'status': 'Confirmed',
+              'promotion_eligible': False,
+              'assertion_boundary': 'Compilation only; formal signing and runtime are NotRun.'
+            }, indent=2) + '\n', encoding='utf-8')
+            PY
+            AIF_R45_COMPILE_ONLY
+
+        - name: Collect exact engineering outputs and push non-promotable OCI
+          timeout: 2h
+          script: |
+            set -eu
+            root="/aif/r45-compile-only"
+            build_root="${root}/builds/${CNB_BUILD_ID}"
+            evidence="${build_root}/evidence"
+            artifact="${build_root}/release"
+            product_out="$(cat "${evidence}/product_out.txt")"
+            python3 image_factory/build/aif_phone14_r45_ctf/collect_compile_only_outputs.py \
+              --product-out "${product_out}" \
+              --dist-dir "${build_root}/dist" \
+              --evidence-dir "${evidence}" \
+              --output-dir "${artifact}" \
+              --build-root "${build_root}" \
+              --contract image_factory/build/aif_phone14_r45_ctf/build_contract.json \
+              --pipeline .cnb.yml \
+              --build-id "${CNB_BUILD_ID}" \
+              --request-id "${AIF_COMPILE_REQUEST_ID}" \
+              --factory-commit "${CNB_COMMIT}" \
+              --repository "${CNB_REPO_SLUG}"
+            repository="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/aif-phone14-a14-r45-engineering"
+            image_ref="${repository}:compile-${CNB_BUILD_ID}"
+            tar -C "${artifact}" -cf "${evidence}/oci-payload.tar" .
+            docker import --platform=linux/arm64 \
+              --change "LABEL org.opencontainers.image.revision=${CNB_COMMIT}" \
+              --change "LABEL com.aif.build.class=compile-only-test-key" \
+              --change "LABEL com.aif.promotion.eligible=false" \
+              "${evidence}/oci-payload.tar" "${image_ref}"
+            docker push "${image_ref}" 2>&1 | tee "${evidence}/registry_push.log"
+            digest="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' "${evidence}/registry_push.log" | tail -1)"
+            test -n "${digest}"
+            identity="${repository}@${digest}"
+            docker manifest inspect "${identity}" >/dev/null
+            docker manifest inspect --verbose "${identity}" > "${evidence}/registry_readback.json"
+            python3 - "${evidence}/registry_receipt.json" "${identity}" \
+              "${artifact}/AIF_R45_COMPILE_ONLY_MANIFEST.json" \
+              "${evidence}/registry_readback.json" <<'PY'
+            import hashlib, json, os, pathlib, sys
+            output = pathlib.Path(sys.argv[1])
+            canonical_identity = sys.argv[2]
+            compile_manifest = pathlib.Path(sys.argv[3])
+            readback = pathlib.Path(sys.argv[4])
+            digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+            output.write_text(json.dumps({
+              'schema_version': 'aif.r45-compile-only-registry-receipt/v1',
+              'canonical_identity': canonical_identity,
+              'build_id': os.environ['CNB_BUILD_ID'],
+              'request_id': os.environ['AIF_COMPILE_REQUEST_ID'],
+              'pipeline_commit': os.environ['CNB_COMMIT'],
+              'compile_manifest_sha256': digest(compile_manifest),
+              'registry_readback_sha256': digest(readback),
+              'result': 'Passed',
+              'status': 'Confirmed',
+              'promotion_eligible': False,
+            }, indent=2) + '\n', encoding='utf-8')
+            PY
+            printf 'AIF_R45_COMPILE_ONLY_OCI=%s@%s\n' "${repository}" "${digest}"
+            sha256sum "${artifact}/AIF_R45_COMPILE_ONLY_MANIFEST.json"
+            sha256sum "${evidence}/registry_receipt.json" "${evidence}/registry_readback.json"
+            echo AIF_R45_COMPILE_ONLY_PASSED_FORMAL_AND_RUNTIME_GATES_NOT_RUN
+
+  api_trigger_aif_phone14_r45_compile_volume_preflight:
+    - name: AIF Phone 14 - r45 compile volume and builder preflight
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      docker:
+        build:
+          dockerfile: image_factory/build/aif_phone14_r45_ctf/cnb_builder.Dockerfile
+          versionBy:
+            - image_factory/build/aif_phone14_r45_ctf/cnb_builder.Dockerfile
+          sync: "true"
+        volumes:
+          - aif-phone14-r45-compile-only:/aif:read-write
+      stages:
+        - name: Verify exact commit and mounted compile volume capacity
+          timeout: 10m
+          script: |
+            set -eu
+            test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
+            test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            report="image_factory/validation/evidence/cnb/r45_compile_volume_preflight_${CNB_BUILD_ID}.json"
+            mkdir -p "$(dirname "${report}")"
+            python3 image_factory/build/aif_phone14/cnb_node_preflight.py \
+              --role builder \
+              --contract image_factory/build/aif_phone14_r45_ctf/cnb_compile_only_node_contract.json \
+              --storage-path /aif \
+              --output "${report}"
+            sha256sum "${report}"
