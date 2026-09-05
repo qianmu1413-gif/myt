@@ -14,9 +14,12 @@ The checked-in configuration is intentionally **Blocked**:
 - runtime boot, AVB tamper rejection, MagicCloud, KeyMint, and XHS acceptance
   are outside the build-only result.
 
-The x86_64 build runner does not claim that it can cross-produce the ARM64
-Cuttlefish host package. That package is a signed input from an independent
-ARM64 runner.
+The formal consumer lane does not produce its own Cuttlefish host package. The
+package is a signed input from an independently authorized producer. That
+producer may be an ARM64 runner or a trusted x86_64/amd64 cross-build runner;
+in either case the packaged Cuttlefish executables themselves must be AArch64.
+The separate `arm64_kvm_present` and `drm_render_node_present` prerequisite
+receipts remain mandatory and are not implied by the producer architecture.
 
 ## Required CNB secrets and volumes
 
@@ -75,27 +78,84 @@ host_package_receipt.pub.pem
 ```
 
 The detached-signed receipt uses schema
-`aif.r45-arm64-host-package-receipt/v1`. It binds the package digest to:
+`aif.r45-arm64-host-package-receipt/v2`. It can be generated before the
+consumer CNB build starts and binds the package digest to:
 
 - `android-14.0.0_r45` and manifest commit
   `cdd65f69a8434b04def0262e13b55af8da8527cd`;
 - the exact revision-locked `repo_manifest.xml` digest;
-- build contract digest, build-context digest, pipeline commit, and build ID;
-- an ARM64/aarch64 producer identity and a validity window no longer than 48
-  hours.
+- the build contract digest and exact consumer pipeline commit;
+- the producer build ID, runner ID, runner architecture, and a validity window
+  no longer than 48 hours. The producer helper defaults to the full 48-hour
+  window.
+
+It deliberately does not bind a future consumer `CNB_BUILD_ID` or build-context
+digest. After the consumer syncs r45, it verifies the receipt's manifest digest
+against the `repo manifest -r` bytes produced by that build, then verifies the
+contract and pipeline commit against the bound consumer context.
+
+Create the immutable input directory with the producer helper (private-key and
+volume paths are examples and must remain outside Git):
+
+```sh
+python3 image_factory/build/aif_phone14_r45_ctf/produce_arm64_host_package_receipt.py \
+  --host-package /producer/dist/cvd-host_package.tar.gz \
+  --repo-manifest /producer/evidence/repo_manifest.xml \
+  --contract image_factory/build/aif_phone14_r45_ctf/build_contract.json \
+  --pipeline-commit "$AIF_EXPECTED_PIPELINE_COMMIT" \
+  --producer-build-id "$PRODUCER_BUILD_ID" \
+  --producer-runner-id "$PRODUCER_RUNNER_ID" \
+  --producer-architecture x86_64 \
+  --private-key /producer/secrets/host-package-receipt.pem \
+  --public-key /producer/secrets/host-package-receipt.pub.pem \
+  --output-dir "/aif-arm64-host-package/$AIF_ARM64_HOST_PACKAGE_INPUT_ID"
+```
 
 The producer public-key digest must be reviewed and pinned in
 `arm64_host_package_trust.v1.json` in the same committed pipeline revision.
-The package is also inspected for AArch64 ELF executables after signature and
-digest verification.
+The package is also inspected after signature and digest verification. Every
+preferred Cuttlefish executable and every executable ELF member is scanned;
+the observed architecture set must be exactly `aarch64`. A trusted x86_64
+producer therefore cannot authorize an x86_64 or mixed-architecture package.
+
+Before reserving a build or consuming its authorization/nonce, run the early
+input gate. It does not require a consumer build ID or build context: it binds
+directly to the checked-in contract digest and expected pipeline commit. It
+repeats trust, signature, receipt binding, package digest, and full ELF checks,
+and by default requires at least 24 hours of receipt validity to remain:
+
+```sh
+python3 image_factory/build/aif_phone14_r45_ctf/verify_arm64_host_package.py \
+  --early \
+  --input-root /aif-arm64-host-package \
+  --input-id "$AIF_ARM64_HOST_PACKAGE_INPUT_ID" \
+  --trust-policy image_factory/build/aif_phone14_r45_ctf/arm64_host_package_trust.v1.json \
+  --contract image_factory/build/aif_phone14_r45_ctf/build_contract.json \
+  --pipeline-commit "$AIF_EXPECTED_PIPELINE_COMMIT" \
+  --output "$EVIDENCE_DIR/arm64_host_package_input_early_verification.json"
+```
+
+The post-sync gate must still run against the actual `repo manifest -r`
+output. It fully reverifies the same signed input, compares that manifest's
+digest with the v2 receipt, and emits the v2 verification report with
+`verification_phase=post_sync` and `repo_manifest_verified=true`.
+
+After the one-shot authorization is consumed and its context is claimed, but
+before source sync, `verify_release_signing_inputs.py` validates the signed
+policy binding, key-domain evidence, all required private keys, public
+certificates, manifest/evidence key pairs, path safety, and owner-only private
+key permissions. A bad key mount therefore fails before the costly stages.
 
 ## Stage boundary
 
-The lane performs one authorization consumption, pinned r45 sync with j16 then
-j8/j4 bounded retries, AIF source staging, a `user` build, external release
-signing, exact artifact/SBOM collection, ARM64 OCI push, and live registry
-readback. Every stage carries contract, context, nonce, pipeline commit, and
-build ID bindings.
+The lane performs the early ARM64 input gate, one authorization consumption,
+release-key input verification, pinned r45 sync with j16 then j8/j4 bounded
+retries, post-sync manifest verification, AIF source staging, a `user` build,
+external release signing, exact artifact/SBOM collection, ARM64 OCI push, and
+live registry readback. Final build evidence binds both ARM64 verification
+reports, the pre-build signing-input report, and the release-signing execution
+report. Every stage carries contract, context, nonce, pipeline commit, and build
+ID bindings.
 
 Its final evidence remains build-only. A successful lane is not evidence of a
 successful ARM64 KVM cold boot, AVB positive/negative behavior, MagicCloud

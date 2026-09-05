@@ -11,6 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from image_factory.ctf_control.common import ContractError, file_sha256, load_object, write_new_json
+from image_factory.build.aif_phone14_r45_ctf.build_reservation import (
+    mark_consumption_started,
+    require_matching_reservation,
+    reserve_build,
+    take_over_reservation,
+)
+from image_factory.build.aif_phone14_r45_ctf.lane_common import validate_verified_prerequisites
 
 
 SOURCE_REVISION = "android-14.0.0_r45"
@@ -27,7 +34,7 @@ def claim_context(
     *, preflight_path: Path, contract_path: Path, pipeline_path: Path,
     build_root: Path, build_lock: Path, pipeline_commit: str,
     repository_slug: str, build_id: str, request_id: str,
-    output_path: Path,
+    output_path: Path, require_existing_reservation: bool = False,
 ) -> dict[str, Any]:
     for field, value in {
         "repository_slug": repository_slug, "build_id": build_id, "request_id": request_id,
@@ -57,9 +64,10 @@ def claim_context(
     }
     if any(pipeline_check.get(field) != value for field, value in expected_pipeline.items()):
         raise ContractError("signed preflight pipeline binding does not match this invocation")
-    root = build_root.resolve()
-    lock = build_lock.resolve()
-    output = output_path.resolve()
+    validate_verified_prerequisites(preflight)
+    root = build_root.expanduser().absolute()
+    lock = build_lock.expanduser().absolute()
+    output = output_path.expanduser().absolute()
     for path, field in ((root, "build_root"), (lock, "build_lock"), (output, "output")):
         if not path.is_absolute() or path.is_symlink():
             raise ContractError(f"{field} is unsafe")
@@ -67,10 +75,27 @@ def claim_context(
         raise ContractError("lock and output must remain under the persistent build root")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    try:
-        lock.mkdir(mode=0o700)
-    except FileExistsError as exc:
-        raise ContractError("the single controlled formal build is already claimed") from exc
+    authorization_sha256 = nonce_check.get("authorization_sha256")
+    if require_existing_reservation or lock.exists():
+        require_matching_reservation(
+            build_lock=lock, pipeline_commit=pipeline_commit,
+            repository_slug=repository_slug, build_id=build_id,
+            request_id=request_id, authorization_sha256=authorization_sha256,
+            required_state="ConsumptionStarted",
+        )
+    else:
+        # Library callers keep an atomic one-shot claim.  The CNB CLI always
+        # requires the separate reservation created before nonce consumption.
+        reserve_build(
+            build_root=root, build_lock=lock, pipeline_commit=pipeline_commit,
+            repository_slug=repository_slug, build_id=build_id,
+            request_id=request_id, authorization_sha256=authorization_sha256,
+        )
+        mark_consumption_started(
+            build_lock=lock, pipeline_commit=pipeline_commit,
+            repository_slug=repository_slug, build_id=build_id,
+            request_id=request_id, authorization_sha256=authorization_sha256,
+        )
     context = {
         "schema_version": "aif.r45-cnb-build-context/v1",
         "source_revision": SOURCE_REVISION,
@@ -94,8 +119,8 @@ def claim_context(
         "build_context_sha256", "receipt_set_sha256", "authorization_sha256", "nonce_sha256"
     )):
         raise ContractError("shared preflight omitted a required signed binding")
+    take_over_reservation(lock, context)
     write_new_json(output, context, mode=0o600)
-    write_new_json(lock / "owner.json", context, mode=0o600)
     return context
 
 
@@ -119,6 +144,7 @@ def main() -> int:
             build_lock=args.build_lock, pipeline_commit=args.pipeline_commit,
             repository_slug=args.repository_slug, build_id=args.build_id,
             request_id=args.request_id, output_path=args.output,
+            require_existing_reservation=True,
         )
     except (ContractError, OSError) as exc:
         raise SystemExit(f"AIF_R45_CONTEXT_BLOCKED: {exc}") from exc

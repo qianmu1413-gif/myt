@@ -49,6 +49,9 @@
             ledger="${root}/sealed/build-authorization-ledger.json"
             test -d "${root}"
             test ! -L "${root}"
+            test ! -L "${root}/evidence"
+            test ! -L "${evidence}"
+            test ! -L "${root}/locks"
             test -d "${root}/sealed"
             test ! -L "${root}/sealed"
             chmod 0700 "${root}/sealed"
@@ -61,7 +64,61 @@
               --contract image_factory/build/aif_phone14_r45_ctf/cnb_node_contract.json \
               --storage-path /aif \
               --output "${evidence}/builder_preflight.json"
+            # Reject stale, untrusted, or non-ARM64 host-package inputs before
+            # reserving the lane or irreversibly consuming the one-shot grant.
+            python3 image_factory/build/aif_phone14_r45_ctf/verify_arm64_host_package.py \
+              --early \
+              --input-root /aif-arm64-host-package \
+              --input-id "${AIF_ARM64_HOST_PACKAGE_INPUT_ID}" \
+              --trust-policy image_factory/build/aif_phone14_r45_ctf/arm64_host_package_trust.v1.json \
+              --contract "${contract}" \
+              --pipeline-commit "${CNB_COMMIT}" \
+              --minimum-remaining-hours 24 \
+              --output "${evidence}/arm64_host_package_input_early_verification.json"
+            reservation_active=0
+            authorization_consumed=0
+            release_unconsumed_reservation() {
+              status=$?
+              trap - EXIT HUP INT TERM
+              if [ "${reservation_active}" -eq 1 ] && \
+                 [ "${authorization_consumed}" -eq 0 ]; then
+                if python3 image_factory/build/aif_phone14_r45_ctf/build_reservation.py release \
+                  --build-lock "${root}/locks/single-formal-build" \
+                  --authorization-ledger "${ledger}" \
+                  --pipeline-commit "${CNB_COMMIT}" \
+                  --repository-slug "${CNB_REPO_SLUG}" \
+                  --build-id "${CNB_BUILD_ID}" \
+                  --request-id "${AIF_BUILD_REQUEST_ID}"; then
+                  echo AIF_R45_UNCONSUMED_RESERVATION_RELEASED
+                else
+                  echo AIF_R45_RESERVATION_RETAINED_FAIL_CLOSED >&2
+                fi
+              fi
+              exit "${status}"
+            }
+            trap release_unconsumed_reservation EXIT HUP INT TERM
+            # Reserve before the nonce-consuming preflight. Existing ownership
+            # stops here and therefore cannot spend another one-shot grant.
+            python3 image_factory/build/aif_phone14_r45_ctf/build_reservation.py reserve \
+              --build-root "${root}" \
+              --build-lock "${root}/locks/single-formal-build" \
+              --preconditions /aif-authorization/authorized-preconditions.json \
+              --pipeline-commit "${CNB_COMMIT}" \
+              --repository-slug "${CNB_REPO_SLUG}" \
+              --build-id "${CNB_BUILD_ID}" \
+              --request-id "${AIF_BUILD_REQUEST_ID}"
+            reservation_active=1
             pipeline_sha256="$(sha256sum "${pipeline}" | awk '{print $1}')"
+            # This durable transition closes the signal/EXIT cleanup race. Once
+            # it succeeds, release is permanently fail-closed even if preflight
+            # is interrupted before it records nonce consumption.
+            python3 image_factory/build/aif_phone14_r45_ctf/build_reservation.py start-consumption \
+              --build-lock "${root}/locks/single-formal-build" \
+              --preconditions /aif-authorization/authorized-preconditions.json \
+              --pipeline-commit "${CNB_COMMIT}" \
+              --repository-slug "${CNB_REPO_SLUG}" \
+              --build-id "${CNB_BUILD_ID}" \
+              --request-id "${AIF_BUILD_REQUEST_ID}"
             AIF_CTF_SEALED_ROOT="${root}/sealed" \
             CNB_PIPELINE_FILE="${pipeline}" \
             CNB_PIPELINE_SHA256="${pipeline_sha256}" \
@@ -76,6 +133,8 @@
               --pipeline-commit "${CNB_COMMIT}" \
               --repository-slug "${CNB_REPO_SLUG}" \
               --output "${evidence}/signed_build_preflight.json"
+            # From this point onward every failure remains locked for audit.
+            authorization_consumed=1
             python3 image_factory/build/aif_phone14_r45_ctf/claim_build_context.py \
               --preflight "${evidence}/signed_build_preflight.json" \
               --contract "${contract}" \
@@ -87,6 +146,17 @@
               --build-id "${CNB_BUILD_ID}" \
               --request-id "${AIF_BUILD_REQUEST_ID}" \
               --output "${evidence}/build_context.json"
+            reservation_active=0
+            trap - EXIT HUP INT TERM
+            # The grant is now consumed and the context is claimed. Validate
+            # every governed signing file before network sync or compilation.
+            python3 image_factory/build/aif_phone14_r45_ctf/verify_release_signing_inputs.py \
+              --context "${evidence}/build_context.json" \
+              --preflight "${evidence}/signed_build_preflight.json" \
+              --contract "${contract}" \
+              --key-mount /aif-release-keys \
+              --build-id "${CNB_BUILD_ID}" \
+              --output "${evidence}/release_signing_input_verification.json"
 
         - name: Sync pinned AOSP r45 with bounded retries
           timeout: 6h
@@ -100,6 +170,22 @@
               --contract image_factory/build/aif_phone14_r45_ctf/build_contract.json \
               --build-id "${CNB_BUILD_ID}" \
               --output "${evidence}/source_sync.json"
+
+        - name: Verify post-sync ARM64 host package lineage
+          timeout: 20m
+          script: |
+            set -eu
+            root="/aif/r45"
+            evidence="${root}/evidence/${CNB_BUILD_ID}"
+            python3 image_factory/build/aif_phone14_r45_ctf/verify_arm64_host_package.py \
+              --input-root /aif-arm64-host-package \
+              --input-id "${AIF_ARM64_HOST_PACKAGE_INPUT_ID}" \
+              --trust-policy image_factory/build/aif_phone14_r45_ctf/arm64_host_package_trust.v1.json \
+              --repo-manifest "${evidence}/repo_manifest.xml" \
+              --context "${evidence}/build_context.json" \
+              --contract image_factory/build/aif_phone14_r45_ctf/build_contract.json \
+              --build-id "${CNB_BUILD_ID}" \
+              --output "${evidence}/arm64_host_package_input_verification.json"
 
         - name: Stage AIF product and modem sources
           timeout: 20m
@@ -243,6 +329,9 @@
               --context "${evidence}/build_context.json" \
               --contract image_factory/build/aif_phone14_r45_ctf/build_contract.json \
               --builder-preflight "${evidence}/builder_preflight.json" \
+              --arm64-host-package-early-verification "${evidence}/arm64_host_package_input_early_verification.json" \
+              --arm64-host-package-post-sync-verification "${evidence}/arm64_host_package_input_verification.json" \
+              --release-signing-input-verification "${evidence}/release_signing_input_verification.json" \
               --signed-preflight "${evidence}/signed_build_preflight.json" \
               --source-sync "${evidence}/source_sync.json" \
               --device-tree-stage "${evidence}/device_tree_stage.json" \

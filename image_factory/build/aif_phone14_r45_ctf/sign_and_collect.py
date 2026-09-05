@@ -16,7 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from image_factory.build.aif_phone14.scan_target_files_keys import scan as scan_target_files_keys
-from image_factory.build.aif_phone14_r45_ctf.lane_common import load_bound_context, select_one
+from image_factory.build.aif_phone14_r45_ctf.lane_common import (
+    load_bound_context,
+    select_one,
+    validate_verified_prerequisites,
+)
 from image_factory.build.aif_phone14_r45_ctf.verify_arm64_host_package import verify_host_package_input
 from image_factory.ctf_control.common import ContractError, file_sha256, load_object, write_new_json
 
@@ -99,19 +103,23 @@ def _extract_images(image_zip: Path, output_dir: Path) -> dict[str, str]:
     return digests
 
 
-def sign_and_collect(
-    *, source_root: Path, dist_dir: Path, context_path: Path, preflight_path: Path,
-    contract_path: Path, key_mount: Path, repo_manifest_path: Path,
-    host_package_input_root: Path, host_package_input_id: str,
-    host_package_trust_policy: Path, build_id: str, output_dir: Path,
-) -> dict[str, Any]:
+def verify_release_signing_inputs(
+    *, context_path: Path, preflight_path: Path, contract_path: Path,
+    key_mount: Path, build_id: str,
+) -> tuple[dict[str, Any], dict[str, Any], Path, Path, dict[str, Any], Path]:
+    """Fail before source sync/build if the governed signing mount is incomplete."""
     context = load_bound_context(context_path, contract_path=contract_path, build_id=build_id)
     preflight = load_object(preflight_path)
     if preflight.get("result") != "Passed" or preflight.get("build_may_start") is not True:
         raise ContractError("shared signed build preflight did not pass")
-    prerequisites = preflight.get("prerequisites")
-    if not isinstance(prerequisites, dict):
-        raise ContractError("preflight omitted signed prerequisite evidence")
+    if file_sha256(preflight_path) != context["shared_preflight_sha256"]:
+        raise ContractError("shared signed build preflight digest mismatch")
+    if (
+        preflight.get("build_context_sha256") != context["build_context_sha256"]
+        or preflight.get("receipt_set_sha256") != context["receipt_set_sha256"]
+    ):
+        raise ContractError("shared signed build preflight binding mismatch")
+    prerequisites = validate_verified_prerequisites(preflight)
     key_mount = key_mount.expanduser()
     if not key_mount.is_absolute() or key_mount.is_symlink() or not key_mount.is_dir():
         raise ContractError("release key mount is unavailable or unsafe")
@@ -137,6 +145,68 @@ def sign_and_collect(
         raise ContractError("release signing policy has no required private key set")
     for relative in required_private:
         _safe_relative(key_root, relative, "release private key", private=True)
+
+    default_key_dir = policy.get("default_key_directory")
+    if not isinstance(default_key_dir, str) or Path(default_key_dir).is_absolute() or ".." in Path(default_key_dir).parts:
+        raise ContractError("default_key_directory is unsafe")
+    default_key_path = key_root / default_key_dir
+    if not default_key_path.is_dir() or default_key_path.is_symlink():
+        raise ContractError("default release key directory is missing")
+    for field in ("key_mappings", "extra_apks", "extra_apex_payload_keys"):
+        if not isinstance(policy.get(field), dict):
+            raise ContractError(f"{field} must be an object")
+    for source, destination in policy["key_mappings"].items():
+        if not isinstance(source, str) or not source or "=" in source:
+            raise ContractError("key mapping source is invalid")
+        _key_base(key_root, destination, "key mapping destination")
+    for name, key in policy["extra_apks"].items():
+        if not isinstance(name, str) or not name or "=" in name or "," in name:
+            raise ContractError("extra APK name is invalid")
+        if key != "PRESIGNED":
+            _key_base(key_root, key, "extra APK key")
+    for name, key in policy["extra_apex_payload_keys"].items():
+        if not isinstance(name, str) or not name or "=" in name or "," in name:
+            raise ContractError("extra APEX name is invalid")
+        _key_base(key_root, key, "extra APEX payload key")
+
+    certificates = policy.get("public_certificates")
+    if not isinstance(certificates, list) or not certificates:
+        raise ContractError("release signing policy has no public certificate set")
+    for item in certificates:
+        if not isinstance(item, dict) or set(item) != {"key_id", "path"}:
+            raise ContractError("public certificate entry is invalid")
+        _safe_relative(key_root, item["path"], "public release certificate")
+    _safe_relative(
+        key_root, policy.get("signing_manifest_private_key"),
+        "signing manifest private key", private=True,
+    )
+    _safe_relative(
+        key_root, policy.get("signing_manifest_public_key"),
+        "signing manifest public key",
+    )
+    _safe_relative(
+        key_root, policy.get("build_evidence_private_key"),
+        "build evidence private key", private=True,
+    )
+    _safe_relative(
+        key_root, policy.get("build_evidence_public_key"),
+        "build evidence public key",
+    )
+    return context, prerequisites, policy_path, domain_path, policy, key_root
+
+
+def sign_and_collect(
+    *, source_root: Path, dist_dir: Path, context_path: Path, preflight_path: Path,
+    contract_path: Path, key_mount: Path, repo_manifest_path: Path,
+    host_package_input_root: Path, host_package_input_id: str,
+    host_package_trust_policy: Path, build_id: str, output_dir: Path,
+) -> dict[str, Any]:
+    context, _prerequisites, policy_path, domain_path, policy, key_root = (
+        verify_release_signing_inputs(
+            context_path=context_path, preflight_path=preflight_path,
+            contract_path=contract_path, key_mount=key_mount, build_id=build_id,
+        )
+    )
 
     target_files = select_one(dist_dir, ("*target_files*.zip", "*target-files*.zip"), "unsigned target-files")
     sbom = select_one(dist_dir, ("sbom.spdx.json",), "SPDX JSON SBOM")

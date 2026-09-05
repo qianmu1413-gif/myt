@@ -538,7 +538,7 @@ def evaluate_build_preconditions(
         return {
             "schema_version": "aif.ctf-build-preflight-report/v1", "source_revision": SOURCE_REVISION,
             "build_contract_sha256": contract_sha, "build_context_sha256": None,
-            "receipt_set_sha256": None, "checks": checks, "build_may_start": False,
+            "receipt_set_sha256": None, "prerequisites": {}, "checks": checks, "build_may_start": False,
             "result": "Blocked", "status": "Confirmed", "sync_retry_limit": 2,
             "single_controlled_formal_build": True,
         }
@@ -559,6 +559,7 @@ def evaluate_build_preconditions(
         pipeline_sha256=document["pipeline"]["pipeline_sha256"],
     )
     records: dict[str, dict[str, str]] = {}
+    prerequisites: dict[str, dict[str, str]] = {}
     host_bindings: dict[str, str] = {}
     for name in sorted(BUILD_RECEIPT_NAMES):
         try:
@@ -583,6 +584,11 @@ def evaluate_build_preconditions(
                 "signer_public_key_sha256": proof["public_key_sha256"],
                 "host_fingerprint_sha256": host,
                 "evidence_sha256": payload["evidence_sha256"],
+            }
+            prerequisites[name] = {
+                "role": "prerequisite_receipt",
+                "capability": name,
+                **records[name],
             }
             host_bindings[name] = host
             checks[name] = verdict("Passed", "Confirmed", signed_evidence=records[name])
@@ -643,7 +649,7 @@ def evaluate_build_preconditions(
     return {
         "schema_version": "aif.ctf-build-preflight-report/v1", "source_revision": SOURCE_REVISION,
         "build_contract_sha256": contract_sha, "build_context_sha256": context_sha,
-        "receipt_set_sha256": receipt_set_sha, "checks": checks,
+        "receipt_set_sha256": receipt_set_sha, "prerequisites": prerequisites, "checks": checks,
         "build_may_start": ready, "result": "Passed" if ready else "Blocked",
         "status": "Confirmed", "sync_retry_limit": 2,
         "single_controlled_formal_build": True,

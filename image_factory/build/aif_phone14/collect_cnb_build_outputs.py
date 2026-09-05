@@ -60,14 +60,20 @@ def host_package_architecture(path: Path) -> dict[str, Any]:
             )
         )
         for member in members:
+            is_preferred = any(member.name.endswith(suffix) for suffix in preferred)
+            if not is_preferred and (member.mode & 0o111) == 0:
+                continue
             extracted = archive.extractfile(member)
             if extracted is None:
                 continue
-            architecture = elf_architecture(extracted.read(64))
+            header = extracted.read(64)
+            architecture = elf_architecture(header)
+            if architecture is None and header[:4] == b"\x7fELF":
+                byte_order = "little" if header[5:6] == b"\x01" else "big" if header[5:6] == b"\x02" else None
+                machine = int.from_bytes(header[18:20], byte_order) if byte_order and len(header) >= 20 else None
+                architecture = f"unknown-elf-machine-{machine}" if machine is not None else "invalid-elf"
             if architecture:
                 observed.append({"path": member.name, "architecture": architecture})
-                if any(member.name.endswith(suffix) for suffix in preferred):
-                    break
     architectures = sorted({item["architecture"] for item in observed})
     return {
         "result": "Passed" if architectures == ["aarch64"] else "Failed",

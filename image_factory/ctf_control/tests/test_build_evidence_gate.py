@@ -13,7 +13,9 @@ import unittest
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
+from image_factory.build.aif_phone14_r45_ctf.sign_and_collect import IMAGE_NAMES, sign_and_collect
 from image_factory.ctf_control.artifact import (
     BUILD_RECEIPT_NAMES,
     REQUIRED_ARTIFACTS,
@@ -126,7 +128,7 @@ class BuildEvidenceGateTests(unittest.TestCase):
             "public_key_path": str(self.public.relative_to(self.evidence_root)),
         }
 
-    def _authorized_preconditions(self) -> dict:
+    def _authorized_preconditions(self, evidence_digests: dict[str, str] | None = None) -> dict:
         document = copy.deepcopy(self.preconditions)
         hosts = {}
         for index, name in enumerate(sorted(BUILD_RECEIPT_NAMES), 1):
@@ -138,7 +140,10 @@ class BuildEvidenceGateTests(unittest.TestCase):
                     "schema_version": "aif.ctf-prerequisite-receipt/v1",
                     "capability": name,
                     "result": "Passed", "status": "Confirmed",
-                    "evidence_sha256": hashlib.sha256(f"evidence-{name}".encode()).hexdigest(),
+                    "evidence_sha256": (
+                        evidence_digests[name] if evidence_digests and name in evidence_digests
+                        else hashlib.sha256(f"evidence-{name}".encode()).hexdigest()
+                    ),
                     "host_fingerprint_sha256": host,
                     "producer": "ctf-test-verifier",
                     "source_revision": "android-14.0.0_r45",
@@ -218,6 +223,151 @@ class BuildEvidenceGateTests(unittest.TestCase):
         self.assertEqual(replay["result"], "Blocked")
         self.assertIn("already been consumed", replay["checks"]["authorization_nonce_consumed"]["reason"])
 
+    def test_verified_prerequisites_are_stable_and_consumed_by_release_signing(self) -> None:
+        build_id = "cnb-build-verified-prerequisites"
+        key_mount = self.base / "release-keys"
+        key_root = key_mount / "keys"
+        (key_root / "release").mkdir(parents=True)
+        (key_root / "evidence").mkdir()
+        for name in ("releasekey", "platform", "shared", "media", "networkstack"):
+            shutil.copy2(self.private, key_root / f"release/{name}.pk8")
+            shutil.copy2(self.public, key_root / f"release/{name}.x509.pem")
+        shutil.copy2(self.private, key_root / "evidence/signing-manifest.pem")
+        shutil.copy2(self.public, key_root / "evidence/signing-manifest.pub.pem")
+        shutil.copy2(self.private, key_root / "evidence/formal-build.pem")
+        shutil.copy2(self.public, key_root / "evidence/formal-build.pub.pem")
+        for path in key_root.rglob("*"):
+            if path.is_file():
+                path.chmod(0o600)
+        policy = {
+            "schema_version": "aif.r45-release-signing-policy/v1",
+            "profile": "aif_phone14_ctf_release_v1",
+            "key_domain": "aif_r45_release_signing",
+            "keybox_material_allowed": False,
+            "default_key_directory": "release",
+            "key_mappings": {}, "extra_apks": {}, "extra_apex_payload_keys": {},
+            "required_private_key_files": [
+                "release/releasekey.pk8", "release/platform.pk8", "release/shared.pk8",
+                "release/media.pk8", "release/networkstack.pk8",
+                "evidence/signing-manifest.pem", "evidence/formal-build.pem",
+            ],
+            "public_certificates": [
+                {"key_id": "release", "path": "release/releasekey.x509.pem"},
+            ],
+            "signing_manifest_private_key": "evidence/signing-manifest.pem",
+            "signing_manifest_public_key": "evidence/signing-manifest.pub.pem",
+            "build_evidence_private_key": "evidence/formal-build.pem",
+            "build_evidence_public_key": "evidence/formal-build.pub.pem",
+        }
+        policy_path = key_mount / "policy.json"
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        domain_path = key_mount / "key-domain-evidence.json"
+        domain_path.write_text(json.dumps({"keybox_material_allowed": False}), encoding="utf-8")
+
+        document = self._authorized_preconditions({
+            "apk_apex_release_sign_mapping": file_sha256(policy_path),
+            "signing_key_domain_separated_from_keybox": file_sha256(domain_path),
+        })
+        document["prerequisites"] = {
+            name: {"evidence_sha256": "f" * 64} for name in BUILD_RECEIPT_NAMES
+        }
+        ledger = self.base / "sealed/build-authorization-ledger.json"
+        ledger.parent.mkdir(mode=0o700)
+        report = evaluate_build_preconditions(
+            document, self.root, trust_policy=self.trust,
+            authorization_ledger_path=ledger, consume_authorization=True,
+            evidence_root=self.evidence_root, now=NOW,
+        )
+        self.assertEqual(report["result"], "Passed")
+        self.assertEqual(set(report["prerequisites"]), BUILD_RECEIPT_NAMES)
+        for capability, prerequisite in report["prerequisites"].items():
+            self.assertEqual(prerequisite["role"], "prerequisite_receipt")
+            self.assertEqual(prerequisite["capability"], capability)
+            self.assertEqual(
+                prerequisite["evidence_sha256"],
+                report["checks"][capability]["signed_evidence"]["evidence_sha256"],
+            )
+            self.assertNotEqual(prerequisite["evidence_sha256"], "f" * 64)
+
+        preflight_path = self.base / "signed-build-preflight.json"
+        preflight_path.write_text(json.dumps(report), encoding="utf-8")
+        context = {
+            "schema_version": "aif.r45-cnb-build-context/v1",
+            "source_revision": "android-14.0.0_r45",
+            "contract_sha256": file_sha256(BUILD_CONTRACT),
+            "pipeline_sha256": self.preconditions["pipeline"]["pipeline_sha256"],
+            "pipeline_commit": self.preconditions["pipeline"]["pipeline_commit"],
+            "repository_slug": "test/ctf", "build_id": build_id,
+            "request_id": "request-verified-prerequisites",
+            "shared_preflight_sha256": file_sha256(preflight_path),
+            "build_context_sha256": self.context,
+            "receipt_set_sha256": report["receipt_set_sha256"],
+            "authorization_sha256": "a" * 64, "nonce_sha256": "b" * 64,
+            "result": "Passed", "status": "Confirmed",
+        }
+        context_path = self.base / "build-context.json"
+        context_path.write_text(json.dumps(context), encoding="utf-8")
+        source_root = self.base / "aosp"
+        tools = source_root / "build/make/tools/releasetools"
+        tools.mkdir(parents=True)
+        (tools / "sign_target_files_apks.py").touch()
+        (tools / "img_from_target_files.py").touch()
+        dist = self.base / "dist"
+        dist.mkdir()
+        target_files = dist / "aif-target_files.zip"
+        with zipfile.ZipFile(target_files, "w") as archive:
+            archive.writestr("META/apkcerts.txt", "release\n")
+            archive.writestr("META/apexkeys.txt", "release\n")
+        (dist / "sbom.spdx.json").write_text(json.dumps({
+            "spdxVersion": "SPDX-2.3", "packages": [],
+        }), encoding="utf-8")
+        host_package = self.base / "cvd-host_package.tar.gz"
+        host_package.write_bytes(b"host-package")
+
+        def fake_run(command: list[str], _cwd: Path) -> None:
+            output = Path(command[-1])
+            if Path(command[0]).name == "sign_target_files_apks.py":
+                shutil.copy2(target_files, output)
+            else:
+                with zipfile.ZipFile(output, "w") as archive:
+                    for name in IMAGE_NAMES:
+                        archive.writestr(name, b"x" * 4096)
+
+        with mock.patch(
+            "image_factory.build.aif_phone14_r45_ctf.sign_and_collect.verify_host_package_input",
+            return_value=(host_package, {"result": "Passed", "status": "Confirmed"}),
+        ), mock.patch(
+            "image_factory.build.aif_phone14_r45_ctf.sign_and_collect.scan_target_files_keys",
+            return_value={"result": "Passed", "status": "Confirmed"},
+        ), mock.patch(
+            "image_factory.build.aif_phone14_r45_ctf.sign_and_collect._run",
+            side_effect=fake_run,
+        ):
+            result = sign_and_collect(
+                source_root=source_root, dist_dir=dist, context_path=context_path,
+                preflight_path=preflight_path, contract_path=BUILD_CONTRACT,
+                key_mount=key_mount, repo_manifest_path=self.base / "repo-manifest.xml",
+                host_package_input_root=self.base, host_package_input_id="producer-fixture",
+                host_package_trust_policy=self.base / "trust.json", build_id=build_id,
+                output_dir=self.base / "release-output",
+            )
+        self.assertEqual(result["result"], "Passed")
+
+        forged = copy.deepcopy(report)
+        forged["prerequisites"]["apk_apex_release_sign_mapping"]["evidence_sha256"] = "f" * 64
+        preflight_path.write_text(json.dumps(forged), encoding="utf-8")
+        context["shared_preflight_sha256"] = file_sha256(preflight_path)
+        context_path.write_text(json.dumps(context), encoding="utf-8")
+        with self.assertRaisesRegex(ContractError, "proof mismatch"):
+            sign_and_collect(
+                source_root=source_root, dist_dir=dist, context_path=context_path,
+                preflight_path=preflight_path, contract_path=BUILD_CONTRACT,
+                key_mount=key_mount, repo_manifest_path=self.base / "repo-manifest.xml",
+                host_package_input_root=self.base, host_package_input_id="producer-fixture",
+                host_package_trust_policy=self.base / "trust.json", build_id=build_id,
+                output_dir=self.base / "forged-release-output",
+            )
+
     def test_tampered_or_non_utc_prerequisite_is_blocked(self) -> None:
         document = self._authorized_preconditions()
         name = sorted(BUILD_RECEIPT_NAMES)[0]
@@ -228,6 +378,7 @@ class BuildEvidenceGateTests(unittest.TestCase):
             evidence_root=self.evidence_root, now=NOW,
         )
         self.assertEqual(report["checks"][name]["result"], "Blocked")
+        self.assertNotIn(name, report["prerequisites"])
         document = self._authorized_preconditions()
         name = sorted(BUILD_RECEIPT_NAMES)[1]
         bad = load(self.evidence_root / document["required_receipts"][name]["path"])
@@ -238,6 +389,7 @@ class BuildEvidenceGateTests(unittest.TestCase):
             evidence_root=self.evidence_root, now=NOW,
         )
         self.assertEqual(report["checks"][name]["result"], "Blocked")
+        self.assertNotIn(name, report["prerequisites"])
         self.assertIn("must use UTC", report["checks"][name]["reason"])
 
     def test_pipeline_context_is_checked_against_head_and_tracked_lane_bytes(self) -> None:

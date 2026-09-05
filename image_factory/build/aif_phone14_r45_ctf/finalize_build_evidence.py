@@ -21,6 +21,7 @@ REQUIRED = (
     "system_ext.img", "product.img", "vendor.img", "odm.img", "vendor_dlkm.img",
     "userdata.img", "signed_target_files.zip", "cvd-host_package.tar.gz",
     "sbom.spdx.json", "oci-manifest.json", "signing_manifest.json",
+    "arm64_host_package_input_verification.json", "release_signing_execution.json",
 )
 FORBIDDEN_TOKENS = {
     "xiaohongshu": ("com.xingin.xhs", "xiaohongshu"),
@@ -71,6 +72,9 @@ def _scan_target_files(path: Path) -> dict[str, Any]:
 def finalize(
     *, artifact_dir: Path, context_path: Path, contract_path: Path,
     builder_preflight_path: Path, signed_preflight_path: Path,
+    arm64_host_package_early_verification_path: Path,
+    arm64_host_package_post_sync_verification_path: Path,
+    release_signing_input_verification_path: Path,
     source_sync_path: Path, stage_report_path: Path, modem_report_path: Path,
     carrier_report_path: Path, build_execution_path: Path,
     signing_execution_path: Path, key_mount: Path, build_id: str,
@@ -78,6 +82,9 @@ def finalize(
 ) -> dict[str, Any]:
     context = load_bound_context(context_path, contract_path=contract_path, build_id=build_id)
     builder = load_object(builder_preflight_path)
+    early_host_package = load_object(arm64_host_package_early_verification_path)
+    post_sync_host_package = load_object(arm64_host_package_post_sync_verification_path)
+    signing_input = load_object(release_signing_input_verification_path)
     preflight = load_object(signed_preflight_path)
     source = load_object(source_sync_path)
     stage = load_object(stage_report_path)
@@ -88,6 +95,45 @@ def finalize(
     if builder.get("overall", {}).get("result") != "Passed":
         raise ContractError("builder resource preflight did not pass")
     if (
+        early_host_package.get("result") != "Passed"
+        or early_host_package.get("status") != "Confirmed"
+        or early_host_package.get("verification_phase") != "early"
+        or early_host_package.get("pipeline_commit") != context["pipeline_commit"]
+        or early_host_package.get("build_contract_sha256") != context["contract_sha256"]
+        or early_host_package.get("repo_manifest_verified") is not False
+    ):
+        raise ContractError("early ARM64 host-package verification did not pass for this build")
+    if (
+        post_sync_host_package.get("result") != "Passed"
+        or post_sync_host_package.get("status") != "Confirmed"
+        or post_sync_host_package.get("verification_phase") != "post_sync"
+        or post_sync_host_package.get("pipeline_commit") != context["pipeline_commit"]
+        or post_sync_host_package.get("build_contract_sha256") != context["contract_sha256"]
+        or post_sync_host_package.get("repo_manifest_verified") is not True
+    ):
+        raise ContractError("post-sync ARM64 host-package verification did not pass for this build")
+    immutable_host_fields = (
+        "input_id", "receipt_sha256", "signature_sha256", "public_key_sha256",
+        "host_package_sha256", "repo_manifest_sha256", "pipeline_commit",
+        "build_contract_sha256", "producer", "architecture_report",
+    )
+    if any(
+        early_host_package.get(field) != post_sync_host_package.get(field)
+        for field in immutable_host_fields
+    ):
+        raise ContractError("early and post-sync ARM64 host-package evidence do not match")
+    if (
+        signing_input.get("result") != "Passed"
+        or signing_input.get("status") != "Confirmed"
+        or signing_input.get("build_id") != build_id
+        or signing_input.get("context_sha256") != file_sha256(context_path)
+        or signing_input.get("shared_preflight_sha256")
+        != context["shared_preflight_sha256"]
+        or signing_input.get("pipeline_commit") != context["pipeline_commit"]
+        or signing_input.get("keybox_material_allowed") is not False
+    ):
+        raise ContractError("release-signing input verification did not pass for this build")
+    if (
         preflight.get("result") != "Passed"
         or preflight.get("build_may_start") is not True
         or file_sha256(signed_preflight_path) != context["shared_preflight_sha256"]
@@ -95,6 +141,8 @@ def finalize(
         raise ContractError("signed build preflight is not bound to this build")
     if source.get("result") != "Passed" or source.get("build_id") != build_id:
         raise ContractError("source sync evidence did not pass for this build")
+    if post_sync_host_package.get("repo_manifest_sha256") != source.get("repo_manifest_sha256"):
+        raise ContractError("post-sync ARM64 host-package manifest does not match source sync")
     if stage.get("overall") != {"result": "Passed", "status": "Confirmed"}:
         raise ContractError("device tree stage evidence did not pass")
     if modem.get("overall") != {"result": "Passed", "status": "Confirmed"}:
@@ -108,7 +156,16 @@ def finalize(
         or build_execution.get("variant") != "user"
     ):
         raise ContractError("compile execution evidence did not pass for this build")
-    if signing.get("result") != "Passed" or signing.get("context_sha256") != file_sha256(context_path):
+    if (
+        signing.get("result") != "Passed"
+        or signing.get("status") != "Confirmed"
+        or signing.get("build_id") != build_id
+        or signing.get("context_sha256") != file_sha256(context_path)
+        or signing.get("pipeline_commit") != context["pipeline_commit"]
+        or signing.get("policy_sha256") != signing_input.get("policy_sha256")
+        or signing.get("key_domain_evidence_sha256")
+        != signing_input.get("key_domain_evidence_sha256")
+    ):
         raise ContractError("release signing execution evidence did not pass")
 
     artifact_dir = artifact_dir.resolve()
@@ -120,6 +177,18 @@ def finalize(
         if name.endswith(".img") and path.stat().st_size < 4096:
             raise ContractError(f"required image is implausibly small: {name}")
         files[name] = {"sha256": file_sha256(path), "size": path.stat().st_size}
+    artifact_host_package = load_object(
+        artifact_dir / "arm64_host_package_input_verification.json"
+    )
+    if canonical_sha256(artifact_host_package) != canonical_sha256(
+        signing.get("host_package_input")
+    ):
+        raise ContractError("release-signing execution does not bind its host-package report")
+    if any(
+        artifact_host_package.get(field) != post_sync_host_package.get(field)
+        for field in immutable_host_fields
+    ):
+        raise ContractError("release-signing host package differs from post-sync verification")
     live = load_object(artifact_dir / "oci-manifest.json")
     expected_labels = {
         "org.opencontainers.image.revision": context["pipeline_commit"],
@@ -144,12 +213,22 @@ def finalize(
     write_new_json(forbidden_path, forbidden, mode=0o600)
     source_lineage = {
         "builder_preflight_sha256": file_sha256(builder_preflight_path),
+        "arm64_host_package_early_verification_sha256": file_sha256(
+            arm64_host_package_early_verification_path
+        ),
+        "arm64_host_package_post_sync_verification_sha256": file_sha256(
+            arm64_host_package_post_sync_verification_path
+        ),
+        "release_signing_input_verification_sha256": file_sha256(
+            release_signing_input_verification_path
+        ),
         "signed_preflight_sha256": file_sha256(signed_preflight_path),
         "repo_manifest_sha256": source["repo_manifest_sha256"],
         "device_tree_stage_sha256": file_sha256(stage_report_path),
         "modem_source_patch_sha256": file_sha256(modem_report_path),
         "carrier_source_audit_sha256": file_sha256(carrier_report_path),
         "build_execution_sha256": file_sha256(build_execution_path),
+        "release_signing_execution_sha256": file_sha256(signing_execution_path),
         "contract_sha256": context["contract_sha256"],
         "pipeline_commit": context["pipeline_commit"],
     }
@@ -206,6 +285,9 @@ def main() -> int:
     parser.add_argument("--context", type=Path, required=True)
     parser.add_argument("--contract", type=Path, required=True)
     parser.add_argument("--builder-preflight", type=Path, required=True)
+    parser.add_argument("--arm64-host-package-early-verification", type=Path, required=True)
+    parser.add_argument("--arm64-host-package-post-sync-verification", type=Path, required=True)
+    parser.add_argument("--release-signing-input-verification", type=Path, required=True)
     parser.add_argument("--signed-preflight", type=Path, required=True)
     parser.add_argument("--source-sync", type=Path, required=True)
     parser.add_argument("--device-tree-stage", type=Path, required=True)
@@ -222,6 +304,9 @@ def main() -> int:
             artifact_dir=args.artifact_dir, context_path=args.context,
             contract_path=args.contract, source_sync_path=args.source_sync,
             builder_preflight_path=args.builder_preflight,
+            arm64_host_package_early_verification_path=args.arm64_host_package_early_verification,
+            arm64_host_package_post_sync_verification_path=args.arm64_host_package_post_sync_verification,
+            release_signing_input_verification_path=args.release_signing_input_verification,
             signed_preflight_path=args.signed_preflight,
             stage_report_path=args.device_tree_stage, modem_report_path=args.modem_source_patch,
             carrier_report_path=args.carrier_source_audit,
