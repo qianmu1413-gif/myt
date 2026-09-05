@@ -85,6 +85,11 @@
 
   api_trigger_aif_phone14_r45_compile_only:
     - name: AIF Phone 14 - Android 14 r45 compile-only engineering build
+      lock:
+        key: aif-phone14-r45-compile-only
+        expires: 72000
+        wait: false
+        cancel-in-progress: false
       runner:
         tags: cnb:arch:amd64
         cpus: 32
@@ -97,7 +102,7 @@
             - image_factory/build/aif_phone14_r45_ctf/cnb_builder.Dockerfile
           sync: "true"
         volumes:
-          - aif-phone14-r45-compile-only:/aif:read-write
+          - aif-phone14-r45-compile-only:/aif:copy-on-write
       stages:
         - name: Authorize isolated compile-only request and verify builder
           timeout: 10m
@@ -109,6 +114,12 @@
             root="/aif/r45-compile-only"
             test -d /aif
             test ! -L /aif
+            write_probe="$(mktemp -d /aif/.aif-r45-write-probe.XXXXXX)"
+            test -d "${write_probe}"
+            test ! -L "${write_probe}"
+            printf '%s\n' "${CNB_BUILD_ID}" > "${write_probe}/build-id"
+            test "$(cat "${write_probe}/build-id")" = "${CNB_BUILD_ID}"
+            rm -rf "${write_probe}"
             if [ ! -e "${root}" ]; then
               mkdir -m 0700 "${root}"
             fi
@@ -322,7 +333,7 @@
             - image_factory/build/aif_phone14_r45_ctf/cnb_builder.Dockerfile
           sync: "true"
         volumes:
-          - aif-phone14-r45-compile-only:/aif:read-write
+          - aif-phone14-r45-compile-only:/aif:copy-on-write
       stages:
         - name: Verify exact commit and mounted compile volume capacity
           timeout: 10m
@@ -330,6 +341,14 @@
             set -eu
             test -n "${AIF_EXPECTED_PIPELINE_COMMIT:-}"
             test "${CNB_COMMIT}" = "${AIF_EXPECTED_PIPELINE_COMMIT}"
+            test -d /aif
+            test ! -L /aif
+            write_probe="$(mktemp -d /aif/.aif-r45-write-probe.XXXXXX)"
+            test -d "${write_probe}"
+            test ! -L "${write_probe}"
+            printf '%s\n' "${CNB_BUILD_ID}" > "${write_probe}/build-id"
+            test "$(cat "${write_probe}/build-id")" = "${CNB_BUILD_ID}"
+            rm -rf "${write_probe}"
             report="image_factory/validation/evidence/cnb/r45_compile_volume_preflight_${CNB_BUILD_ID}.json"
             mkdir -p "$(dirname "${report}")"
             python3 image_factory/build/aif_phone14/cnb_node_preflight.py \

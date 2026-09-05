@@ -30,12 +30,18 @@ class CompileOnlyLaneTests(unittest.TestCase):
         self.assertIn("api_trigger_aif_phone14_r45_compile_volume_preflight", pipeline)
         self.assertIn("api_trigger_aif_phone14_r45_compile_only", pipeline)
         self.assertNotIn("AIF_R45_COMPILE_ONLY_AUTHORIZATION", pipeline)
-        self.assertIn("aif-phone14-r45-compile-only:/aif:read-write", pipeline)
+        self.assertIn("aif-phone14-r45-compile-only:/aif:copy-on-write", pipeline)
+        self.assertNotIn("aif-phone14-r45-compile-only:/aif:read-write", pipeline)
+        self.assertIn("key: aif-phone14-r45-compile-only", pipeline)
+        self.assertIn("expires: 72000", pipeline)
+        self.assertIn("cancel-in-progress: false", pipeline)
         self.assertIn("claim_compile_only_request.py", pipeline)
+        self.assertGreaterEqual(pipeline.count("mktemp -d /aif/.aif-r45-write-probe.XXXXXX"), 2)
         self.assertIn("builds/${CNB_BUILD_ID}", pipeline)
         self.assertNotIn("push:\n", pipeline)
         section = pipeline.split("api_trigger_aif_phone14_r45_compile_only:", 1)[1]
         self.assertLess(section.index("cnb_node_preflight.py"), section.index("claim_compile_only_request.py"))
+        self.assertLess(section.index("mktemp -d /aif/.aif-r45-write-probe.XXXXXX"), section.index("claim_compile_only_request.py"))
         for forbidden in (
             "sign_and_collect.py",
             "compile_ctf_instance.py",
