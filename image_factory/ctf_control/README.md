@@ -149,11 +149,50 @@ or missing egress guard is a hard failure.
 
 ## Keybox intake
 
-The user-supplied PEM private-key material, PEM chain, and authorization JSON
-must all stay outside this repository. The material must be mode `0600`, and the authorization
-must bind the exact material and chain SHA-256 values, profile, validity window,
-CTF scope, and leaf public-key digest. Other vendor package formats require a
-separately reviewed parser; they are not silently accepted.
+When no legitimate physical-device material is available, create a
+project-owned CTF authority and issue a separate software attestation key for
+each profile/instance/generation. This is the default laboratory path; it does
+not create Google/OEM trust, Play Integrity certification, StrongBox, or a
+hardware-backed SecurityLevel.
+
+All private material and identity manifests must stay outside this repository:
+
+```bash
+python3 -m image_factory.ctf_control.cli init-ctf-attestation-authority \
+  --authority-dir /sealed/aif/ctf-attestation-authority \
+  --authority-id aif-ctf-lab-v1
+```
+
+Review the emitted certificate and pin its authority ID, `spki_sha256`, and
+certificate fingerprint as one tuple in
+`config/ctf_attestation_trust.v1.json` through a separate reviewed commit.
+Issuance fails closed while this frozen list is empty. Then issue from the
+sealed identity and collision ledger:
+
+```bash
+python3 -m image_factory.ctf_control.cli issue-ctf-keybox \
+  --authority-dir /sealed/aif/ctf-attestation-authority \
+  --identity-manifest /sealed/aif/ctf-a14-001/ctf_identity_manifest.json \
+  --restricted-identity /sealed/aif/ctf-a14-001/identity.json \
+  --profile-id aif_phone14 --instance-id ctf-a14-001 --generation 0 \
+  --output-dir /sealed/aif/ctf-a14-001/keybox
+```
+
+The issued authorization is detached-signed by the pinned CTF authority, binds
+the restricted identity, current collision-ledger generation, identity-manifest
+digest, and one-shot issuance ledger, and permits only `SOFTWARE`. The command
+audits the new material immediately but deliberately leaves
+KeyMint/challenge/remote verification blocked. Its local ledger writes
+`Pending` before key generation, but local storage is not rollback-resistant;
+the package remains `runtime_eligible=false` until a remote append-only/CAS
+issuance receipt is attached and verified.
+
+Externally supplied PEM private-key material, PEM chain, and authorization JSON
+are still accepted through the v1 intake contract. They must remain outside the
+repository. The material must be mode `0600`, and authorization must bind the
+exact material and chain SHA-256 values, profile, validity window, CTF scope,
+and leaf public-key digest. Other vendor package formats require a separately
+reviewed parser; they are not silently accepted.
 
 ```bash
 python3 -m image_factory.ctf_control.cli audit-keybox \
@@ -168,7 +207,11 @@ Intake alone deliberately reports `keybox_verified=Blocked`. Use
 `finalize-keybox` only with a signed `keybox_verifier_receipt`, approved verifier
 public key, live authorization window, random challenge binding, KeyMint result,
 remote CTF verification, and all five negative-test evidence hashes. A missing
-trust anchor keeps this Gate blocked.
+trust anchor keeps this Gate blocked. All material, including legacy v1 intake,
+is currently hard-blocked by both `finalize-keybox` and final acceptance until
+the signed finalized issuance record and remote append-only/CAS receipt are
+verified by those paths; a green local verifier receipt or a changed schema
+label cannot bypass that block.
 
 ## Profile matrix
 

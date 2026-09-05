@@ -20,7 +20,7 @@ from typing import Any
 
 from .common import (
     ContractError, canonical_sha256, file_sha256, load_object, require_sha256,
-    verdict, verify_signed_json_receipt, write_new_json,
+    verdict, verify_signed_json_receipt_with_digests, write_new_json,
 )
 
 
@@ -315,16 +315,16 @@ def _verify_reference(reference: Any, *, evidence_root: Path, trusted_keys: set[
     receipt_path = _relative_file(evidence_root, reference.get("path"), "signed payload")
     signature_path = _relative_file(evidence_root, reference.get("signature_path"), "detached signature")
     public_key_path = _relative_file(evidence_root, reference.get("public_key_path"), "public key")
-    if file_sha256(receipt_path) != expected:
-        raise ContractError("signed payload digest mismatch")
-    payload = verify_signed_json_receipt(
+    payload, signed_digests = verify_signed_json_receipt_with_digests(
         receipt_path=receipt_path, signature_path=signature_path,
         public_key_path=public_key_path, trusted_public_key_sha256=trusted_keys,
     )
+    if signed_digests["receipt_sha256"] != expected:
+        raise ContractError("signed payload digest mismatch")
     return payload, {
         "payload_path": str(receipt_path), "payload_sha256": expected,
-        "signature_sha256": file_sha256(signature_path),
-        "public_key_sha256": file_sha256(public_key_path),
+        "signature_sha256": signed_digests["signature_sha256"],
+        "public_key_sha256": signed_digests["public_key_sha256"],
     }
 
 

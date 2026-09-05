@@ -1,0 +1,7 @@
+{
+  "schema_version": "aif.ctf-attestation-trust/v1",
+  "authorities": [],
+  "result": "Blocked",
+  "status": "Confirmed",
+  "reason": "No project CTF attestation authority has been reviewed and pinned."
+}

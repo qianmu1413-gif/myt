@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import re
 import datetime as dt
+import hashlib
 from pathlib import Path
 from typing import Any
 
-from .common import ContractError, canonical_sha256, file_sha256, load_object, verdict, verify_signed_json_receipt
+from .common import ContractError, canonical_sha256, file_sha256, load_object_bytes, read_regular_file_once, verdict, verify_signed_json_receipt_with_digests
+from .keybox import keybox_promotion_contract_ready
 from .profiles import validate_complete_profile
 
 ACCEPTANCE_SCHEMA = "aif.acceptance-report/v1"
@@ -95,12 +97,12 @@ def _load_signed_evidence(bundle: dict[str, Any], root: Path, trusted_keys: set[
     index_path = _resolve(root, wrapper.get("path"))
     signature_path = _resolve(root, wrapper.get("signature_path"))
     public_key_path = _resolve(root, wrapper.get("public_key_path"))
-    if wrapper.get("sha256") != file_sha256(index_path):
-        raise ContractError("evidence index digest mismatch")
-    index = verify_signed_json_receipt(
+    index, index_digests = verify_signed_json_receipt_with_digests(
         receipt_path=index_path, signature_path=signature_path, public_key_path=public_key_path,
         trusted_public_key_sha256=trusted_keys,
     )
+    if wrapper.get("sha256") != index_digests["receipt_sha256"]:
+        raise ContractError("evidence index digest mismatch")
     if index.get("schema_version") != INDEX_SCHEMA:
         raise ContractError("unsupported evidence index")
     try:
@@ -122,9 +124,14 @@ def _load_signed_evidence(bundle: dict[str, Any], root: Path, trusted_keys: set[
         if not isinstance(ref, dict):
             raise ContractError(f"evidence reference is malformed: {name}")
         path = _resolve(root, ref.get("path"))
-        if ref.get("sha256") != file_sha256(path):
+        payload = read_regular_file_once(path)
+        if ref.get("sha256") != hashlib.sha256(payload).hexdigest():
             raise ContractError(f"evidence digest mismatch: {name}")
-        loaded[name] = {"path": str(path), "sha256": ref["sha256"]} if name in BINARY_EVIDENCE_KEYS else load_object(path)
+        loaded[name] = (
+            {"path": str(path), "sha256": ref["sha256"]}
+            if name in BINARY_EVIDENCE_KEYS
+            else load_object_bytes(payload, str(path))
+        )
     return index, loaded
 
 
@@ -342,9 +349,10 @@ def evaluate_acceptance(
     keybox_layers = keybox.get("layers", {})
     keybox_negatives = keybox.get("negative_tests", {})
     verifier_wrapper = keybox.get("keybox_verified", {})
+    issuance_cas_contract_ready = keybox_promotion_contract_ready(keybox)
     verifier_receipt_ok = False
     try:
-        verifier_receipt = verify_signed_json_receipt(
+        verifier_receipt, verifier_digests = verify_signed_json_receipt_with_digests(
             receipt_path=Path(evidence["keybox_verifier_receipt"]["path"]),
             signature_path=Path(evidence["keybox_verifier_signature"]["path"]),
             public_key_path=Path(evidence["keybox_verifier_public_key"]["path"]),
@@ -357,6 +365,9 @@ def evaluate_acceptance(
             and verifier_wrapper.get("signed_verifier_receipt_sha256") == evidence["keybox_verifier_receipt"]["sha256"]
             and verifier_wrapper.get("verifier_public_key_sha256") == evidence["keybox_verifier_public_key"]["sha256"]
             and verifier_wrapper.get("pre_verification_binding_sha256") == verifier_receipt.get("binding_manifest_sha256")
+            and verifier_digests["receipt_sha256"] == evidence["keybox_verifier_receipt"]["sha256"]
+            and verifier_digests["signature_sha256"] == evidence["keybox_verifier_signature"]["sha256"]
+            and verifier_digests["public_key_sha256"] == evidence["keybox_verifier_public_key"]["sha256"]
             and verifier_receipt.get("profile_id") == binding["profile_id"]
             and verifier_receipt.get("instance_id_sha256") == binding["instance_id_sha256"]
             and verifier_receipt.get("generation") == binding["generation"]
@@ -378,11 +389,21 @@ def evaluate_acceptance(
         and isinstance(keybox["keybox_verified"].get("verifier_public_key_sha256"), str)
         and SHA256_RE.fullmatch(keybox["keybox_verified"]["verifier_public_key_sha256"]) is not None
         and verifier_receipt_ok
+        and issuance_cas_contract_ready
     )
     profile_validation = validate_complete_profile(evidence["profile"], evidence_root=evidence_root)
     profile_ok = profile_validation["result"] == "Passed" and profile_validation.get("profile_id") == binding["profile_id"] and evidence["profile"].get("system_binary_lineage_sha256") == binding["source_lineage_sha256"]
     slot, deployment_request = evidence["slot_gate"], evidence["deployment_request"]
-    deployment = load_object(Path(evidence["deployment_receipt"]["path"]))
+    deployment_bytes = read_regular_file_once(
+        Path(evidence["deployment_receipt"]["path"])
+    )
+    deployment = load_object_bytes(
+        deployment_bytes, evidence["deployment_receipt"]["path"]
+    )
+    deployment_snapshot_ok = (
+        hashlib.sha256(deployment_bytes).hexdigest()
+        == evidence["deployment_receipt"]["sha256"]
+    )
     adapter = evidence["magiccloud_adapter_candidate"]
     adapter_bundle = evidence["magiccloud_adapter_bundle"]
     adapter_ok = _adapter_binding_ok(
@@ -430,6 +451,15 @@ def evaluate_acceptance(
         and magic.get("artifact_set_sha256") == binding["source_artifact_set_sha256"]
         and deployment.get("replace") is False and deployment.get("delete") is False
         and deployment_validation.get("result") == "Passed"
+        and deployment_snapshot_ok
+        and deployment_validation.get("receipt_sha256") == evidence["deployment_receipt"]["sha256"]
+        and deployment_validation.get("receipt_signature_sha256") == evidence["deployment_receipt_signature"]["sha256"]
+        and deployment_validation.get("receipt_public_key_sha256") == evidence["deployment_receipt_public_key"]["sha256"]
+        and deployment_validation.get("pre_inventory_sha256") == evidence["magiccloud_pre_inventory"]["sha256"]
+        and deployment_validation.get("pre_inventory_signature_sha256") == evidence["magiccloud_pre_inventory_signature"]["sha256"]
+        and deployment_validation.get("post_inventory_sha256") == evidence["magiccloud_post_inventory"]["sha256"]
+        and deployment_validation.get("post_inventory_signature_sha256") == evidence["magiccloud_post_inventory_signature"]["sha256"]
+        and deployment_validation.get("inventory_public_key_sha256") == evidence["magiccloud_inventory_public_key"]["sha256"]
         and adapter_ok
         and deployment_time_ok
         and isinstance(deployment.get("created_resource_id_sha256"), str) and SHA256_RE.fullmatch(deployment["created_resource_id_sha256"]) is not None

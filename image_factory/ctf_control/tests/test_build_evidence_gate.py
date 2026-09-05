@@ -335,7 +335,13 @@ class BuildEvidenceGateTests(unittest.TestCase):
 
         with mock.patch(
             "image_factory.build.aif_phone14_r45_ctf.sign_and_collect.verify_host_package_input",
-            return_value=(host_package, {"result": "Passed", "status": "Confirmed"}),
+            return_value=(host_package, {
+                "result": "Passed", "status": "Confirmed",
+                "host_package_sha256": file_sha256(host_package),
+            }),
+        ), mock.patch(
+            "image_factory.build.aif_phone14_r45_ctf.sign_and_collect.host_package_architecture",
+            return_value={"result": "Passed", "architectures": ["aarch64"]},
         ), mock.patch(
             "image_factory.build.aif_phone14_r45_ctf.sign_and_collect.scan_target_files_keys",
             return_value={"result": "Passed", "status": "Confirmed"},

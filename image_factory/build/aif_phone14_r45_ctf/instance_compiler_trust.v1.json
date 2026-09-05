@@ -1,0 +1,7 @@
+{
+  "schema_version": "aif.r45-instance-compiler-trust/v1",
+  "artifact_manifest_public_key_sha256": [],
+  "result": "Blocked",
+  "status": "Confirmed",
+  "reason": "No formal artifact-manifest signer has been approved and pinned."
+}

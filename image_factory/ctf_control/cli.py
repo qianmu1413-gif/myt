@@ -12,6 +12,7 @@ from typing import Any
 from .acceptance import evaluate_acceptance
 from .artifact import bind_pipeline_context, create_artifact_manifest, evaluate_build_preconditions
 from .common import ContractError, canonical_sha256, ensure_outside_repository, file_sha256, load_object, write_new_json
+from .ctf_attestation import initialize_authority, issue_instance_keybox
 from .identity_lifecycle import (
     create_identity,
     update_public_runtime_result,
@@ -28,9 +29,12 @@ DEFAULT_RECIPE = ROOT / "image_factory/profiles/aif_phone14_identity_recipe.json
 DEFAULT_PRECONDITIONS = CONTROL / "config/build_preconditions.v1.json"
 DEFAULT_TRUST_POLICY = CONTROL / "config/evidence_trust.v1.json"
 DEFAULT_BUILD_TRUST_POLICY = CONTROL / "config/build_evidence_trust.v1.json"
+DEFAULT_ATTESTATION_TRUST_POLICY = CONTROL / "config/ctf_attestation_trust.v1.json"
+ATTESTATION_TRUST_POLICY_SHA256 = "00eed92f07152948934317842ebbbae49785d56d3591d359a62c85d18ba3b2f4"
 SEALED_ROOT = Path(os.environ.get("AIF_CTF_SEALED_ROOT", "/sealed/aif")).expanduser().resolve()
 GLOBAL_COLLISION_INDEX = SEALED_ROOT / "identity-collision-index.json"
 GLOBAL_CHALLENGE_INDEX = SEALED_ROOT / "keybox-challenge-index.json"
+GLOBAL_KEYBOX_ISSUANCE_INDEX = SEALED_ROOT / "keybox-issuance-index.json"
 GLOBAL_BUILD_AUTHORIZATION_LEDGER = SEALED_ROOT / "build-authorization-ledger.json"
 
 
@@ -76,6 +80,29 @@ def _load_frozen_trust_policy(
             "trust policy does not match the reviewed policy frozen in this pipeline revision"
         )
     return load_object(path)
+
+
+def _load_attestation_trust_policy() -> set[tuple[str, str, str]]:
+    if file_sha256(DEFAULT_ATTESTATION_TRUST_POLICY) != ATTESTATION_TRUST_POLICY_SHA256:
+        raise ContractError("CTF attestation trust policy changed without review")
+    policy = load_object(DEFAULT_ATTESTATION_TRUST_POLICY)
+    values = policy.get("authorities")
+    if policy.get("schema_version") != "aif.ctf-attestation-trust/v1" or not isinstance(values, list):
+        raise ContractError("unsupported CTF attestation trust policy")
+    trusted: set[tuple[str, str, str]] = set()
+    for value in values:
+        if not isinstance(value, dict) or set(value) != {"authority_id", "public_key_spki_sha256", "certificate_sha256_fingerprint"}:
+            raise ContractError("CTF attestation trust policy contains a malformed authority")
+        entry = (value["authority_id"], value["public_key_spki_sha256"], value["certificate_sha256_fingerprint"])
+        if not isinstance(entry[0], str) or not entry[0] or any(not isinstance(digest, str) or len(digest) != 64 or any(character not in "0123456789abcdef" for character in digest) for digest in entry[1:]):
+            raise ContractError("CTF attestation trust policy contains an invalid authority")
+        trusted.add(entry)
+    if len(trusted) != len(values):
+        raise ContractError("CTF attestation trust policy contains an invalid or duplicate digest")
+    expected_state = "Passed" if trusted else "Blocked"
+    if policy.get("result") != expected_state or policy.get("status") != "Confirmed":
+        raise ContractError("CTF attestation trust policy state does not match its authority set")
+    return trusted
 
 
 def _bootstrap(output: Path) -> dict[str, Any]:
@@ -151,10 +178,31 @@ def build_parser() -> argparse.ArgumentParser:
     keybox.add_argument("--material", type=Path, required=True)
     keybox.add_argument("--certificate-chain", type=Path, required=True)
     keybox.add_argument("--authorization", type=Path, required=True)
+    keybox.add_argument("--authorization-signature", type=Path)
+    keybox.add_argument("--authorization-public-key", type=Path)
+    keybox.add_argument("--trusted-authority-public-key-sha256", action="append", default=[])
+    keybox.add_argument("--identity-manifest", type=Path)
     keybox.add_argument("--profile-id", required=True)
     keybox.add_argument("--instance-id", required=True)
     keybox.add_argument("--generation", type=int, required=True)
     keybox.add_argument("--output", type=Path, required=True)
+
+    authority = sub.add_parser("init-ctf-attestation-authority")
+    authority.add_argument("--authority-dir", type=Path, required=True)
+    authority.add_argument("--authority-id", required=True)
+    authority.add_argument("--validity-days", type=int, default=3650)
+
+    issue_keybox = sub.add_parser("issue-ctf-keybox")
+    issue_keybox.add_argument("--authority-dir", type=Path, required=True)
+    issue_keybox.add_argument("--identity-manifest", type=Path, required=True)
+    issue_keybox.add_argument("--restricted-identity", type=Path, required=True)
+    issue_keybox.add_argument("--collision-index", type=Path, default=GLOBAL_COLLISION_INDEX)
+    issue_keybox.add_argument("--issuance-index", type=Path, default=GLOBAL_KEYBOX_ISSUANCE_INDEX)
+    issue_keybox.add_argument("--profile-id", required=True)
+    issue_keybox.add_argument("--instance-id", required=True)
+    issue_keybox.add_argument("--generation", type=int, required=True)
+    issue_keybox.add_argument("--validity-days", type=int, default=30)
+    issue_keybox.add_argument("--output-dir", type=Path, required=True)
 
     finalize = sub.add_parser("finalize-keybox")
     finalize.add_argument("--binding", type=Path, required=True)
@@ -232,15 +280,55 @@ def main() -> int:
             write_new_json(args.output, result)
         elif args.command == "audit-keybox":
             ensure_outside_repository(args.output, ROOT)
+            authorization = load_object(args.authorization)
+            trusted_authorities = (
+                _load_attestation_trust_policy()
+                if authorization.get("schema_version") == "aif.keybox-authorization/v2"
+                else set()
+            )
             result = audit_and_bind(
                 repository=ROOT,
                 material_path=args.material,
                 certificate_chain_path=args.certificate_chain,
                 authorization_path=args.authorization,
+                authorization_signature_path=args.authorization_signature,
+                authorization_public_key_path=args.authorization_public_key,
+                trusted_authority_public_key_sha256=set(args.trusted_authority_public_key_sha256),
+                trusted_ctf_authorities=trusted_authorities,
+                identity_manifest_path=args.identity_manifest,
                 profile_id=args.profile_id,
                 instance_id=args.instance_id,
                 generation=args.generation,
                 output_path=args.output,
+            )
+        elif args.command == "init-ctf-attestation-authority":
+            result = initialize_authority(
+                repository=ROOT,
+                authority_dir=args.authority_dir,
+                authority_id=args.authority_id,
+                validity_days=args.validity_days,
+            )
+        elif args.command == "issue-ctf-keybox":
+            if args.collision_index.resolve() != GLOBAL_COLLISION_INDEX:
+                raise ContractError("CLI Keybox issuance requires the sealed global collision index")
+            if args.issuance_index.resolve() != GLOBAL_KEYBOX_ISSUANCE_INDEX:
+                raise ContractError("CLI Keybox issuance requires the sealed global issuance index")
+            trusted_authorities = _load_attestation_trust_policy()
+            if not trusted_authorities:
+                raise ContractError("no project CTF attestation authority is approved and pinned")
+            result = issue_instance_keybox(
+                repository=ROOT,
+                authority_dir=args.authority_dir,
+                identity_manifest_path=args.identity_manifest,
+                restricted_identity_path=args.restricted_identity,
+                collision_index_path=args.collision_index,
+                issuance_index_path=args.issuance_index,
+                trusted_ctf_authorities=trusted_authorities,
+                profile_id=args.profile_id,
+                instance_id=args.instance_id,
+                generation=args.generation,
+                output_dir=args.output_dir,
+                validity_days=args.validity_days,
             )
         elif args.command == "finalize-keybox":
             ensure_outside_repository(args.output, ROOT)

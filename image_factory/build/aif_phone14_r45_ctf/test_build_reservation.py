@@ -87,6 +87,30 @@ class BuildReservationTests(unittest.TestCase):
         self.assertEqual(self.ledger.read_bytes(), before)
         self.assertEqual(first["request_id"], IDENTITY["request_id"])
 
+    def test_two_simultaneous_reservations_have_exactly_one_winner(self) -> None:
+        start = threading.Barrier(3)
+        successes: list[dict] = []
+        errors: list[Exception] = []
+
+        def attempt() -> None:
+            start.wait()
+            try:
+                successes.append(self.reserve())
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=attempt) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        start.wait()
+        for thread in threads:
+            thread.join(timeout=2)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(len(successes), 1)
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], ContractError)
+        self.assertEqual(load_reservation(self.lock)["state"], "Reserved")
+
     def test_release_requires_matching_owner_and_unconsumed_authorization(self) -> None:
         self.reserve()
         with self.assertRaisesRegex(ContractError, "another build reservation"):
@@ -148,6 +172,50 @@ class BuildReservationTests(unittest.TestCase):
         self.assertIn("consumption has started", str(errors[0]))
         self.assertEqual(load_reservation(self.lock)["state"], "ConsumptionStarted")
         self.assertTrue((self.lock / "reservation.lock").is_file())
+
+    def test_mark_and_release_race_has_only_one_legal_outcome(self) -> None:
+        self.reserve()
+        start = threading.Barrier(3)
+        outcomes: list[tuple[str, str]] = []
+
+        def mark() -> None:
+            start.wait()
+            try:
+                mark_consumption_started(
+                    build_lock=self.lock,
+                    authorization_sha256=AUTHORIZATION_SHA256,
+                    **IDENTITY,
+                )
+                outcomes.append(("mark", "success"))
+            except Exception as exc:
+                outcomes.append(("mark", type(exc).__name__))
+
+        def release() -> None:
+            start.wait()
+            try:
+                release_reservation(
+                    build_lock=self.lock,
+                    authorization_ledger=self.ledger,
+                    **IDENTITY,
+                )
+                outcomes.append(("release", "success"))
+            except Exception as exc:
+                outcomes.append(("release", type(exc).__name__))
+
+        threads = [threading.Thread(target=mark), threading.Thread(target=release)]
+        for thread in threads:
+            thread.start()
+        start.wait()
+        for thread in threads:
+            thread.join(timeout=2)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(sum(status == "success" for _, status in outcomes), 1)
+        if ("mark", "success") in outcomes:
+            self.assertEqual(load_reservation(self.lock)["state"], "ConsumptionStarted")
+            self.assertIn(("release", "ContractError"), outcomes)
+        else:
+            self.assertFalse(self.lock.exists())
+            self.assertIn(("mark", "ContractError"), outcomes)
 
     def test_release_rejects_noncanonical_empty_ledger(self) -> None:
         self.reserve()

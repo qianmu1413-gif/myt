@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -94,6 +95,11 @@ def create_identity(
     }
     reservation = reserve(restricted_document, collision_index_path)
     write_new_json(restricted_identity_path, restricted_document, mode=0o600)
+    collision_index = load_object(collision_index_path)
+    collision_record = collision_index["records"][f"{profile_id}:{instance_id}:{generation}"]
+    collision_lineage = collision_index["lineages"][
+        hashlib.sha256(f"{profile_id}:{instance_id}".encode()).hexdigest()
+    ]
     manifest = {
         "schema_version": IDENTITY_MANIFEST_SCHEMA,
         "allowed_environment": "authorized_isolated_ctf",
@@ -123,6 +129,8 @@ def create_identity(
         },
         "restricted_identity_file_sha256": file_sha256(restricted_identity_path),
         "collision_index_sha256": file_sha256(collision_index_path),
+        "collision_record_sha256": canonical_sha256(collision_record),
+        "collision_lineage_sha256": canonical_sha256(collision_lineage),
         "collision_reservation": reservation,
         "lifecycle": {
             "stable_across_reboot": "required",

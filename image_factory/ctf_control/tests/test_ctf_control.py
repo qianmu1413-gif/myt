@@ -11,20 +11,28 @@ import subprocess
 import sys
 import tempfile
 import tarfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from image_factory.ctf_control.acceptance import _adapter_binding_ok, _xhs_gate, evaluate_acceptance
+from image_factory.ctf_control import ctf_attestation
 from image_factory.ctf_control.artifact import (
     REQUIRED_ARTIFACTS,
     create_artifact_manifest,
     evaluate_build_preconditions,
 )
-from image_factory.ctf_control.common import ContractError, canonical_sha256
+from image_factory.ctf_control.common import ContractError, canonical_sha256, file_sha256
+from image_factory.ctf_control.ctf_attestation import initialize_authority, issue_instance_keybox, validate_authority
 from image_factory.ctf_control.identity_lifecycle import create_identity, verify_three_chain
 from image_factory.build.aif_phone14.identity_collision_index import IdentityCollisionError
-from image_factory.ctf_control.keybox import audit_and_bind, finalize_binding
+from image_factory.ctf_control.keybox import (
+    audit_and_bind,
+    finalize_binding,
+    keybox_promotion_contract_ready,
+)
 from image_factory.ctf_control.profiles import REQUIRED_CAPABILITIES, REQUIRED_OBSERVATIONS, create_profile_stub, validate_complete_profile
 from magiccloud_adapter.scripts.slot_gate import SlotGateError, evaluate_slot_inventory
 from magiccloud_adapter.scripts.build_bundle import BundleError, _elf_machine_bytes, build_bundle
@@ -42,6 +50,14 @@ def load(path: Path) -> dict:
 
 def passed() -> dict:
     return {"result": "Passed", "status": "Confirmed"}
+
+
+def authority_trust(manifest: dict) -> set[tuple[str, str, str]]:
+    return {(
+        manifest["authority_id"],
+        manifest["files"]["authority_public_key"]["spki_sha256"],
+        manifest["files"]["authority_certificate"]["certificate_sha256_fingerprint"],
+    )}
 
 
 class IdentityLifecycleTests(unittest.TestCase):
@@ -206,6 +222,454 @@ class IdentityLifecycleTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+class CtfAttestationProvisioningTests(unittest.TestCase):
+    @staticmethod
+    def _identity(root: Path, *, profile: str = "aif_phone14", instance: str = "instance-1", generation: int = 0) -> tuple[Path, Path, Path]:
+        restricted = root / f"{instance}-{generation}-restricted.json"
+        public = root / f"{instance}-{generation}-identity.json"
+        collision = root / "identity-collision-index.json"
+        create_identity(
+            matrix_path=MATRIX,
+            recipe_template_path=RECIPE,
+            profile_id=profile,
+            instance_id=instance,
+            generation=generation,
+            collision_index_path=collision,
+            restricted_identity_path=restricted,
+            public_manifest_path=public,
+        )
+        return restricted, public, collision
+
+    def test_project_ctf_authority_issues_identity_bound_software_material(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            manifest = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            self.assertEqual(manifest["trust_scope"], "project_owned_isolated_ctf")
+            self.assertFalse(manifest["claims"]["hardware_backed"])
+            self.assertEqual(os.stat(authority_dir).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(authority_dir / "authority-private.pem").st_mode & 0o777, 0o600)
+
+            restricted, identity, collision = self._identity(root)
+            self._identity(root, instance="instance-2")
+            output = root / "instance-keybox"
+            issuance = issue_instance_keybox(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                identity_manifest_path=identity,
+                restricted_identity_path=restricted,
+                collision_index_path=collision,
+                issuance_index_path=root / "keybox-issuance-index.json",
+                trusted_ctf_authorities=authority_trust(manifest),
+                profile_id="aif_phone14",
+                instance_id="instance-1",
+                generation=0,
+                output_dir=output,
+                validity_days=30,
+            )
+            binding = load(output / "keybox_binding_manifest.json")
+            authorization = load(output / "authorization.json")
+            self.assertEqual(issuance["provisioning_state"], "material_issued_not_loaded")
+            self.assertFalse(issuance["keymint_loaded"])
+            self.assertEqual(binding["keybox_verified"]["result"], "Blocked")
+            self.assertEqual(binding["layers"]["file_integrity"]["result"], "Passed")
+            self.assertEqual(binding["authorization"]["schema_version"], "aif.keybox-authorization/v2")
+            self.assertTrue(binding["authorization"]["signature"]["verified"])
+            self.assertEqual(binding["binding"]["identity_manifest_sha256"], hashlib.sha256(identity.read_bytes()).hexdigest())
+            self.assertEqual(binding["binding"]["identity_sha256"], load(identity)["identity_sha256"])
+            self.assertEqual(authorization["allowed_security_levels"], ["SOFTWARE"])
+            self.assertFalse(binding["claims"]["google_root"])
+            self.assertFalse(binding["claims"]["oem_root"])
+            self.assertFalse(binding["claims"]["hardware_backed"])
+            self.assertEqual(os.stat(output / "attestation-private.pem").st_mode & 0o777, 0o600)
+            combined_json = "\n".join(
+                (output / name).read_text(encoding="utf-8")
+                for name in ("authorization.json", "keybox_binding_manifest.json", "issuance_manifest.json")
+            )
+            self.assertNotIn("BEGIN PRIVATE KEY", combined_json)
+            runtime = {
+                "schema_version": "aif.keybox-runtime-evidence/v1",
+                "binding_manifest_sha256": canonical_sha256(binding),
+                "generation": 0,
+            }
+            with self.assertRaisesRegex(ContractError, "remote append-only CAS"):
+                finalize_binding(
+                    binding,
+                    runtime,
+                    repository=ROOT,
+                    verifier_receipt_path=root / "not-read-receipt.json",
+                    signature_path=root / "not-read-receipt.sig",
+                    public_key_path=root / "not-read-public.pem",
+                    trusted_public_key_sha256=set(),
+                    challenge_index_path=root / "not-written-challenges.json",
+                )
+            downgraded = json.loads(json.dumps(binding))
+            downgraded["authorization"]["schema_version"] = "aif.keybox-authorization/v1"
+            self.assertFalse(keybox_promotion_contract_ready(binding))
+            self.assertFalse(keybox_promotion_contract_ready(downgraded))
+            with self.assertRaisesRegex(ContractError, "already issued"):
+                issue_instance_keybox(
+                    repository=ROOT,
+                    authority_dir=authority_dir,
+                    identity_manifest_path=identity,
+                    restricted_identity_path=restricted,
+                    collision_index_path=collision,
+                    issuance_index_path=root / "keybox-issuance-index.json",
+                    trusted_ctf_authorities=authority_trust(manifest),
+                    profile_id="aif_phone14",
+                    instance_id="instance-1",
+                    generation=0,
+                    output_dir=root / "duplicate-keybox",
+                )
+            self.assertFalse((root / "duplicate-keybox").exists())
+
+    def test_authority_pin_hardlink_and_certificate_anchor_are_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            authority = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            trusted_spki = authority["files"]["authority_public_key"]["spki_sha256"]
+            with self.assertRaisesRegex(ContractError, "frozen attestation trust policy"):
+                validate_authority(
+                    repository=ROOT,
+                    authority_dir=authority_dir,
+                    trusted_ctf_authorities={(authority["authority_id"], "f" * 64, authority["files"]["authority_certificate"]["certificate_sha256_fingerprint"])},
+                )
+
+    def test_pending_issuance_blocks_retry_after_interrupted_generation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            authority = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            restricted, identity, collision = self._identity(root)
+            issuance_index = root / "keybox-issuance-index.json"
+            arguments = {
+                "repository": ROOT,
+                "authority_dir": authority_dir,
+                "identity_manifest_path": identity,
+                "restricted_identity_path": restricted,
+                "collision_index_path": collision,
+                "issuance_index_path": issuance_index,
+                "trusted_ctf_authorities": authority_trust(authority),
+                "profile_id": "aif_phone14",
+                "instance_id": "instance-1",
+                "generation": 0,
+                "output_dir": root / "interrupted",
+            }
+            with mock.patch(
+                "image_factory.ctf_control.ctf_attestation._new_private_directory",
+                side_effect=ContractError("simulated interruption after Pending"),
+            ):
+                with self.assertRaisesRegex(ContractError, "simulated interruption"):
+                    issue_instance_keybox(**arguments)
+            ledger = load(issuance_index)
+            self.assertEqual(next(iter(ledger["records"].values()))["state"], "Pending")
+            with self.assertRaisesRegex(ContractError, "pending"):
+                issue_instance_keybox(**arguments)
+
+    def test_generation_cannot_advance_during_keybox_issuance(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            authority = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            restricted, identity, collision = self._identity(root)
+            pending_reserved = threading.Event()
+            allow_issuance_to_finish = threading.Event()
+            generation_advanced = threading.Event()
+            errors: list[BaseException] = []
+            real_reserve = ctf_attestation._reserve_issuance
+
+            def pause_after_pending(**kwargs):
+                result = real_reserve(**kwargs)
+                if kwargs["binding_sha256"] is None:
+                    pending_reserved.set()
+                    if not allow_issuance_to_finish.wait(5):
+                        raise RuntimeError("test timed out waiting to finish issuance")
+                return result
+
+            def issue() -> None:
+                try:
+                    issue_instance_keybox(
+                        repository=ROOT,
+                        authority_dir=authority_dir,
+                        identity_manifest_path=identity,
+                        restricted_identity_path=restricted,
+                        collision_index_path=collision,
+                        issuance_index_path=root / "keybox-issuance-index.json",
+                        trusted_ctf_authorities=authority_trust(authority),
+                        profile_id="aif_phone14",
+                        instance_id="instance-1",
+                        generation=0,
+                        output_dir=root / "issued",
+                    )
+                except BaseException as exc:
+                    errors.append(exc)
+
+            def advance_generation() -> None:
+                try:
+                    self._identity(root, generation=1)
+                    generation_advanced.set()
+                except BaseException as exc:
+                    errors.append(exc)
+
+            with mock.patch.object(
+                ctf_attestation, "_reserve_issuance", side_effect=pause_after_pending
+            ):
+                issuer = threading.Thread(target=issue)
+                issuer.start()
+                self.assertTrue(pending_reserved.wait(5))
+                advancer = threading.Thread(target=advance_generation)
+                advancer.start()
+                self.assertFalse(generation_advanced.wait(0.2))
+                allow_issuance_to_finish.set()
+                issuer.join(10)
+                advancer.join(10)
+            self.assertFalse(issuer.is_alive())
+            self.assertFalse(advancer.is_alive())
+            self.assertEqual(errors, [])
+            self.assertTrue(generation_advanced.is_set())
+
+    def test_v2_binding_records_the_exact_signed_authorization_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            authority = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            second_authority_dir = root / "authority-b"
+            initialize_authority(
+                repository=ROOT,
+                authority_dir=second_authority_dir,
+                authority_id="aif-test-lab-b-v1",
+                validity_days=365,
+            )
+            restricted, identity, collision = self._identity(root)
+            issued = root / "issued"
+            issue_instance_keybox(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                identity_manifest_path=identity,
+                restricted_identity_path=restricted,
+                collision_index_path=collision,
+                issuance_index_path=root / "keybox-issuance-index.json",
+                trusted_ctf_authorities=authority_trust(authority),
+                profile_id="aif_phone14",
+                instance_id="instance-1",
+                generation=0,
+                output_dir=issued,
+            )
+            authorization_path = issued / "authorization.json"
+            signed_digest = file_sha256(authorization_path)
+            real_run = subprocess.run
+            mutated = False
+
+            def mutate_live_path_after_snapshot(*args, **kwargs):
+                nonlocal mutated
+                if not mutated:
+                    authorization_path.write_bytes(
+                        authorization_path.read_bytes() + b" \n"
+                    )
+                    shutil.copyfile(
+                        second_authority_dir / "authority-public.pem",
+                        issued / "authority-public.pem",
+                    )
+                    mutated = True
+                return real_run(*args, **kwargs)
+
+            with mock.patch(
+                "image_factory.ctf_control.common.subprocess.run",
+                side_effect=mutate_live_path_after_snapshot,
+            ):
+                rebound = audit_and_bind(
+                    repository=ROOT,
+                    material_path=issued / "attestation-private.pem",
+                    certificate_chain_path=issued / "attestation-chain.pem",
+                    authorization_path=authorization_path,
+                    authorization_signature_path=issued / "authorization.sig",
+                    authorization_public_key_path=issued / "authority-public.pem",
+                    trusted_authority_public_key_sha256={file_sha256(issued / "authority-public.pem")},
+                    trusted_ctf_authorities=authority_trust(authority),
+                    identity_manifest_path=identity,
+                    profile_id="aif_phone14",
+                    instance_id="instance-1",
+                    generation=0,
+                    output_path=root / "rebound.json",
+                )
+            self.assertNotEqual(file_sha256(authorization_path), signed_digest)
+            self.assertEqual(rebound["authorization"]["authorization_sha256"], signed_digest)
+            self.assertEqual(
+                rebound["authorization"]["signature"]["authority_public_key_spki_sha256"],
+                authority["files"]["authority_public_key"]["spki_sha256"],
+            )
+
+    def test_authority_preflight_checks_remaining_certificate_lifetime(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            authority = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-short-lab-v1",
+                validity_days=30,
+            )
+            with self.assertRaisesRegex(ContractError, "expires before"):
+                validate_authority(
+                    repository=ROOT,
+                    authority_dir=authority_dir,
+                    trusted_ctf_authorities=authority_trust(authority),
+                    minimum_validity_days=31,
+                )
+
+    def test_authority_hardlink_and_certificate_anchor_are_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            authority = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            hardlink = root / "authority-private-hardlink.pem"
+            os.link(authority_dir / "authority-private.pem", hardlink)
+            try:
+                with self.assertRaisesRegex(ContractError, "owner-controlled"):
+                    validate_authority(
+                        repository=ROOT,
+                        authority_dir=authority_dir,
+                        trusted_ctf_authorities=authority_trust(authority),
+                    )
+            finally:
+                hardlink.unlink()
+
+            restricted, identity, collision = self._identity(root)
+            output = root / "issued"
+            issue_instance_keybox(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                identity_manifest_path=identity,
+                restricted_identity_path=restricted,
+                collision_index_path=collision,
+                issuance_index_path=root / "keybox-issuance-index.json",
+                trusted_ctf_authorities=authority_trust(authority),
+                profile_id="aif_phone14",
+                instance_id="instance-1",
+                generation=0,
+                output_dir=output,
+            )
+            authorization_path = output / "authorization.json"
+            authorization = load(authorization_path)
+            authorization["authority_certificate_sha256_fingerprint"] = "f" * 64
+            authorization_path.write_text(json.dumps(authorization), encoding="utf-8")
+            subprocess.run(
+                [
+                    "openssl", "dgst", "-sha256", "-sign",
+                    str(authority_dir / "authority-private.pem"),
+                    "-out", str(output / "authorization.sig"), str(authorization_path),
+                ],
+                check=True, capture_output=True,
+            )
+            with self.assertRaisesRegex(ContractError, "pinned CTF certificate authority"):
+                audit_and_bind(
+                    repository=ROOT,
+                    material_path=output / "attestation-private.pem",
+                    certificate_chain_path=output / "attestation-chain.pem",
+                    authorization_path=authorization_path,
+                    authorization_signature_path=output / "authorization.sig",
+                    authorization_public_key_path=output / "authority-public.pem",
+                    trusted_authority_public_key_sha256={file_sha256(output / "authority-public.pem")},
+                    trusted_ctf_authorities=authority_trust(authority),
+                    identity_manifest_path=identity,
+                    profile_id="aif_phone14",
+                    instance_id="instance-1",
+                    generation=0,
+                    output_path=root / "bad-anchor-binding.json",
+                )
+
+    def test_issue_rejects_wrong_identity_generation_and_authorization_tamper(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority_dir = root / "authority"
+            authority = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            restricted, identity, collision = self._identity(root)
+            with self.assertRaisesRegex(ContractError, "generation"):
+                issue_instance_keybox(
+                    repository=ROOT,
+                    authority_dir=authority_dir,
+                    identity_manifest_path=identity,
+                    restricted_identity_path=restricted,
+                    collision_index_path=collision,
+                    issuance_index_path=root / "keybox-issuance-index.json",
+                    trusted_ctf_authorities=authority_trust(authority),
+                    profile_id="aif_phone14",
+                    instance_id="instance-1",
+                    generation=1,
+                    output_dir=root / "rejected",
+                )
+            output = root / "issued"
+            issue_instance_keybox(
+                repository=ROOT,
+                authority_dir=authority_dir,
+                identity_manifest_path=identity,
+                restricted_identity_path=restricted,
+                collision_index_path=collision,
+                issuance_index_path=root / "keybox-issuance-index.json",
+                trusted_ctf_authorities=authority_trust(authority),
+                profile_id="aif_phone14",
+                instance_id="instance-1",
+                generation=0,
+                output_dir=output,
+            )
+            authorization_path = output / "authorization.json"
+            authorization = load(authorization_path)
+            authorization["allowed_profiles"] = ["tampered"]
+            authorization_path.write_text(json.dumps(authorization), encoding="utf-8")
+            with self.assertRaisesRegex(ContractError, "signed receipt verification failed"):
+                audit_and_bind(
+                    repository=ROOT,
+                    material_path=output / "attestation-private.pem",
+                    certificate_chain_path=output / "attestation-chain.pem",
+                    authorization_path=authorization_path,
+                    authorization_signature_path=output / "authorization.sig",
+                    authorization_public_key_path=output / "authority-public.pem",
+                    trusted_authority_public_key_sha256={file_sha256(output / "authority-public.pem")},
+                    trusted_ctf_authorities=authority_trust(authority),
+                    identity_manifest_path=identity,
+                    profile_id="aif_phone14",
+                    instance_id="instance-1",
+                    generation=0,
+                    output_path=root / "tampered-binding.json",
+                )
+
+
 class KeyboxTests(unittest.TestCase):
     def test_keybox_four_layers_and_negative_tests(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -304,19 +768,14 @@ class KeyboxTests(unittest.TestCase):
                 "challenge_index_path": root / "challenge-index.json",
                 "now": dt.datetime(2026, 9, 4, 12, tzinfo=dt.timezone.utc),
             }
-            finalized = finalize_binding(binding, runtime, **kwargs)
-            self.assertEqual(finalized["keybox_verified"]["result"], "Passed")
-            self.assertEqual(
-                finalized["keybox_verified"]["pre_verification_binding_sha256"],
-                canonical_sha256(binding),
-            )
-            with self.assertRaisesRegex(ContractError, "already been consumed"):
+            with self.assertRaisesRegex(ContractError, "promotion contract is not implemented"):
                 finalize_binding(binding, runtime, **kwargs)
             receipt["challenge"]["returned_challenge_sha256"] = "b" * 64
             receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
             subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(key), "-out", str(signature), str(receipt_path)], check=True, capture_output=True)
             runtime["verifier_receipt_sha256"] = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
-            self.assertEqual(finalize_binding(binding, runtime, **kwargs)["keybox_verified"]["result"], "Failed")
+            with self.assertRaisesRegex(ContractError, "promotion contract is not implemented"):
+                finalize_binding(binding, runtime, **kwargs)
 
 
 class ProfileAndAcceptanceTests(unittest.TestCase):

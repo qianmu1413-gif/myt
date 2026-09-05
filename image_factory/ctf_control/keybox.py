@@ -19,15 +19,17 @@ from .common import (
     canonical_sha256,
     ensure_outside_repository,
     file_sha256,
-    load_object,
+    load_object_bytes,
+    read_regular_file_once,
     require_sha256,
-    verify_signed_json_receipt,
+    verify_signed_json_receipt_with_digests,
     verdict,
     write_new_json,
 )
 
 
 AUTH_SCHEMA = "aif.keybox-authorization/v1"
+AUTH_SCHEMA_V2 = "aif.keybox-authorization/v2"
 BINDING_SCHEMA = "aif.keybox-binding-manifest/v1"
 RUNTIME_SCHEMA = "aif.keybox-runtime-evidence/v1"
 VERIFIER_RECEIPT_SCHEMA = "aif.keybox-verifier-receipt/v1"
@@ -102,6 +104,18 @@ def _certificate_audit(chain_path: Path) -> dict[str, Any]:
             issuer = re.search(r"^issuer=(.+)$", result.stdout, re.MULTILINE)
             before = re.search(r"^notBefore=(.+)$", result.stdout, re.MULTILINE)
             after = re.search(r"^notAfter=(.+)$", result.stdout, re.MULTILINE)
+            certificate_public_pem = root / f"cert-{index}-public.pem"
+            certificate_public_der = root / f"cert-{index}-public.der"
+            extract_public = _run([
+                "openssl", "x509", "-in", str(path), "-pubkey", "-noout",
+                "-out", str(certificate_public_pem),
+            ])
+            normalize_public = _run([
+                "openssl", "pkey", "-pubin", "-in", str(certificate_public_pem),
+                "-outform", "DER", "-out", str(certificate_public_der),
+            ])
+            if extract_public.returncode != 0 or normalize_public.returncode != 0:
+                raise ContractError(f"certificate {index} public key cannot be parsed")
             certificates.append(
                 {
                     "position": index,
@@ -113,6 +127,8 @@ def _certificate_audit(chain_path: Path) -> dict[str, Any]:
                     "not_after": after.group(1).strip() if after else None,
                     "key_usage_present": "X509v3 Key Usage" in result.stdout,
                     "extended_key_usage_present": "X509v3 Extended Key Usage" in result.stdout,
+                    "basic_constraints_ca": "CA:TRUE" in result.stdout,
+                    "public_key_spki_sha256": file_sha256(certificate_public_der),
                 }
             )
         command = ["openssl", "verify", "-CAfile", str(paths[-1])]
@@ -160,12 +176,29 @@ def _material_public_key_sha256(material: Path) -> str:
         return file_sha256(public_der)
 
 
+def _public_key_spki_sha256(public_key: Path) -> str:
+    with tempfile.TemporaryDirectory(prefix="aif-keybox-authority-") as temporary:
+        public_der = Path(temporary) / "authority-public.der"
+        normalized = _run([
+            "openssl", "pkey", "-pubin", "-in", str(public_key),
+            "-outform", "DER", "-out", str(public_der),
+        ])
+        if normalized.returncode != 0:
+            raise ContractError("Keybox authority public key cannot be normalized")
+        return file_sha256(public_der)
+
+
 def audit_and_bind(
     *,
     repository: Path,
     material_path: Path,
     certificate_chain_path: Path,
     authorization_path: Path,
+    authorization_signature_path: Path | None = None,
+    authorization_public_key_path: Path | None = None,
+    trusted_authority_public_key_sha256: set[str] | None = None,
+    trusted_ctf_authorities: set[tuple[str, str, str]] | None = None,
+    identity_manifest_path: Path | None = None,
     profile_id: str,
     instance_id: str,
     generation: int,
@@ -184,9 +217,79 @@ def audit_and_bind(
     if os.stat(material).st_mode & 0o077:
         raise ContractError("Keybox material must not be group/world accessible")
 
-    authorization = load_object(authorization_file)
-    if authorization.get("schema_version") != AUTH_SCHEMA:
+    material_bytes = read_regular_file_once(material)
+    chain_bytes = read_regular_file_once(chain)
+    authorization_bytes = read_regular_file_once(authorization_file)
+    material_digest = hashlib.sha256(material_bytes).hexdigest()
+    chain_digest = hashlib.sha256(chain_bytes).hexdigest()
+    authorization_file_digest = hashlib.sha256(authorization_bytes).hexdigest()
+    authorization = load_object_bytes(authorization_bytes, "Keybox authorization")
+    authorization_schema = authorization.get("schema_version")
+    if authorization_schema not in {AUTH_SCHEMA, AUTH_SCHEMA_V2}:
         raise ContractError("unsupported Keybox authorization")
+    authorization_signature: dict[str, Any] | None = None
+    identity_manifest_sha256: str | None = None
+    identity_sha256: str | None = None
+    if authorization_schema == AUTH_SCHEMA_V2:
+        if (
+            authorization.get("trust_scope") != "project_owned_isolated_ctf"
+            or authorization.get("authorization_signature_required") is not True
+        ):
+            raise ContractError("v2 Keybox authorization has an invalid CTF trust scope")
+        if authorization_signature_path is None or authorization_public_key_path is None:
+            raise ContractError("v2 Keybox authorization requires a detached authority signature")
+        if not trusted_authority_public_key_sha256:
+            raise ContractError("v2 Keybox authorization requires a pinned authority public key")
+        signature_file = ensure_outside_repository(authorization_signature_path, repository)
+        authority_public_key = ensure_outside_repository(authorization_public_key_path, repository)
+        verified_authorization, authorization_digests = verify_signed_json_receipt_with_digests(
+            receipt_path=authorization_file,
+            signature_path=signature_file,
+            public_key_path=authority_public_key,
+            trusted_public_key_sha256=trusted_authority_public_key_sha256,
+        )
+        if verified_authorization != authorization:
+            raise ContractError("signed Keybox authorization content changed during verification")
+        authorization_file_digest = authorization_digests["receipt_sha256"]
+        authority_public_key_digest = authorization_digests["public_key_sha256"]
+        authority_public_key_spki_digest = authorization_digests["public_key_spki_sha256"]
+        if authorization.get("authority_public_key_sha256") != authority_public_key_digest:
+            raise ContractError("Keybox authorization authority public key digest mismatch")
+        if (
+            authorization.get("authority_public_key_spki_sha256") != authority_public_key_spki_digest
+            or not trusted_ctf_authorities
+            or (
+                authorization.get("issuer"), authority_public_key_spki_digest,
+                authorization.get("authority_certificate_sha256_fingerprint"),
+            ) not in trusted_ctf_authorities
+        ):
+            raise ContractError("Keybox authorization signer is not the pinned CTF certificate authority")
+        if identity_manifest_path is None:
+            raise ContractError("v2 Keybox authorization requires an identity manifest")
+        identity_file = ensure_outside_repository(identity_manifest_path, repository)
+        if not identity_file.is_file() or identity_file.is_symlink():
+            raise ContractError("Keybox identity manifest is missing or unsafe")
+        identity_bytes = read_regular_file_once(identity_file)
+        identity = load_object_bytes(identity_bytes, "Keybox identity manifest")
+        identity_manifest_sha256 = hashlib.sha256(identity_bytes).hexdigest()
+        identity_sha256 = identity.get("identity_sha256")
+        if (
+            identity.get("schema_version") != "aif.ctf-identity-manifest/v1"
+            or identity.get("allowed_environment") != "authorized_isolated_ctf"
+            or identity.get("external_use_allowed") is not False
+            or identity.get("profile", {}).get("profile_id") != profile_id
+            or identity.get("instance", {}).get("instance_id") != instance_id
+            or identity.get("instance", {}).get("generation") != generation
+            or authorization.get("identity_manifest_sha256") != identity_manifest_sha256
+            or authorization.get("identity_sha256") != identity_sha256
+        ):
+            raise ContractError("Keybox authorization is not bound to this CTF identity manifest")
+        authorization_signature = {
+            "signature_sha256": authorization_digests["signature_sha256"],
+            "authority_public_key_sha256": authority_public_key_digest,
+            "authority_public_key_spki_sha256": authority_public_key_spki_digest,
+            "verified": True,
+        }
     if authorization.get("allowed_environment") != "authorized_isolated_ctf":
         raise ContractError("Keybox authorization is not limited to the isolated CTF")
     if authorization.get("oem_or_google_trust_claimed") is not False:
@@ -215,18 +318,34 @@ def audit_and_bind(
     if not valid_from <= checked_at <= expires_at:
         raise ContractError("Keybox authorization is not currently valid")
 
-    material_digest = file_sha256(material)
-    chain_digest = file_sha256(chain)
     if authorization.get("material_sha256") != material_digest:
         raise ContractError("Keybox material SHA-256 is not authorized")
     if authorization.get("certificate_chain_sha256") != chain_digest:
         raise ContractError("Keybox certificate chain SHA-256 is not authorized")
-    certificate_audit = _certificate_audit(chain)
-    material_public_key_sha256 = _material_public_key_sha256(material)
+    with tempfile.TemporaryDirectory(prefix="aif-keybox-input-snapshot-") as temporary:
+        frozen_root = Path(temporary)
+        frozen_material = frozen_root / "material.pem"
+        frozen_chain = frozen_root / "chain.pem"
+        frozen_material.write_bytes(material_bytes)
+        frozen_chain.write_bytes(chain_bytes)
+        frozen_material.chmod(0o600)
+        frozen_chain.chmod(0o600)
+        certificate_audit = _certificate_audit(frozen_chain)
+        material_public_key_sha256 = _material_public_key_sha256(frozen_material)
     if authorization.get("material_public_key_sha256") != material_public_key_sha256:
         raise ContractError("Keybox material public key is not authorized")
     if certificate_audit["leaf_public_key_sha256"] != material_public_key_sha256:
         raise ContractError("Keybox material does not match the leaf certificate")
+    if authorization_schema == AUTH_SCHEMA_V2:
+        certificates = certificate_audit["certificates"]
+        if (
+            len(certificates) < 2
+            or certificates[0].get("basic_constraints_ca") is not False
+            or certificates[-1].get("basic_constraints_ca") is not True
+            or certificates[-1].get("sha256_fingerprint") != authorization.get("authority_certificate_sha256_fingerprint")
+            or certificates[-1].get("public_key_spki_sha256") != authorization.get("authority_public_key_spki_sha256")
+        ):
+            raise ContractError("v2 Keybox certificate chain is not anchored to the authorized CTF root")
     revoked = set(authorization.get("revoked_certificate_sha256", []))
     observed = {
         item["sha256_fingerprint"] for item in certificate_audit["certificates"]
@@ -241,17 +360,22 @@ def audit_and_bind(
         "allowed_environment": "authorized_isolated_ctf",
         "authorization": {
             "authorization_id": authorization.get("authorization_id"),
-            "authorization_sha256": file_sha256(authorization_file),
+            "authorization_sha256": authorization_file_digest,
             "issuer": authorization.get("issuer"),
             "valid_from": authorization.get("valid_from"),
             "expires_at": authorization.get("expires_at"),
             "multi_instance_allowed": authorization.get("multi_instance_allowed") is True,
             "allowed_security_levels": security_levels,
+            "schema_version": authorization_schema,
+            "trust_scope": authorization.get("trust_scope"),
+            "signature": authorization_signature,
         },
         "binding": {
             "profile_id": profile_id,
             "instance_id_sha256": canonical_sha256(instance_id),
             "generation": generation,
+            "identity_manifest_sha256": identity_manifest_sha256,
+            "identity_sha256": identity_sha256,
             "bound_at": checked_at.isoformat(),
         },
         "material": {
@@ -278,6 +402,8 @@ def audit_and_bind(
             "google_root": False,
             "oem_root": False,
             "production_device_certification": False,
+            "play_integrity_certification": False,
+            "hardware_backed": False if authorization_schema == AUTH_SCHEMA_V2 else None,
         },
     }
     write_new_json(protected_output, binding, mode=0o600)
@@ -330,6 +456,11 @@ def _confirmed_evidence(value: Any) -> bool:
     )
 
 
+def keybox_promotion_contract_ready(_: dict[str, Any]) -> bool:
+    """Remain fail-closed until signed issuance and remote CAS are verified."""
+    return False
+
+
 def finalize_binding(
     binding: dict[str, Any],
     runtime: dict[str, Any],
@@ -350,16 +481,21 @@ def finalize_binding(
         raise ContractError("runtime evidence is not bound to this Keybox manifest")
     if runtime.get("generation") != binding.get("binding", {}).get("generation"):
         raise ContractError("runtime evidence generation does not match binding")
+    if not keybox_promotion_contract_ready(binding):
+        raise ContractError(
+            "Keybox finalization requires signed finalized issuance and remote "
+            "append-only CAS verification; that promotion contract is not implemented"
+        )
     receipt = ensure_outside_repository(verifier_receipt_path, repository)
     signature = ensure_outside_repository(signature_path, repository)
-    if runtime.get("verifier_receipt_sha256") != file_sha256(receipt):
-        raise ContractError("verifier receipt digest mismatch")
-    signed = verify_signed_json_receipt(
+    signed, signed_digests = verify_signed_json_receipt_with_digests(
         receipt_path=receipt,
         signature_path=signature,
         public_key_path=public_key_path.resolve(),
         trusted_public_key_sha256=trusted_public_key_sha256,
     )
+    if runtime.get("verifier_receipt_sha256") != signed_digests["receipt_sha256"]:
+        raise ContractError("verifier receipt digest mismatch")
     if signed.get("schema_version") != VERIFIER_RECEIPT_SCHEMA:
         raise ContractError("unsupported Keybox verifier receipt")
     binding_digest = canonical_sha256(binding)
@@ -431,7 +567,7 @@ def finalize_binding(
         "Confirmed",
         pre_verification_binding_sha256=binding_digest,
         runtime_evidence_sha256=canonical_sha256(runtime),
-        signed_verifier_receipt_sha256=file_sha256(receipt),
-        verifier_public_key_sha256=file_sha256(public_key_path),
+        signed_verifier_receipt_sha256=signed_digests["receipt_sha256"],
+        verifier_public_key_sha256=signed_digests["public_key_sha256"],
     )
     return updated

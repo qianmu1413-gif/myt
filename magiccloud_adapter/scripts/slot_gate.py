@@ -16,7 +16,7 @@ from image_factory.ctf_control.common import (
     ContractError,
     file_sha256,
     load_object,
-    verify_signed_json_receipt,
+    verify_signed_json_receipt_with_digests,
 )
 
 
@@ -66,7 +66,7 @@ def _verified_document(
     trusted_public_key_sha256: set[str],
 ) -> tuple[dict[str, Any], dict[str, str]]:
     try:
-        document = verify_signed_json_receipt(
+        document, signed_digests = verify_signed_json_receipt_with_digests(
             receipt_path=document_path,
             signature_path=signature_path,
             public_key_path=public_key_path,
@@ -75,9 +75,9 @@ def _verified_document(
     except ContractError as exc:
         raise SlotGateError(f"detached server signature verification failed: {exc}") from exc
     return document, {
-        "document_sha256": file_sha256(document_path),
-        "signature_sha256": file_sha256(signature_path),
-        "public_key_sha256": file_sha256(public_key_path),
+        "document_sha256": signed_digests["receipt_sha256"],
+        "signature_sha256": signed_digests["signature_sha256"],
+        "public_key_sha256": signed_digests["public_key_sha256"],
     }
 
 

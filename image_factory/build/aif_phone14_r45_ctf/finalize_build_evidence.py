@@ -184,6 +184,11 @@ def finalize(
         signing.get("host_package_input")
     ):
         raise ContractError("release-signing execution does not bind its host-package report")
+    if (
+        files["cvd-host_package.tar.gz"]["sha256"]
+        != artifact_host_package.get("host_package_sha256")
+    ):
+        raise ContractError("collected host package does not match the signed producer receipt")
     if any(
         artifact_host_package.get(field) != post_sync_host_package.get(field)
         for field in immutable_host_fields

@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from image_factory.build.aif_phone14.collect_cnb_build_outputs import host_package_architecture
 from image_factory.build.aif_phone14.scan_target_files_keys import scan as scan_target_files_keys
 from image_factory.build.aif_phone14_r45_ctf.lane_common import (
     load_bound_context,
@@ -271,7 +272,16 @@ def sign_and_collect(
         raise ContractError("signed target-files still exposes test/dev key surfaces")
     image_digests = _extract_images(signed_images, output_dir)
     shutil.copyfile(signed_target, output_dir / "signed_target_files.zip")
-    shutil.copyfile(host_package, output_dir / "cvd-host_package.tar.gz")
+    collected_host_package = output_dir / "cvd-host_package.tar.gz"
+    shutil.copyfile(host_package, collected_host_package)
+    if file_sha256(collected_host_package) != host_report["host_package_sha256"]:
+        raise ContractError("collected ARM64 host package differs from the signed receipt")
+    collected_architecture = host_package_architecture(collected_host_package)
+    if (
+        collected_architecture.get("result") != "Passed"
+        or collected_architecture.get("architectures") != ["aarch64"]
+    ):
+        raise ContractError("collected Cuttlefish host package is not ARM64")
     shutil.copyfile(sbom, output_dir / "sbom.spdx.json")
     write_new_json(output_dir / "arm64_host_package_input_verification.json", host_report, mode=0o600)
 

@@ -17,6 +17,11 @@ from pathlib import Path
 from unittest import mock
 
 from image_factory.build.aif_phone14_r45_ctf.claim_build_context import claim_context
+from image_factory.build.aif_phone14_r45_ctf.compile_ctf_instance import (
+    _commit_deployment_output,
+    _reserve_deployment_output,
+    compile_instance,
+)
 from image_factory.build.aif_phone14_r45_ctf.finalize_build_evidence import (
     _scan_target_files,
     finalize,
@@ -34,8 +39,14 @@ from image_factory.build.aif_phone14_r45_ctf.verify_arm64_host_package import (
     verify_host_package_input_early,
 )
 from image_factory.build.aif_phone14.collect_cnb_build_outputs import host_package_architecture
-from image_factory.ctf_control.artifact import BUILD_RECEIPT_NAMES
-from image_factory.ctf_control.common import ContractError, canonical_sha256, file_sha256
+from image_factory.ctf_control.artifact import BUILD_RECEIPT_NAMES, REQUIRED_ARTIFACTS
+from image_factory.ctf_control.common import (
+    ContractError,
+    canonical_sha256,
+    file_sha256,
+    verify_signed_json_receipt_with_digests,
+)
+from image_factory.ctf_control.ctf_attestation import initialize_authority
 
 
 HERE = Path(__file__).resolve().parent
@@ -123,8 +134,220 @@ def _producer_keys(root: Path) -> tuple[Path, Path]:
 
 
 class FormalLaneTests(unittest.TestCase):
+    def test_signed_receipt_uses_one_frozen_snapshot_for_verify_and_parse(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            private, public = _producer_keys(root)
+            receipt = root / "receipt.json"
+            original = {"schema_version": "aif.test-receipt/v1", "value": "signed"}
+            original_bytes = json.dumps(original).encode("utf-8")
+            receipt.write_bytes(original_bytes)
+            signature = root / "receipt.sig"
+            subprocess.run(
+                [
+                    "openssl", "dgst", "-sha256", "-sign", str(private),
+                    "-out", str(signature), str(receipt),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            real_run = subprocess.run
+
+            def replace_original_after_snapshot(*args, **kwargs):
+                receipt.write_text('{"value":"replaced"}', encoding="utf-8")
+                return real_run(*args, **kwargs)
+
+            with mock.patch(
+                "image_factory.ctf_control.common.subprocess.run",
+                side_effect=replace_original_after_snapshot,
+            ):
+                parsed, digests = verify_signed_json_receipt_with_digests(
+                    receipt_path=receipt,
+                    signature_path=signature,
+                    public_key_path=public,
+                    trusted_public_key_sha256={file_sha256(public)},
+                )
+            self.assertEqual(parsed, original)
+            self.assertEqual(
+                digests["receipt_sha256"], hashlib.sha256(original_bytes).hexdigest()
+            )
+
+    def test_instance_output_is_reserved_before_state_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "deployment.json"
+            output.write_text("occupied", encoding="utf-8")
+            with self.assertRaisesRegex(ContractError, "already exists"):
+                _reserve_deployment_output(output)
+
+            reserved = Path(temporary) / "reserved.json"
+            _reserve_deployment_output(reserved)
+            with self.assertRaisesRegex(ContractError, "already exists"):
+                _reserve_deployment_output(reserved)
+
+    def test_failed_commit_never_exposes_partial_deployment_json(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "deployment.json"
+            reservation = _reserve_deployment_output(output)
+            real_write = os.write
+            calls = 0
+
+            def interrupt_after_partial_write(descriptor, payload):
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    return real_write(descriptor, payload[:8])
+                raise OSError("simulated interrupted storage write")
+
+            with mock.patch(
+                "image_factory.build.aif_phone14_r45_ctf.compile_ctf_instance.os.write",
+                side_effect=interrupt_after_partial_write,
+            ):
+                with self.assertRaisesRegex(OSError, "simulated interrupted"):
+                    _commit_deployment_output(output, {"result": "Passed"}, reservation)
+            self.assertEqual(output.read_bytes(), b"")
+            self.assertEqual(list(output.parent.glob(f".{output.name}.*.tmp")), [])
+
+    def test_instance_compiler_binds_project_ctf_keybox_without_runtime_claim(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            artifact_path = root / "artifact.json"
+            files = {
+                name: {"sha256": hashlib.sha256(name.encode()).hexdigest(), "size": 4096}
+                for name in REQUIRED_ARTIFACTS
+            }
+            signed_images = {
+                name: files[name]["sha256"]
+                for name in sorted(REQUIRED_ARTIFACTS)
+                if name.endswith(".img") and name != "userdata.img"
+            }
+            artifact_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "aif.artifact-manifest/v1",
+                        "source_revision": "android-14.0.0_r45",
+                        "product": "AIF Phone 14",
+                        "variant": "formal",
+                        "runtime_target": "independent_arm64_kvm",
+                        "build_contract_sha256": file_sha256(CONTRACT),
+                        "build_context_sha256": "0" * 64,
+                        "formal_artifact_ready": {"result": "Passed", "status": "Confirmed"},
+                        "signing_gate": {"result": "Passed", "status": "Confirmed"},
+                        "avb_gate": {"result": "Passed", "status": "Confirmed"},
+                        "forbidden_payload_gate": {"result": "Passed", "status": "Confirmed"},
+                        "files": files,
+                        "artifact_set_sha256": canonical_sha256(files),
+                        "source_lineage_sha256": "2" * 64,
+                        "signed_partition_set_sha256": canonical_sha256(signed_images),
+                        "claims": {
+                            "oem_certification": False,
+                            "gsma_assignment": False,
+                            "google_certification": False,
+                            "carrier_certification": False,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            signer_private, signer_public = _producer_keys(root)
+            artifact_signature = root / "artifact.sig"
+            subprocess.run(
+                ["openssl", "dgst", "-sha256", "-sign", str(signer_private), "-out", str(artifact_signature), str(artifact_path)],
+                check=True, capture_output=True,
+            )
+            authority = root / "authority"
+            authority_manifest = initialize_authority(
+                repository=ROOT,
+                authority_dir=authority,
+                authority_id="aif-test-lab-v1",
+                validity_days=365,
+            )
+            collision_index = root / "sealed/identity-collision-index.json"
+            issuance_index = root / "sealed/keybox-issuance-index.json"
+            with mock.patch.dict(
+                compile_instance.__globals__, {
+                    "GLOBAL_COLLISION_INDEX": collision_index.resolve(),
+                    "GLOBAL_KEYBOX_ISSUANCE_INDEX": issuance_index.resolve(),
+                }
+            ):
+                deployment = compile_instance(
+                    artifact_manifest_path=artifact_path,
+                    artifact_manifest_signature_path=artifact_signature,
+                    artifact_manifest_public_key_path=signer_public,
+                    trusted_artifact_public_key_sha256={file_sha256(signer_public)},
+                    profile_id="aif_phone14",
+                    instance_id="ctf-instance-001",
+                    generation=0,
+                    collision_index_path=collision_index,
+                    restricted_identity_path=root / "instance/identity.json",
+                    public_identity_manifest_path=root / "instance/identity-manifest.json",
+                    attestation_authority_dir=authority,
+                    trusted_ctf_authorities={(
+                        authority_manifest["authority_id"],
+                        authority_manifest["files"]["authority_public_key"]["spki_sha256"],
+                        authority_manifest["files"]["authority_certificate"]["certificate_sha256_fingerprint"],
+                    )},
+                    keybox_output_dir=root / "instance/keybox",
+                    keybox_issuance_index_path=issuance_index,
+                    keybox_validity_days=30,
+                    output_path=root / "instance/deployment.json",
+                )
+            self.assertEqual(deployment["keybox"]["provisioning_state"], "material_issued_not_loaded")
+            self.assertEqual(deployment["keybox"]["security_level"], "SOFTWARE")
+            self.assertFalse(deployment["keybox"]["keymint_loaded"])
+            self.assertEqual(deployment["keybox"]["keybox_verified"], "Blocked")
+            self.assertEqual(
+                deployment["identity_manifest_sha256"],
+                deployment["keybox"]["identity_manifest_sha256"],
+            )
+            self.assertEqual(
+                deployment["keybox"]["binding_manifest_sha256"],
+                canonical_sha256(json.loads((root / "instance/keybox/keybox_binding_manifest.json").read_text())),
+            )
+            self.assertEqual(deployment["artifact"]["signer_public_key_sha256"], file_sha256(signer_public))
+
+    def test_instance_compiler_rejects_unsigned_minimal_artifact_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            artifact_path = root / "artifact.json"
+            artifact_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "aif.artifact-manifest/v1",
+                        "source_revision": "android-14.0.0_r45",
+                        "product": "AIF Phone 14",
+                        "variant": "formal",
+                        "formal_artifact_ready": {"result": "Passed", "status": "Confirmed"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            signer_private, signer_public = _producer_keys(root)
+            signature = root / "artifact.sig"
+            signature.write_bytes(b"not-a-signature")
+            with self.assertRaisesRegex(ContractError, "signed receipt verification failed"):
+                compile_instance(
+                    artifact_manifest_path=artifact_path,
+                    artifact_manifest_signature_path=signature,
+                    artifact_manifest_public_key_path=signer_public,
+                    trusted_artifact_public_key_sha256={file_sha256(signer_public)},
+                    profile_id="aif_phone14",
+                    instance_id="ctf-instance-001",
+                    generation=0,
+                    collision_index_path=(root / "collision.json").resolve(),
+                    restricted_identity_path=root / "identity.json",
+                    public_identity_manifest_path=root / "identity-manifest.json",
+                    attestation_authority_dir=root / "authority",
+                    trusted_ctf_authorities={("test", "4" * 64, "5" * 64)},
+                    keybox_output_dir=root / "keybox",
+                    keybox_issuance_index_path=(root / "issuance.json").resolve(),
+                    keybox_validity_days=30,
+                    output_path=root / "deployment.json",
+                )
+
     def test_pipeline_is_independent_r45_and_never_allows_incomplete(self) -> None:
         text = PIPELINE.read_text(encoding="utf-8")
+        root_pipeline = (ROOT / ".cnb.yml").read_text(encoding="utf-8")
+        web_trigger = (ROOT / ".cnb/web_trigger.yml").read_text(encoding="utf-8")
         lane_contract = json.loads((HERE / "cnb_node_contract.json").read_text())
         self.assertIn("api_trigger_aif_phone14_r45_formal_build", text)
         self.assertIn("android-14.0.0_r45", text)
@@ -141,6 +364,12 @@ class FormalLaneTests(unittest.TestCase):
         self.assertIn("verify_oci.py", text)
         self.assertNotIn("--allow-incomplete", text)
         self.assertNotIn("android-platform-14.0.0_r28", text)
+        self.assertNotIn("web_trigger", text)
+        self.assertNotIn("push:", text)
+        self.assertNotIn("cron:", text)
+        for ordinary_entrypoint in (root_pipeline, web_trigger):
+            self.assertNotIn("api_trigger_aif_phone14_r45_formal_build", ordinary_entrypoint)
+            self.assertNotIn("aif_r45_ctf_build.yml", ordinary_entrypoint)
         self.assertTrue(lane_contract["safety"]["explicit_trigger_only"])
         self.assertTrue(lane_contract["safety"]["automatic_push_disabled"])
 
@@ -516,12 +745,13 @@ class FormalLaneTests(unittest.TestCase):
             context["shared_preflight_sha256"] = file_sha256(preflight)
             context_path.write_text(json.dumps(context), encoding="utf-8")
             manifest_sha = "1" * 64
+            host_package_payload = b"{}\n"
             immutable = {
                 "input_id": "producer-12345678",
                 "receipt_sha256": "2" * 64,
                 "signature_sha256": "3" * 64,
                 "public_key_sha256": "4" * 64,
-                "host_package_sha256": "5" * 64,
+                "host_package_sha256": hashlib.sha256(host_package_payload).hexdigest(),
                 "repo_manifest_sha256": manifest_sha,
                 "pipeline_commit": context["pipeline_commit"],
                 "build_contract_sha256": context["contract_sha256"],
@@ -583,7 +813,8 @@ class FormalLaneTests(unittest.TestCase):
                 (artifact / name).write_bytes(b"x" * 4096)
             with zipfile.ZipFile(artifact / "signed_target_files.zip", "w") as archive:
                 archive.writestr("META/misc_info.txt", "build_variant=user\n")
-            for name in ("cvd-host_package.tar.gz", "sbom.spdx.json", "signing_manifest.json"):
+            (artifact / "cvd-host_package.tar.gz").write_bytes(host_package_payload)
+            for name in ("sbom.spdx.json", "signing_manifest.json"):
                 (artifact / name).write_text("{}\n", encoding="utf-8")
             (artifact / "oci-manifest.json").write_text(json.dumps({
                 "schema_version": "aif.registry-live-readback/v1",
@@ -627,6 +858,21 @@ class FormalLaneTests(unittest.TestCase):
                 report["source_lineage"]["release_signing_execution_sha256"],
                 file_sha256(signing_execution),
             )
+            (artifact / "cvd-host_package.tar.gz").write_bytes(b"tampered\n")
+            with self.assertRaisesRegex(ContractError, "collected host package"):
+                finalize(
+                    artifact_dir=artifact, context_path=context_path, contract_path=CONTRACT,
+                    builder_preflight_path=builder, signed_preflight_path=preflight,
+                    arm64_host_package_early_verification_path=early,
+                    arm64_host_package_post_sync_verification_path=post,
+                    release_signing_input_verification_path=signing_input,
+                    source_sync_path=source, stage_report_path=stage,
+                    modem_report_path=modem, carrier_report_path=carrier,
+                    build_execution_path=build_execution,
+                    signing_execution_path=signing_execution, key_mount=key_mount,
+                    build_id=build_id, output_path=evidence / "tampered-host-final.json",
+                )
+            (artifact / "cvd-host_package.tar.gz").write_bytes(host_package_payload)
             tampered = json.loads(post.read_text())
             tampered["host_package_sha256"] = "8" * 64
             post.write_text(json.dumps(tampered), encoding="utf-8")

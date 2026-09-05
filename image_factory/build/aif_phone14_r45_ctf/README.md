@@ -23,13 +23,26 @@ material is injected per instance at runtime and never enters this build lane.
 After a formal artifact manifest exists, `compile_ctf_instance.py` is the r45
 instance compiler. It pins this contract digest, the formal artifact lineage,
 the selected frozen Profile, the sealed global identity ledger, and the
-generated identity manifest into one restricted instance input. The historical
+generated identity manifest into one restricted instance input. It also
+requires a repository-external project CTF attestation authority and issues one
+software-only Keybox package for the exact profile/instance/generation. The
+receipt records the package while KeyMint load, remote verification, and final
+acceptance remain blocked until runtime evidence plus the remote append-only/CAS
+issuance receipt exist. The historical
 `aif_phone14/compile_instance.py` remains an explicit non-promotable r28/r48
 comparison path and is not the r45 entrypoint.
 
 On hosts where `/sealed/aif` is not the approved restricted volume, set
 `AIF_CTF_SEALED_ROOT` to that pre-provisioned external directory. The instance
 compiler and the control CLI then use the same collision ledger location.
+
+The instance compiler also requires a detached signature over the complete
+formal artifact manifest. Its signer must be pinned in
+`instance_compiler_trust.v1.json`; the project CTF authority SPKI must be pinned
+in `image_factory/ctf_control/config/ctf_attestation_trust.v1.json`. Both lists
+are intentionally empty until the real controlled keys are created and
+reviewed, so this command currently fails closed rather than accepting a
+hand-written `Passed` manifest.
 
 No r45 formal build is started by merely adding this contract. The current
 preflight exits non-zero while any receipt or authorization is absent. This is

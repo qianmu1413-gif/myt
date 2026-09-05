@@ -22,7 +22,7 @@ from image_factory.ctf_control.common import (
     file_sha256,
     load_object,
     require_sha256,
-    verify_signed_json_receipt,
+    verify_signed_json_receipt_with_digests,
     write_new_json,
 )
 
@@ -88,7 +88,7 @@ def _verify_host_package_common(
 
     directory = _input_directory(input_root, input_id)
     paths = {name: directory / filename for name, filename in RECEIPT_NAMES.items()}
-    receipt = verify_signed_json_receipt(
+    receipt, signed_digests = verify_signed_json_receipt_with_digests(
         receipt_path=paths["receipt"], signature_path=paths["signature"],
         public_key_path=paths["public_key"], trusted_public_key_sha256=trusted,
     )
@@ -154,10 +154,10 @@ def _verify_host_package_common(
     verified = {
         "schema_version": "aif.r45-arm64-host-package-input-verification/v2",
         "input_id": input_id,
-        "receipt_sha256": file_sha256(paths["receipt"]),
-        "signature_sha256": file_sha256(paths["signature"]),
-        "public_key_sha256": file_sha256(paths["public_key"]),
-        "host_package_sha256": file_sha256(package),
+        "receipt_sha256": signed_digests["receipt_sha256"],
+        "signature_sha256": signed_digests["signature_sha256"],
+        "public_key_sha256": signed_digests["public_key_sha256"],
+        "host_package_sha256": receipt["host_package_sha256"],
         "repo_manifest_sha256": receipt["repo_manifest_sha256"],
         "repo_manifest_verified": False,
         "pipeline_commit": expected["pipeline_commit"],

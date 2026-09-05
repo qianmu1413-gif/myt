@@ -7,7 +7,9 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +51,16 @@ def load_object(path: Path) -> dict[str, Any]:
     return value
 
 
+def load_object_bytes(payload: bytes, source: str) -> dict[str, Any]:
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ContractError(f"unreadable JSON object: {source}") from exc
+    if not isinstance(value, dict):
+        raise ContractError(f"JSON root must be an object: {source}")
+    return value
+
+
 def write_new_json(path: Path, value: Any, mode: int = 0o644) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
@@ -84,6 +96,10 @@ def aggregate(items: list[dict[str, Any]]) -> dict[str, Any]:
 def ensure_outside_repository(path: Path, repository: Path) -> Path:
     if path.expanduser().is_symlink():
         raise ContractError("restricted material cannot be a symlink")
+    lexical = path.expanduser().absolute()
+    lexical_repo = repository.expanduser().absolute()
+    if lexical == lexical_repo or lexical_repo in lexical.parents:
+        raise ContractError("restricted key material must remain outside the repository")
     resolved = path.expanduser().resolve()
     repo = repository.resolve()
     if resolved == repo or repo in resolved.parents:
@@ -101,6 +117,97 @@ def require_sha256(value: Any, field: str) -> str:
     return value
 
 
+def read_regular_file_once(path: Path) -> bytes:
+    try:
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError as exc:
+        raise ContractError(f"signed receipt input is missing or unsafe: {path}") from exc
+    try:
+        details = os.fstat(descriptor)
+        if not stat.S_ISREG(details.st_mode) or details.st_nlink != 1:
+            raise ContractError(f"signed receipt input is missing or unsafe: {path}")
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(descriptor, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def verify_signed_json_receipt_with_digests(
+    *,
+    receipt_path: Path,
+    signature_path: Path,
+    public_key_path: Path,
+    trusted_public_key_sha256: set[str],
+) -> tuple[dict[str, Any], dict[str, str]]:
+    receipt_bytes = read_regular_file_once(receipt_path)
+    signature_bytes = read_regular_file_once(signature_path)
+    public_key_bytes = read_regular_file_once(public_key_path)
+    digests = {
+        "receipt_sha256": hashlib.sha256(receipt_bytes).hexdigest(),
+        "signature_sha256": hashlib.sha256(signature_bytes).hexdigest(),
+        "public_key_sha256": hashlib.sha256(public_key_bytes).hexdigest(),
+    }
+    key_digest = digests["public_key_sha256"]
+    if key_digest not in trusted_public_key_sha256:
+        raise ContractError("receipt signer is not in the frozen trust policy")
+    with tempfile.TemporaryDirectory(prefix="aif-signed-receipt-") as temporary:
+        frozen_root = Path(temporary)
+        frozen_receipt = frozen_root / "receipt.json"
+        frozen_signature = frozen_root / "receipt.sig"
+        frozen_public_key = frozen_root / "public.pem"
+        frozen_public_der = frozen_root / "public.der"
+        for path, payload in (
+            (frozen_receipt, receipt_bytes),
+            (frozen_signature, signature_bytes),
+            (frozen_public_key, public_key_bytes),
+        ):
+            path.write_bytes(payload)
+            path.chmod(0o600)
+        try:
+            verified = subprocess.run(
+                [
+                    "openssl", "dgst", "-sha256", "-verify", str(frozen_public_key),
+                    "-signature", str(frozen_signature), str(frozen_receipt),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+            raise ContractError("OpenSSL is required for signed receipt verification") from exc
+        if verified.returncode != 0 or "Verified OK" not in verified.stdout:
+            raise ContractError("signed receipt verification failed")
+        try:
+            normalized = subprocess.run(
+                [
+                    "openssl", "pkey", "-pubin", "-in", str(frozen_public_key),
+                    "-outform", "DER", "-out", str(frozen_public_der),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+            raise ContractError("OpenSSL is required for public-key normalization") from exc
+        if normalized.returncode != 0:
+            raise ContractError("signed receipt public key cannot be normalized")
+        digests["public_key_spki_sha256"] = file_sha256(frozen_public_der)
+    try:
+        value = json.loads(receipt_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ContractError(f"unreadable JSON object: {receipt_path}") from exc
+    if not isinstance(value, dict):
+        raise ContractError(f"JSON root must be an object: {receipt_path}")
+    return value, digests
+
+
 def verify_signed_json_receipt(
     *,
     receipt_path: Path,
@@ -108,25 +215,10 @@ def verify_signed_json_receipt(
     public_key_path: Path,
     trusted_public_key_sha256: set[str],
 ) -> dict[str, Any]:
-    for path in (receipt_path, signature_path, public_key_path):
-        if not path.is_file() or path.is_symlink():
-            raise ContractError(f"signed receipt input is missing or unsafe: {path}")
-    key_digest = file_sha256(public_key_path)
-    if key_digest not in trusted_public_key_sha256:
-        raise ContractError("receipt signer is not in the frozen trust policy")
-    try:
-        verified = subprocess.run(
-            [
-                "openssl", "dgst", "-sha256", "-verify", str(public_key_path),
-                "-signature", str(signature_path), str(receipt_path),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=20,
-            check=False,
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        raise ContractError("OpenSSL is required for signed receipt verification") from exc
-    if verified.returncode != 0 or "Verified OK" not in verified.stdout:
-        raise ContractError("signed receipt verification failed")
-    return load_object(receipt_path)
+    value, _ = verify_signed_json_receipt_with_digests(
+        receipt_path=receipt_path,
+        signature_path=signature_path,
+        public_key_path=public_key_path,
+        trusted_public_key_sha256=trusted_public_key_sha256,
+    )
+    return value
